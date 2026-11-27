@@ -21,8 +21,6 @@ Frontend/dist-ssr/
 dist/
 
 # Environment files
-.env
-.env.*
 !.env.example
 Backend/.env
 Backend/.env.*
@@ -37,7 +35,6 @@ yarn-error.log*
 
 # IDEs
 .idea/
-.vscode/
 *.suo
 *.ntvs*
 *.njsproj
@@ -54,3 +51,4 @@ yarn-error.log*
 docs/
 .gitattributes
 CLAUDE.md
+config.bat
