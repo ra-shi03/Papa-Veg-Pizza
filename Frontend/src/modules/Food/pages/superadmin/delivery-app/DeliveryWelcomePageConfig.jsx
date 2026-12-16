@@ -19,6 +19,53 @@ import { toast } from 'sonner';
 import { adminClient } from '../../../../../services/api/axios';
 import logoNew from '@/assets/logo1.png';
 import heroPizza from '@/assets/hero-pizza.png';
+import {
+  DELIVERY_BADGE_SPEC, DELIVERY_RIDER_SPEC, DELIVERY_PLATE_SPEC,
+  acceptImage, DropZone, FitBadge, SpecBanner, DeliveryWelcomePreview,
+} from '../user-app/appImageKit';
+
+// Like the rider app: when a saved image cannot be loaded, its built-in picture is shown instead.
+function useWorkingImage(src, fallback) {
+  const [broken, setBroken] = useState(null);
+  useEffect(() => {
+    let active = true;
+    const img = new Image();
+    img.onerror = () => active && setBroken(src);
+    img.src = src;
+    return () => { active = false; };
+  }, [src]);
+  return broken === src ? fallback : src;
+}
+
+// One artwork slot: size guide, drop zone in the app's shape, fit check and an image link field.
+function ArtworkField({ label, hint, spec, src, name, value, placeholder, onChange, onPick }) {
+  return (
+    <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-3">
+      <div>
+        <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">{label}</span>
+        <p className="text-[11px] text-zinc-500">{hint}</p>
+      </div>
+      <SpecBanner spec={spec} compact />
+      <div className="flex flex-col sm:flex-row gap-4">
+        <div className="w-36 shrink-0 space-y-2">
+          <DropZone src={src} alt={label} onFile={onPick} contain className="w-36 h-36 rounded-xl" />
+          <FitBadge src={src} spec={spec} />
+        </div>
+        <label className="flex-1 min-w-0 block text-[11px] text-zinc-500">
+          Or paste an image link
+          <input
+            type="text"
+            name={name}
+            value={value}
+            onChange={onChange}
+            placeholder={placeholder}
+            className="mt-1 w-full px-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-primary/20"
+          />
+        </label>
+      </div>
+    </div>
+  );
+}
 
 export default function DeliveryWelcomePageConfig() {
   const [isLoading, setIsLoading] = useState(true);
@@ -81,31 +128,31 @@ export default function DeliveryWelcomePageConfig() {
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
+    if (name === 'logoUrl') { setLogoImageFile(null); setLogoImagePreview(null); }
+    if (name === 'heroMediaUrl') { setHeroImageFile(null); setHeroImagePreview(null); }
+    if (name === 'plateMediaUrl') { setPlateImageFile(null); setPlateImagePreview(null); }
     setConfig(prev => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value
     }));
   };
 
-  const handleLogoImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
+  const handleLogoImageChange = (file) => {
+    if (acceptImage(file)) {
       setLogoImageFile(file);
       setLogoImagePreview(URL.createObjectURL(file));
     }
   };
 
-  const handleHeroImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
+  const handleHeroImageChange = (file) => {
+    if (acceptImage(file)) {
       setHeroImageFile(file);
       setHeroImagePreview(URL.createObjectURL(file));
     }
   };
 
-  const handlePlateImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
+  const handlePlateImageChange = (file) => {
+    if (acceptImage(file)) {
       setPlateImageFile(file);
       setPlateImagePreview(URL.createObjectURL(file));
     }
@@ -199,6 +246,10 @@ export default function DeliveryWelcomePageConfig() {
     toast.info('Form reset to default values.');
   };
 
+  const effectiveLogo = useWorkingImage(logoImagePreview || config.logoUrl || '/logo1.png', logoNew);
+  const effectiveHero = useWorkingImage(heroImagePreview || config.heroMediaUrl || '/delivery_welcome_rider.png', '/delivery_welcome_rider.png');
+  const effectivePlate = useWorkingImage(plateImagePreview || config.plateMediaUrl || '/hero-pizza.png', heroPizza);
+
   if (isLoading) {
     return (
       <div className="min-h-[50vh] flex items-center justify-center">
@@ -207,14 +258,11 @@ export default function DeliveryWelcomePageConfig() {
     );
   }
 
-  const effectiveLogo = logoImagePreview || config.logoUrl || '/logo1.png';
-  const effectiveHero = heroImagePreview || config.heroMediaUrl || '/delivery_welcome_rider.png';
-  const effectivePlate = plateImagePreview || config.plateMediaUrl || '/hero-pizza.png';
   const effectivePrimary = config.primaryColor || '#EE3A43';
   const effectiveSecondary = config.secondaryColor || '#FF5722';
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
+    <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-200 dark:border-zinc-800 shadow-sm">
         <div className="flex items-center gap-3">
@@ -267,10 +315,10 @@ export default function DeliveryWelcomePageConfig() {
       </div>
 
       {/* Grid: Editor Left, Live Phone Mockup Right */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         
         {/* Left Form: 7 Columns */}
-        <div className="lg:col-span-7 space-y-6">
+        <div className="xl:col-span-7 space-y-6 min-w-0">
           
           {/* Section 1: Header Badge Logo */}
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 shadow-sm space-y-4">
@@ -281,38 +329,17 @@ export default function DeliveryWelcomePageConfig() {
               </h2>
             </div>
 
-            <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-3">
-              <div className="flex justify-between items-center">
-                <div>
-                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">Badge Logo Image</span>
-                  <p className="text-[11px] text-zinc-500">Displayed in the center circular badge of the top curve</p>
-                </div>
-                <div className="w-14 h-14 rounded-full bg-white border-2 border-zinc-200 p-1.5 flex items-center justify-center overflow-hidden shadow-sm">
-                  <img 
-                    src={effectiveLogo} 
-                    alt="Logo Preview" 
-                    className="w-full h-full object-contain"
-                    onError={(e) => { e.currentTarget.src = logoNew; }}
-                  />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  name="logoUrl"
-                  value={config.logoUrl}
-                  onChange={handleChange}
-                  placeholder="/logo1.png"
-                  className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800 focus:outline-none focus:ring-2 focus:ring-primary/20"
-                />
-                <label className="cursor-pointer px-3.5 py-1.5 bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-700 dark:hover:bg-zinc-600 text-zinc-700 dark:text-zinc-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition-colors shadow-xs">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Upload</span>
-                  <input type="file" accept="image/*" onChange={handleLogoImageChange} className="hidden" />
-                </label>
-              </div>
-            </div>
+            <ArtworkField
+              label="Badge Logo Image"
+              hint="Displayed in the center circular badge of the top curve"
+              spec={DELIVERY_BADGE_SPEC}
+              src={effectiveLogo}
+              name="logoUrl"
+              value={config.logoUrl}
+              placeholder="/logo1.png"
+              onChange={handleChange}
+              onPick={handleLogoImageChange}
+            />
           </div>
 
           {/* Section 2: Hero Titles & Copy */}
@@ -378,63 +405,28 @@ export default function DeliveryWelcomePageConfig() {
               </h2>
             </div>
 
-            {/* Scooter Rider Image */}
-            <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-3">
-              <div className="flex justify-between items-center">
-                <div>
-                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">Center Hero Rider Image</span>
-                  <p className="text-[11px] text-zinc-500">Currently using the red scooter illustration</p>
-                </div>
-                <div className="w-12 h-12 rounded-lg bg-white border border-zinc-200 p-1 flex items-center justify-center overflow-hidden">
-                  <img src={effectiveHero} alt="Preview" className="w-full h-full object-contain" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  name="heroMediaUrl"
-                  value={config.heroMediaUrl}
-                  onChange={handleChange}
-                  placeholder="/delivery_welcome_rider.png"
-                  className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800"
-                />
-                <label className="cursor-pointer px-3 py-1.5 bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-700 dark:hover:bg-zinc-600 text-zinc-700 dark:text-zinc-200 text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Upload</span>
-                  <input type="file" accept="image/*" onChange={handleHeroImageChange} className="hidden" />
-                </label>
-              </div>
-            </div>
-
-            {/* Bottom Left Food/Pizza Plate */}
-            <div className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-800/40 space-y-3">
-              <div className="flex justify-between items-center">
-                <div>
-                  <span className="text-xs font-bold text-zinc-900 dark:text-zinc-100">Bottom-Left Plate Image</span>
-                  <p className="text-[11px] text-zinc-500">Artisanal pizza dish accent</p>
-                </div>
-                <div className="w-12 h-12 rounded-lg bg-white border border-zinc-200 p-1 flex items-center justify-center overflow-hidden">
-                  <img src={effectivePlate} alt="Preview" className="w-full h-full object-contain" />
-                </div>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <input
-                  type="text"
-                  name="plateMediaUrl"
-                  value={config.plateMediaUrl}
-                  onChange={handleChange}
-                  placeholder="/hero-pizza.png"
-                  className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-800"
-                />
-                <label className="cursor-pointer px-3 py-1.5 bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-700 dark:hover:bg-zinc-600 text-zinc-700 dark:text-zinc-200 text-xs font-semibold rounded-lg flex items-center gap-1 transition-colors">
-                  <Upload className="w-3.5 h-3.5" />
-                  <span>Upload</span>
-                  <input type="file" accept="image/*" onChange={handlePlateImageChange} className="hidden" />
-                </label>
-              </div>
-            </div>
+            <ArtworkField
+              label="Center Hero Rider Image"
+              hint="The illustration in the middle of the screen"
+              spec={DELIVERY_RIDER_SPEC}
+              src={effectiveHero}
+              name="heroMediaUrl"
+              value={config.heroMediaUrl}
+              placeholder="/delivery_welcome_rider.png"
+              onChange={handleChange}
+              onPick={handleHeroImageChange}
+            />
+            <ArtworkField
+              label="Bottom-Left Plate Image"
+              hint="Decorative dish in the bottom left corner"
+              spec={DELIVERY_PLATE_SPEC}
+              src={effectivePlate}
+              name="plateMediaUrl"
+              value={config.plateMediaUrl}
+              placeholder="/hero-pizza.png"
+              onChange={handleChange}
+              onPick={handlePlateImageChange}
+            />
           </div>
 
           {/* Section 4: Button, Actions & Colors */}
@@ -543,124 +535,20 @@ export default function DeliveryWelcomePageConfig() {
 
         </div>
 
-        {/* Right Column: 5 Columns - Interactive Smartphone Live Preview */}
-        <div className="lg:col-span-5 sticky top-20 flex flex-col items-center">
+        {/* Right column: live preview */}
+        <div className="xl:col-span-5 xl:sticky xl:top-20 flex flex-col items-center">
           <div className="flex items-center gap-2 mb-3 text-xs font-bold text-zinc-500 uppercase tracking-wider">
             <Eye className="w-4 h-4" />
-            Live App Preview (Samsung / iPhone)
+            Live App Preview
           </div>
-
-          {/* Smartphone Frame */}
-          <div className="w-[310px] sm:w-[330px] h-[650px] bg-zinc-950 rounded-[48px] p-3 shadow-2xl border-4 border-zinc-800 relative flex flex-col">
-            {/* Phone Notch/Speaker */}
-            <div className="absolute top-4 left-1/2 -translate-x-1/2 w-24 h-4 bg-zinc-900 rounded-full z-30 flex items-center justify-center">
-              <div className="w-3 h-3 rounded-full bg-zinc-950/80 mr-2" />
-              <div className="w-8 h-1 rounded-full bg-zinc-800" />
-            </div>
-
-            {/* Screen Contents: Live Render of Delivery Welcome Page */}
-            <div className="w-full h-full bg-white rounded-[38px] overflow-hidden flex flex-col justify-between relative font-['Poppins',sans-serif] select-none">
-              
-              {/* Top Curved Wave Header matching Image 1 */}
-              <div className="relative w-full overflow-visible">
-                <svg
-                  viewBox="0 0 375 180"
-                  fill="none"
-                  preserveAspectRatio="none"
-                  className="w-full h-[150px] block drop-shadow-sm"
-                >
-                  <defs>
-                    <linearGradient id="previewWaveGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor={effectivePrimary} />
-                      <stop offset="100%" stopColor={effectiveSecondary} />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M 0,0 L 375,0 L 375,120 Q 187.5,240 0,120 Z"
-                    fill="url(#previewWaveGrad)"
-                  />
-                </svg>
-
-                {/* Soft ambient blurs */}
-                <div className="absolute -top-6 -right-6 w-24 h-24 rounded-full bg-white/15 blur-md pointer-events-none" />
-
-                {/* Circular Badge Centered Exactly on Curve Apex */}
-                <div className="absolute left-1/2 -translate-x-1/2 bottom-0 translate-y-1/2 z-20">
-                  <div 
-                    className="w-18 h-18 rounded-full bg-white flex items-center justify-center p-2.5 border-[3px] shadow-[0_8px_20px_rgba(0,0,0,0.12)] ring-3 ring-white"
-                    style={{ borderColor: effectivePrimary }}
-                  >
-                    <img 
-                      src={effectiveLogo} 
-                      alt="Brand Logo" 
-                      className="w-full h-full object-contain"
-                      onError={(e) => { e.currentTarget.src = logoNew; }}
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Center Hero: Scooter Rider & Text */}
-              <div className="flex-1 flex flex-col items-center justify-center px-4 pt-14 pb-2 relative z-10 text-center">
-                <div className="relative flex items-center justify-center mb-3">
-                  <div 
-                    className="w-36 h-36 rounded-full absolute pointer-events-none opacity-10 blur-md"
-                    style={{ backgroundColor: effectivePrimary }}
-                  />
-                  <img 
-                    src={effectiveHero} 
-                    alt="Delivery Partner Rider" 
-                    className="w-36 h-36 object-contain relative z-10 drop-shadow-md"
-                    onError={(e) => { e.currentTarget.src = '/delivery_welcome_rider.png'; }}
-                  />
-                </div>
-
-                <h1 className="text-lg font-black text-gray-900 tracking-tight uppercase leading-snug">
-                  {config.titlePrimary || 'WELCOME TO'} <br />
-                  <span style={{ color: effectivePrimary }}>
-                    {config.titleHighlight || 'FOOD DELIVERY'}
-                  </span>
-                </h1>
-
-                <p className="text-[10px] text-gray-500 mt-1.5 max-w-[220px] mx-auto font-medium leading-relaxed">
-                  {config.subtitle}
-                </p>
-              </div>
-
-              {/* Bottom Section: Pizza Dish & CTA Pill Button */}
-              <div className="relative w-full pb-6 pt-1 px-4 flex items-end justify-between min-h-[90px]">
-                {/* Decorative Pizza Plate */}
-                <img 
-                  src={effectivePlate} 
-                  alt="Delicious Pizza"
-                  className="absolute -bottom-5 -left-5 w-24 h-24 object-contain pointer-events-none drop-shadow-md rotate-[12deg] z-10" 
-                  onError={(e) => { e.currentTarget.src = heroPizza; }}
-                />
-
-                <div className="w-16 pointer-events-none" />
-
-                <div className="relative z-20 flex flex-col items-end">
-                  <div 
-                    className="px-5 py-2.5 rounded-full font-bold text-xs text-white shadow-lg flex items-center gap-1.5"
-                    style={{
-                      backgroundColor: effectivePrimary,
-                      boxShadow: `0 6px 18px ${effectivePrimary}45`
-                    }}
-                  >
-                    <span>{config.buttonText || 'Get Started'}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </div>
-
-                  <span className="text-[9px] font-semibold text-gray-500 mt-1.5 mr-1">
-                    Already a partner? <span className="underline font-bold" style={{ color: effectivePrimary }}>Sign In</span>
-                  </span>
-                </div>
-              </div>
-
-              {/* Virtual Home Bar */}
-              <div className="w-24 h-1 bg-zinc-300 rounded-full mx-auto mb-1.5" />
-            </div>
-          </div>
+          <DeliveryWelcomePreview
+            config={config}
+            logo={effectiveLogo}
+            rider={effectiveHero}
+            plate={effectivePlate}
+            primary={effectivePrimary}
+            secondary={effectiveSecondary}
+          />
         </div>
 
       </div>

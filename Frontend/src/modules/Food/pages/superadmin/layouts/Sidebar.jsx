@@ -135,7 +135,6 @@ const menu = [
       { label: "Search Overlay", icon: Search, path: "/user-app/search-config" },
       { label: "Combo Page", icon: Sparkles, path: "/user-app/combo-page" },
       { label: "Cart & Upsell", icon: ShoppingCart, path: "/user-app/cart-config" },
-      { label: "Hero Banners", icon: Sparkles, path: "/user-app/hero-banners" },
       { label: "Nutrition Info", icon: Apple, path: "/user-app/nutrition" },
     ],
   },

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Camera, Save, Loader2, Image as ImageIcon, Plus, Trash2, ArrowUp, ArrowDown, CheckCircle2 } from 'lucide-react';
+import { Save, Loader2, Plus, Trash2, ArrowUp, ArrowDown, CheckCircle2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminClient } from '../../../../../services/api/axios';
+import { POSTER_SPEC, LOGIN_SPEC, DropZone, FitBadge, SpecBanner, PosterPreview, LoginPreview } from './appImageKit';
 
 export default function WelcomePage() {
   const [isLoading, setIsLoading] = useState(true);
@@ -24,6 +25,8 @@ export default function WelcomePage() {
 
   // Map to hold pending poster image files (keyed by their local unique ID)
   const [pendingPosterFiles, setPendingPosterFiles] = useState({});
+
+  const [selectedPoster, setSelectedPoster] = useState(0);
 
   useEffect(() => {
     fetchConfig();
@@ -56,15 +59,13 @@ export default function WelcomePage() {
     }));
   };
 
-  const handleLoginImageChange = (e) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setLoginImageFile(file);
-      setLoginImagePreview(URL.createObjectURL(file));
-    }
+  const handleLoginImageChange = (file) => {
+    setLoginImageFile(file);
+    setLoginImagePreview(URL.createObjectURL(file));
   };
 
   const handleAddPoster = () => {
+    setSelectedPoster(config.posters.length);
     setConfig(prev => ({
       ...prev,
       posters: [
@@ -83,6 +84,7 @@ export default function WelcomePage() {
   };
 
   const handleRemovePoster = (indexToRemove) => {
+    setSelectedPoster(prev => Math.max(0, prev >= indexToRemove ? prev - 1 : prev));
     setConfig(prev => ({
       ...prev,
       posters: prev.posters.filter((_, idx) => idx !== indexToRemove)
@@ -90,6 +92,7 @@ export default function WelcomePage() {
   };
 
   const handleMovePoster = (index, direction) => {
+    setSelectedPoster(direction === 'up' ? index - 1 : index + 1);
     setConfig(prev => {
       const newPosters = [...prev.posters];
       if (direction === 'up' && index > 0) {
@@ -113,13 +116,10 @@ export default function WelcomePage() {
     });
   };
 
-  const handlePosterImageChange = (index, e, posterId) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setPendingPosterFiles(prev => ({ ...prev, [posterId]: file }));
-      const previewUrl = URL.createObjectURL(file);
-      handlePosterFieldChange(index, 'localPreview', previewUrl);
-    }
+  const handlePosterImageChange = (index, file, posterId) => {
+    setSelectedPoster(index);
+    setPendingPosterFiles(prev => ({ ...prev, [posterId]: file }));
+    handlePosterFieldChange(index, 'localPreview', URL.createObjectURL(file));
   };
 
   const uploadFile = async (file, type = 'image') => {
@@ -211,8 +211,12 @@ export default function WelcomePage() {
     );
   }
 
+  const previewPoster = config.posters[selectedPoster] || config.posters[0];
+  const activeCount = config.posters.filter(p => p.isActive !== false && (p.localPreview || p.imageUrl)).length;
+  const loginImageSrc = loginImagePreview || config.loginImage;
+
   return (
-    <div className="p-6 max-w-4xl mx-auto space-y-8">
+    <div className="p-6 max-w-6xl mx-auto space-y-8">
       <div className="flex justify-between items-center">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-zinc-900 dark:text-zinc-100">App Screens Configuration</h1>
@@ -245,6 +249,10 @@ export default function WelcomePage() {
       
       {activeTab === 'welcome' && (
       <div className="space-y-6">
+        <SpecBanner spec={POSTER_SPEC} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-6 items-start">
+        <div className="space-y-6 min-w-0">
         {/* Global Poster Settings */}
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-sm flex items-center justify-between gap-6">
           <div className="flex-1 max-w-xs">
@@ -275,7 +283,7 @@ export default function WelcomePage() {
 
         {/* Posters List */}
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Active Posters ({config.posters.length})</h2>
+          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100">Posters ({config.posters.length}) <span className="text-sm font-normal text-zinc-500">· {activeCount} active</span></h2>
           <button 
             onClick={handleAddPoster}
             className="flex items-center gap-2 text-sm font-medium text-[var(--primary)] bg-[var(--primary)]/10 px-3 py-1.5 rounded-lg hover:bg-[var(--primary)]/20 transition-colors"
@@ -292,27 +300,22 @@ export default function WelcomePage() {
             </div>
           ) : (
             config.posters.map((poster, index) => (
-              <div key={poster.id} className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-sm flex gap-6">
+              <div
+                key={poster.id}
+                onClick={() => setSelectedPoster(index)}
+                onFocus={() => setSelectedPoster(index)}
+                className={`bg-white dark:bg-zinc-900 rounded-xl border p-6 shadow-sm flex flex-col sm:flex-row gap-6 ${previewPoster === poster ? 'border-[var(--primary)]' : 'border-zinc-200 dark:border-zinc-800'}`}
+              >
                 
                 {/* Poster Image */}
-                <div className="w-40 shrink-0 space-y-3">
-                  <div className="w-full aspect-[9/16] rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 overflow-hidden flex items-center justify-center bg-zinc-50 dark:bg-zinc-800/50 relative group">
-                    {(poster.localPreview || poster.imageUrl) ? (
-                      <img src={poster.localPreview || poster.imageUrl} alt={`Poster ${index+1}`} className="w-full h-full object-cover" />
-                    ) : (
-                      <div className="flex flex-col items-center gap-2 text-zinc-400">
-                        <ImageIcon className="w-8 h-8" />
-                        <span className="text-xs">No image</span>
-                      </div>
-                    )}
-                    
-                    <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                      <label className="cursor-pointer px-3 py-1.5 bg-white text-zinc-900 rounded-md text-xs font-medium hover:bg-zinc-100 transition-colors">
-                        Upload
-                        <input type="file" accept="image/*" className="hidden" onChange={(e) => handlePosterImageChange(index, e, poster.id || poster._id || `poster_${index}`)} />
-                      </label>
-                    </div>
-                  </div>
+                <div className="w-40 shrink-0 space-y-2">
+                  <DropZone
+                    src={poster.localPreview || poster.imageUrl}
+                    alt={`Poster ${index + 1}`}
+                    onFile={(file) => handlePosterImageChange(index, file, poster.id || poster._id || `poster_${index}`)}
+                    className="w-full aspect-[9/19.5] rounded-xl"
+                  />
+                  <FitBadge src={poster.localPreview || poster.imageUrl} spec={POSTER_SPEC} />
                 </div>
 
                 {/* Poster Details */}
@@ -320,13 +323,13 @@ export default function WelcomePage() {
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="font-semibold text-zinc-800 dark:text-zinc-200">Poster #{index + 1}</h3>
                     <div className="flex items-center gap-2">
-                      <button onClick={() => handleMovePoster(index, 'up')} disabled={index === 0} className="p-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30 disabled:hover:text-zinc-400 bg-zinc-100 rounded-md">
+                      <button onClick={(e) => { e.stopPropagation(); handleMovePoster(index, 'up'); }} disabled={index === 0} className="p-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30 disabled:hover:text-zinc-400 bg-zinc-100 rounded-md">
                         <ArrowUp className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleMovePoster(index, 'down')} disabled={index === config.posters.length - 1} className="p-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30 disabled:hover:text-zinc-400 bg-zinc-100 rounded-md">
+                      <button onClick={(e) => { e.stopPropagation(); handleMovePoster(index, 'down'); }} disabled={index === config.posters.length - 1} className="p-1.5 text-zinc-400 hover:text-zinc-700 disabled:opacity-30 disabled:hover:text-zinc-400 bg-zinc-100 rounded-md">
                         <ArrowDown className="w-4 h-4" />
                       </button>
-                      <button onClick={() => handleRemovePoster(index)} className="p-1.5 text-red-400 hover:text-red-600 bg-red-50 hover:bg-red-100 rounded-md ml-2 transition-colors">
+                      <button onClick={(e) => { e.stopPropagation(); handleRemovePoster(index); }} className="p-1.5 text-red-400 hover:text-red-600 bg-red-50 hover:bg-red-100 rounded-md ml-2 transition-colors">
                         <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
@@ -391,36 +394,39 @@ export default function WelcomePage() {
             ))
           )}
         </div>
+        </div>
+
+        {/* Live phone preview of the selected poster */}
+        <aside className="lg:sticky lg:top-6 space-y-3">
+          <h2 className="text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+            Preview{previewPoster ? ` · Poster #${config.posters.indexOf(previewPoster) + 1}` : ''}
+          </h2>
+          <PosterPreview src={previewPoster?.localPreview || previewPoster?.imageUrl} showSkip={Boolean(config.enableSkipButton)} />
+        </aside>
+        </div>
       </div>
       )}
 
       {activeTab === 'login' && (
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        
+      <div className="space-y-6">
+        <SpecBanner spec={LOGIN_SPEC} />
+
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_280px] gap-6 items-start">
+        <div className="space-y-6 min-w-0">
         {/* Media Settings */}
         <div className="bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 p-6 shadow-sm space-y-6">
           <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-100 border-b border-zinc-100 dark:border-zinc-800 pb-3">Media Assets</h2>
           
           {/* Login Image Upload */}
           <div className="space-y-3 pt-2">
-            <label className="text-sm font-medium text-zinc-700 dark:text-zinc-300">Login Cover Image</label>
-            <div className="w-full h-48 rounded-xl border-2 border-dashed border-zinc-300 dark:border-zinc-700 overflow-hidden flex items-center justify-center bg-zinc-50 dark:bg-zinc-800/50 relative group">
-              {(loginImagePreview || config.loginImage) ? (
-                  <img src={loginImagePreview || config.loginImage} alt="Login" className="w-full h-full object-cover" />
-              ) : (
-                <div className="flex flex-col items-center gap-2 text-zinc-400">
-                  <ImageIcon className="w-8 h-8" />
-                  <span className="text-sm">No media uploaded</span>
-                </div>
-              )}
-              
-              <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
-                <label className="cursor-pointer inline-flex items-center gap-2 px-4 py-2 bg-white text-zinc-900 rounded-md text-sm font-medium hover:bg-zinc-100 transition-colors">
-                  Change Media
-                  <input type="file" accept="image/*" className="hidden" onChange={handleLoginImageChange} />
-                </label>
-              </div>
-            </div>
+            <span className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Login Cover Image</span>
+            <DropZone
+              src={loginImageSrc}
+              alt="Login cover"
+              onFile={handleLoginImageChange}
+              className="w-48 h-48 mx-auto rounded-full"
+            />
+            <FitBadge src={loginImageSrc} spec={LOGIN_SPEC} className="w-fit mx-auto" />
           </div>
         </div>
 
@@ -468,6 +474,13 @@ export default function WelcomePage() {
               </label>
             </div>
           </div>
+        </div>
+        </div>
+
+        <aside className="lg:sticky lg:top-6 space-y-3">
+          <h2 className="text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">Preview</h2>
+          <LoginPreview src={loginImageSrc} heading={config.loginHeading} description={config.loginDescription} />
+        </aside>
         </div>
       </div>
       )}

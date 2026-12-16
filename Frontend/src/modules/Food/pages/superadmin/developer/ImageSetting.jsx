@@ -68,6 +68,13 @@ export default function ImageSetting() {
         <p className="text-xs lg:text-sm text-slate-500 mt-1">Control where uploaded images are stored.</p>
       </div>
 
+      {info.nodeEnv === "production" && !info.localAvailable && (
+        <div className="mb-4 flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-800">
+          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+          <p>Images are going to Cloudinary, not to this server. Set the Public API URL in Env Managements so they can be saved in the server folder.</p>
+        </div>
+      )}
+
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100">
           <div className="flex items-center gap-3">
@@ -135,11 +142,11 @@ export default function ImageSetting() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs text-slate-700">
               <div className="rounded-lg border border-amber-100 bg-white p-3">
                 <p className="font-semibold text-slate-900 mb-1">If Cloudinary is selected</p>
-                <p>Images are stored on Cloudinary and served from its CDN. The server needs the <code className="rounded bg-slate-100 px-1">CLOUDINARY_*</code> keys. Recommended for live servers.</p>
+                <p>Images are stored on Cloudinary and served from its CDN. The server needs the <code className="rounded bg-slate-100 px-1">CLOUDINARY_*</code> keys. The default on a developer machine.</p>
               </div>
 
               <div className="rounded-lg border border-amber-100 bg-white p-3">
-                <p className="font-semibold text-slate-900 mb-1">If Local is selected</p>
+                <p className="font-semibold text-slate-900 mb-1">If Local is selected (default on the live server)</p>
                 <p className="mb-2">
                   PNG, JPEG, WebP and GIF images are saved in the server&apos;s upload folder and served at{" "}
                   <code className="rounded bg-slate-100 px-1 break-all">{info.publicApiUrl || "<Public API URL>"}/uploads/…</code>. Other images still go to Cloudinary.
@@ -153,6 +160,7 @@ export default function ImageSetting() {
 
             <ul className="mt-3 space-y-1 text-[11px] text-slate-600">
               <li>• Switching only affects new uploads; existing files stay where they are.</li>
+              <li>• The live server and a developer machine each keep their own choice.</li>
               {info.localUploadDir && (
                 <li className="break-all">• Local folder in use right now: <code className="rounded bg-white px-1">{info.localUploadDir}</code></li>
               )}

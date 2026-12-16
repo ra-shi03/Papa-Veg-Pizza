@@ -4,7 +4,9 @@ import crypto from 'crypto';
 import { config } from '../config/env.js';
 import { UploadSetting } from '../modules/food/admin/models/uploadSetting.model.js';
 
-// Developer > Image Setting: images go to Cloudinary (default) or to this server's disk, served at /uploads.
+// Developer > Image Setting: images go to this server's disk on a live server (/var/www/uploads, served at /uploads)
+// and to Cloudinary on a developer machine. The super admin can switch; each environment keeps its own choice, because
+// a developer machine and the live server may share one database.
 // Only images are affected; videos and documents always go to Cloudinary (their download links rely on it).
 // Local files live on one server: with several servers, or a host that replaces its disk on deploy, they can go missing.
 
@@ -20,12 +22,16 @@ export const canStoreLocally = () => Boolean(publicBase());
 
 let cache = { value: null, at: 0 };
 
+const isLive = () => config.nodeEnv === 'production';
+const settingKey = () => (isLive() ? 'production' : 'development');
+const defaultProvider = () => (isLive() ? 'local' : 'cloudinary');
+
 /** The provider in use: the admin's choice, falling back to whatever can actually work. */
 export async function getImageProvider() {
   if (cache.value && Date.now() - cache.at < 15000) return cache.value;
-  let chosen = 'cloudinary';
+  let chosen = defaultProvider();
   try {
-    chosen = (await UploadSetting.findOne({ key: 'singleton' }).select('imageUploadProvider').lean())?.imageUploadProvider || 'cloudinary';
+    chosen = (await UploadSetting.findOne({ key: settingKey() }).select('imageUploadProvider').lean())?.imageUploadProvider || chosen;
   } catch {
     // database unavailable: keep the default
   }
@@ -36,7 +42,7 @@ export async function getImageProvider() {
 
 export async function setImageProvider(provider, adminName = '') {
   const doc = await UploadSetting.findOneAndUpdate(
-    { key: 'singleton' },
+    { key: settingKey() },
     { imageUploadProvider: provider, updatedBy: adminName },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   ).lean();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import * as Icons from "lucide-react"
 import { useSystemTheme } from "@/shared/utils/themeSync"
 
@@ -46,6 +46,13 @@ export default function PanelSidebar({ isOpen, onClose, menu, isActive, onNaviga
     if (window.innerWidth < 1024) onClose?.()
   }
 
+  // Long menus: keep the open page's button in view
+  const navRef = useRef(null)
+  const activePath = menu.flatMap((e) => (e.type === "section" ? e.items : [e])).find(isActive)?.path
+  useEffect(() => {
+    navRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "center" })
+  }, [activePath, collapsed])
+
   const renderItem = (item, index) => {
     const active = isActive(item)
     return (
@@ -54,19 +61,25 @@ export default function PanelSidebar({ isOpen, onClose, menu, isActive, onNaviga
         type="button"
         onClick={() => go(item)}
         title={collapsed ? item.label : undefined}
+        aria-label={item.label}
+        aria-current={active ? "page" : undefined}
         className={cx(
-          "ps-menu-item w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[0.9rem] font-bold text-left border transition-all duration-300 ease-out",
+          "ps-menu-item group relative w-full flex items-center gap-3 px-2 py-1.5 rounded-xl text-[0.875rem] text-left border cursor-pointer transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400",
           active
-            ? "bg-white/10 text-white border-white/15"
-            : "text-neutral-100 border-transparent hover:bg-white/5 hover:text-white",
-          collapsed && "justify-center px-2"
+            ? "border-red-500 bg-red-500/15 text-white font-semibold shadow-[0_0_14px_rgba(239,68,68,0.25)]"
+            : "border-transparent text-neutral-300 font-medium hover:bg-white/[0.07] hover:text-white",
+          collapsed && "justify-center"
         )}
         style={{ animationDelay: `${index * 0.05}s` }}
       >
-        <MenuIcon
-          icon={item.icon}
-          className={cx("w-4 h-4 shrink-0 transition-all duration-300", active ? "text-white scale-110" : "text-neutral-300")}
-        />
+        <span
+          className={cx(
+            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors duration-200",
+            active ? "bg-red-500 text-white" : "bg-white/[0.06] text-neutral-400 group-hover:bg-white/10 group-hover:text-white"
+          )}
+        >
+          <MenuIcon icon={item.icon} className="w-4 h-4" />
+        </span>
         {!collapsed && <span className="flex-1 truncate">{item.label}</span>}
       </button>
     )
@@ -179,7 +192,7 @@ export default function PanelSidebar({ isOpen, onClose, menu, isActive, onNaviga
                   autoComplete="off"
                   spellCheck="false"
                   className={cx(
-                    "w-full pl-9 py-2.5 bg-neutral-900 border border-neutral-700 rounded-lg text-[0.9rem] font-bold text-white placeholder:text-neutral-300 focus:outline-none focus:ring-2 focus:ring-white/40 focus:border-white/40 transition-all duration-200",
+                    "w-full pl-9 py-2.5 bg-neutral-900 border border-neutral-700 rounded-xl text-[0.875rem] font-medium text-white placeholder:text-neutral-500 focus:outline-none focus:ring-2 focus:ring-red-500/30 focus:border-red-500 transition-all duration-200",
                     searchQuery ? "pr-9" : "pr-3"
                   )}
                 />
@@ -199,7 +212,7 @@ export default function PanelSidebar({ isOpen, onClose, menu, isActive, onNaviga
         </div>
 
         {/* Menu: section heading, then its buttons */}
-        <nav className="ps-scroll flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 py-3 space-y-2">
+        <nav ref={navRef} className="ps-scroll flex-1 min-h-0 overflow-y-auto overscroll-y-contain px-3 py-3 space-y-1">
           {visibleMenu.length === 0 ? (
             <div className="px-3 py-12 animate-[psFadeIn_0.4s_ease-out]">
               <p className="text-neutral-300 text-sm font-medium">No menu items found</p>
@@ -210,12 +223,12 @@ export default function PanelSidebar({ isOpen, onClose, menu, isActive, onNaviga
               entry.type === "section" ? (
                 <div
                   key={entry.label}
-                  className={cx(index > 0 && "mt-4 pt-4 border-t border-neutral-800/60", "animate-[psFadeIn_0.4s_ease-out]")}
+                  className={cx(index > 0 && "mt-3 pt-3 border-t border-neutral-800/60", "animate-[psFadeIn_0.4s_ease-out]")}
                   style={{ animationDelay: `${index * 0.1}s` }}
                 >
                   {!collapsed && (
-                    <div className="px-3 py-2 mb-2">
-                      <span className="text-neutral-300 font-semibold text-[0.9rem] text-left">{entry.label}</span>
+                    <div className="px-2 pb-2">
+                      <span className="text-neutral-500 font-semibold text-[0.6875rem] uppercase tracking-[0.12em] text-left">{entry.label}</span>
                     </div>
                   )}
                   <div className="space-y-1">{entry.items.map((item, i) => renderItem(item, i))}</div>
@@ -226,23 +239,27 @@ export default function PanelSidebar({ isOpen, onClose, menu, isActive, onNaviga
             )
           )}
 
-          {onLogout && !query && (
-            <div className="mt-4 pt-4 border-t border-neutral-800/60">
-              <button
-                type="button"
-                onClick={onLogout}
-                title={collapsed ? "Log out" : undefined}
-                className={cx(
-                  "w-full flex items-center gap-2.5 px-3 py-2 rounded-lg text-[0.9rem] font-bold text-left text-red-500 hover:bg-red-500/10 hover:text-red-400 transition-all duration-300",
-                  collapsed && "justify-center px-2"
-                )}
-              >
-                <Icons.LogOut className="w-4 h-4 shrink-0" />
-                {!collapsed && <span>Log out</span>}
-              </button>
-            </div>
-          )}
         </nav>
+
+        {onLogout && (
+          <div className="shrink-0 px-3 py-2 border-t border-neutral-800/60 bg-neutral-950">
+            <button
+              type="button"
+              onClick={onLogout}
+              title={collapsed ? "Log out" : undefined}
+              aria-label="Log out"
+              className={cx(
+                "w-full flex items-center gap-3 px-2 py-1.5 rounded-xl text-[0.875rem] font-semibold text-left text-red-400 border border-transparent cursor-pointer hover:bg-red-500/10 hover:border-red-500/40 transition-colors duration-200",
+                collapsed && "justify-center"
+              )}
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-red-500/10">
+                <Icons.LogOut className="w-4 h-4" />
+              </span>
+              {!collapsed && <span>Log out</span>}
+            </button>
+          </div>
+        )}
       </aside>
     </>
   )

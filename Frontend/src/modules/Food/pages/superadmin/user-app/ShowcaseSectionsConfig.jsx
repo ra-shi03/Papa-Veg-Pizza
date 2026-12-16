@@ -10,6 +10,7 @@ import { adminClient } from '../../../../../services/api/axios';
 import apiClient from '../../../../../services/api/axios';
 import { uploadAPI } from '../../../../../services/api';
 import { getSectionGradient, THREE_STOP_GRADIENTS } from '../../user/home/components/dynamic/ShowcaseSections';
+import { HEADER_LOGO_SPEC, acceptImage, DropZone, FitBadge, SpecBanner, SectionHeaderPreview } from './appImageKit';
 
 // Title Case Helper: First letter Uppercase, rest lowercase in each word
 export function toTitleCase(str) {
@@ -96,7 +97,6 @@ export default function ShowcaseSectionsConfig() {
   const [productSearch, setProductSearch] = useState('');
 
   // Logo upload state
-  const logoFileInputRef = useRef(null);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
 
   // Form State
@@ -228,9 +228,8 @@ export default function ShowcaseSectionsConfig() {
     setIsModalOpen(true);
   };
 
-  const handleLogoUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const handleLogoUpload = async (file) => {
+    if (!acceptImage(file)) return;
 
     setIsUploadingLogo(true);
     try {
@@ -247,7 +246,6 @@ export default function ShowcaseSectionsConfig() {
       toast.error('Failed to upload logo image');
     } finally {
       setIsUploadingLogo(false);
-      if (logoFileInputRef.current) logoFileInputRef.current.value = '';
     }
   };
 
@@ -548,6 +546,9 @@ export default function ShowcaseSectionsConfig() {
         </div>
       </div>
 
+      {/* Header logo size guide */}
+      <SpecBanner spec={HEADER_LOGO_SPEC} />
+
       {/* Sections List */}
       <div className="space-y-4">
         {isLoading ? (
@@ -610,7 +611,7 @@ export default function ShowcaseSectionsConfig() {
                   </div>
 
                   {/* Logo or Badge Preview */}
-                  <div className="w-14 h-14 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 border border-zinc-200 dark:border-zinc-700 p-1">
+                  <div className="w-28 h-14 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden shrink-0 border border-zinc-200 dark:border-zinc-700 p-1">
                     {section.logoUrl ? (
                       <img src={section.logoUrl} alt={toTitleCase(section.name)} className="max-w-full max-h-full object-contain" />
                     ) : section.badgeText ? (
@@ -763,7 +764,7 @@ export default function ShowcaseSectionsConfig() {
 
       {/* CREATE / EDIT MODAL */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+        <div className="fixed inset-0 z-[80] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div className="bg-white dark:bg-zinc-900 rounded-2xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl border border-zinc-200 dark:border-zinc-800 animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="flex items-center justify-between p-5 border-b border-zinc-200 dark:border-zinc-800">
@@ -879,56 +880,61 @@ export default function ShowcaseSectionsConfig() {
                     </div>
                   </div>
 
-                  {/* Header Logo URL with Upload Option */}
-                  <div>
-                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                  {/* Header logo: size guide, upload and in-app preview */}
+                  <div className="space-y-3">
+                    <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300">
                       Header Logo / Badge (Upload image or enter URL)
                     </label>
-                    <input 
-                      type="file" 
-                      ref={logoFileInputRef}
-                      onChange={handleLogoUpload}
-                      accept="image/*"
-                      className="hidden" 
-                    />
+                    <SpecBanner spec={HEADER_LOGO_SPEC} compact />
 
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1 flex gap-2">
-                        <input
-                          type="text"
-                          placeholder="https://example.com/logo.png or click Upload"
-                          value={formData.logoUrl}
-                          onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
-                          className="flex-1 px-3 py-2 text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white outline-none focus:border-red-500"
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+                      <div className="space-y-2 min-w-0">
+                        <DropZone
+                          src={formData.logoUrl}
+                          alt="Header logo"
+                          onFile={handleLogoUpload}
+                          contain
+                          compact
+                          emptyLabel="Upload logo"
+                          className="w-full max-w-[330px] aspect-[220/56] rounded-xl"
                         />
-                        <button
-                          type="button"
-                          onClick={() => logoFileInputRef.current?.click()}
-                          disabled={isUploadingLogo}
-                          className="flex items-center gap-1.5 px-3.5 py-2 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 rounded-xl text-xs font-semibold border border-zinc-300 dark:border-zinc-700 shrink-0 cursor-pointer transition-colors shadow-sm"
-                        >
-                          {isUploadingLogo ? (
-                            <div className="w-4 h-4 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
-                          ) : (
-                            <Upload size={15} />
+                        {isUploadingLogo && (
+                          <p className="flex items-center gap-2 text-xs text-zinc-500">
+                            <span className="w-3.5 h-3.5 border-2 border-red-500 border-t-transparent rounded-full animate-spin" />
+                            Uploading...
+                          </p>
+                        )}
+                        <FitBadge src={formData.logoUrl} spec={HEADER_LOGO_SPEC} className="w-fit" />
+                        <div className="flex gap-2">
+                          <input
+                            type="text"
+                            placeholder="or paste an image link"
+                            value={formData.logoUrl}
+                            onChange={(e) => setFormData({ ...formData, logoUrl: e.target.value })}
+                            className="flex-1 min-w-0 px-3 py-2 text-sm rounded-xl border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white outline-none focus:border-red-500"
+                          />
+                          {formData.logoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setFormData({ ...formData, logoUrl: '' })}
+                              className="shrink-0 px-3 rounded-xl border border-zinc-300 dark:border-zinc-700 text-xs font-semibold text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                            >
+                              Remove
+                            </button>
                           )}
-                          <span>{isUploadingLogo ? 'Uploading...' : 'Upload Image'}</span>
-                        </button>
+                        </div>
                       </div>
 
-                      {formData.logoUrl && (
-                        <div className="relative group w-11 h-11 rounded-xl bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 p-1 flex items-center justify-center shrink-0">
-                          <img src={formData.logoUrl} alt="Logo Preview" className="max-w-full max-h-full object-contain" />
-                          <button
-                            type="button"
-                            onClick={() => setFormData({ ...formData, logoUrl: '' })}
-                            className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-red-500 text-white flex items-center justify-center shadow-md text-xs hover:bg-red-600 cursor-pointer"
-                            title="Remove Logo"
-                          >
-                            <X size={12} />
-                          </button>
-                        </div>
-                      )}
+                      <div className="space-y-1.5 min-w-0">
+                        <p className="text-center text-[11px] font-semibold text-zinc-500">Preview in app</p>
+                        <SectionHeaderPreview
+                          logoUrl={formData.logoUrl}
+                          badge={toTitleCase(formData.badgeText || formData.name)}
+                          title={toTitleCase(formData.title)}
+                          subtitle={toTitleCase(formData.subtitle)}
+                          background={getSectionGradient(formData, false)}
+                        />
+                      </div>
                     </div>
                   </div>
 

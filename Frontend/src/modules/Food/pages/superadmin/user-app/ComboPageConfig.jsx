@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Save, Loader2, UploadCloud, LayoutTemplate, SlidersHorizontal, Pizza, BadgePercent,
-  Filter, Search, Check, Info, ChevronRight, ChevronDown, X
+  Filter, Search, Check, Info, ChevronDown, X
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { adminClient } from '../../../../../services/api/axios';
+import { COMBO_TOP_SPEC, COMBO_CARD_SPEC, acceptImage, DropZone, FitBadge, SpecBanner, ComboPreview } from './appImageKit';
 
 const emptyConfig = {
   topBannerUrl: '',
@@ -317,27 +318,13 @@ function SearchBox({ value, onChange, placeholder }) {
   );
 }
 
-function ImagePicker({ label, hint, preview, onPick }) {
+function ImagePicker({ label, src, spec, onPick, className, imgClassName }) {
   return (
-    <div>
+    <div className="space-y-2">
       <p className="text-sm font-semibold text-gray-800">{label}</p>
-      <p className="text-xs text-gray-500 mb-2">{hint}</p>
-      <label className="group block cursor-pointer border-2 border-dashed border-gray-300 rounded-xl overflow-hidden hover:border-[#EE3A43] transition-colors relative">
-        {preview ? (
-          <>
-            <img src={preview} alt={label} className="w-full max-h-56 object-cover" />
-            <span className="absolute inset-0 bg-black/45 text-white text-sm font-medium flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-              <UploadCloud className="w-5 h-5" /> Change image
-            </span>
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-10 text-gray-400">
-            <UploadCloud className="w-8 h-8 mb-2" />
-            <span className="text-sm">Click to upload image</span>
-          </div>
-        )}
-        <input type="file" accept="image/*" className="hidden" onChange={(e) => e.target.files?.[0] && onPick(e.target.files[0])} />
-      </label>
+      <SpecBanner spec={spec} />
+      <DropZone src={src} alt={label} onFile={onPick} imgClassName={imgClassName} className={`w-full rounded-xl ${className}`} />
+      <FitBadge src={src} spec={spec} className="w-fit" />
     </div>
   );
 }
@@ -446,6 +433,7 @@ export default function ComboPageConfig() {
     });
 
   const pickFile = (key, file) => {
+    if (!acceptImage(file)) return;
     setFiles((prev) => ({ ...prev, [key]: file }));
     setPreviews((prev) => ({ ...prev, [key]: URL.createObjectURL(file) }));
   };
@@ -496,7 +484,7 @@ export default function ComboPageConfig() {
   return (
     <div className="p-4 lg:p-6 max-w-5xl mx-auto">
       {/* Header */}
-      <div className="sticky top-0 z-20 -mx-4 lg:-mx-6 px-4 lg:px-6 py-3 bg-gray-50/95 backdrop-blur border-b border-gray-200 flex items-center justify-between gap-4">
+      <div className="sticky top-16 z-20 -mx-4 lg:-mx-6 px-4 lg:px-6 py-3 bg-gray-50/95 backdrop-blur border-b border-gray-200 flex items-center justify-between gap-4">
         <div className="min-w-0">
           <h1 className="text-xl lg:text-2xl font-bold text-gray-900">Combo Page</h1>
           <p className="text-sm text-gray-500 truncate">Everything customers see after tapping Combos in the app</p>
@@ -517,7 +505,7 @@ export default function ComboPageConfig() {
       </div>
 
       {/* Tabs */}
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-1">
+      <div className="mt-4 flex flex-wrap gap-2 pb-1">
         {TABS.map((tab, i) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
@@ -545,10 +533,10 @@ export default function ComboPageConfig() {
       <div className="mt-5 space-y-5">
         {/* 1. LANDING PAGE */}
         {activeTab === 'landing' && (
-          <div className="grid lg:grid-cols-[1fr_300px] gap-5 items-start">
-            <div className="space-y-5">
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_260px] gap-5 items-start">
+            <div className="space-y-5 min-w-0">
               <Card title="Top banner" description="Full-width image at the top of the page.">
-                <ImagePicker label="Banner image" hint="Wide image works best (about 2.5:1)." preview={topSrc} onPick={(f) => pickFile('topBannerUrl', f)} />
+                <ImagePicker label="Banner image" spec={COMBO_TOP_SPEC} src={topSrc} onPick={(f) => pickFile('topBannerUrl', f)} className="aspect-[5/2] max-w-xl" />
               </Card>
               <Card title="Offer card" description="The heading and big card customers tap to start building a combo.">
                 <div className="grid sm:grid-cols-2 gap-4">
@@ -556,28 +544,20 @@ export default function ComboPageConfig() {
                   <TextField label="Button text" value={config.buttonText} onChange={(v) => setField('buttonText', v)} />
                 </div>
                 <TextField label="Subtitle" value={config.sectionSubtitle} onChange={(v) => setField('sectionSubtitle', v)} />
-                <ImagePicker label="Offer card image" hint="The button is placed on top of this image. It is also used as the banner on the builder page." preview={bottomSrc} onPick={(f) => pickFile('bottomBannerUrl', f)} />
+                <ImagePicker label="Offer card image" spec={COMBO_CARD_SPEC} src={bottomSrc} onPick={(f) => pickFile('bottomBannerUrl', f)} className="aspect-[5/4] max-w-sm" imgClassName="object-top" />
               </Card>
             </div>
 
             {/* Live preview */}
-            <div className="lg:sticky lg:top-24">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Live preview</p>
-              <div className="rounded-[28px] border-[6px] border-gray-800 bg-[#F8F6F2] overflow-hidden shadow-lg">
-                <div className="h-24 bg-amber-100">
-                  {topSrc && <img src={topSrc} alt="" className="w-full h-full object-cover" />}
-                </div>
-                <div className="p-3 -mt-3 rounded-t-xl bg-[#F8F6F2] relative">
-                  <p className="text-sm font-semibold text-gray-800 leading-tight">{config.sectionTitle || 'Title'}</p>
-                  <p className="text-[10px] text-gray-500 mb-2">{config.sectionSubtitle}</p>
-                  <div className="relative rounded-lg overflow-hidden bg-green-800 aspect-square">
-                    {bottomSrc && <img src={bottomSrc} alt="" className="w-full h-full object-cover" />}
-                    <span className="absolute left-2 bottom-2 flex items-center gap-0.5 bg-[#EE3A43] text-white text-[10px] font-medium px-2.5 py-1 rounded-md">
-                      {config.buttonText} <ChevronRight className="w-3 h-3" />
-                    </span>
-                  </div>
-                </div>
-              </div>
+            <div className="xl:sticky xl:top-40">
+              <p className="text-center text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">Live preview</p>
+              <ComboPreview
+                topSrc={topSrc}
+                cardSrc={bottomSrc}
+                title={config.sectionTitle}
+                subtitle={config.sectionSubtitle}
+                buttonText={config.buttonText}
+              />
             </div>
           </div>
         )}

@@ -72,7 +72,11 @@ return {
     bcryptSaltRounds: Number(process.env.BCRYPT_SALT_ROUNDS || 10),
 
     // Uploads
-    uploadPath: process.env.UPLOAD_PATH || 'uploads/',
+    // Where images saved on this server go. Live servers use /var/www/uploads, outside the code folder so a deploy
+    // does not wipe it; only an absolute UPLOAD_PATH overrides that. On a developer machine it is ./uploads.
+    uploadPath: process.env.NODE_ENV === 'production'
+        ? (String(process.env.UPLOAD_PATH || '').startsWith('/') ? process.env.UPLOAD_PATH : '/var/www/uploads')
+        : (process.env.UPLOAD_PATH || 'uploads/'),
 
     // Redis
     redisEnabled: process.env.REDIS_ENABLED === 'true',

@@ -24,8 +24,9 @@ import { toast } from 'sonner';
 import { adminClient } from '@/services/api/axios';
 import apiClient from '@/services/api/axios';
 import { uploadAPI } from '@/services/api';
+import { LAUNCH_SPEC, acceptImage, FitBadge, SpecBanner, LaunchPreview } from './appImageKit';
 
-export default function SearchConfig() {
+export default function SearchConfig({ embedded = false }) {
   const [activeTab, setActiveTab] = useState('popular'); // 'popular' | 'searchBy' | 'newLaunches' | 'settings'
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -493,11 +494,7 @@ export default function SearchConfig() {
   };
 
   const handleImageFileUpload = async (file) => {
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please select an image file (PNG, JPG, WEBP)');
-      return;
-    }
+    if (!acceptImage(file)) return;
 
     // Quick local preview
     const reader = new FileReader();
@@ -616,7 +613,7 @@ export default function SearchConfig() {
   }
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto pb-16">
+    <div className={`space-y-6 max-w-7xl mx-auto pb-16 ${embedded ? '' : 'p-4 lg:p-6'}`}>
       {/* Header Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-200 dark:border-zinc-800">
         <div>
@@ -640,10 +637,10 @@ export default function SearchConfig() {
       </div>
 
       {/* Sub Tabs */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-2 border-b border-zinc-200 dark:border-zinc-800 scrollbar-none">
+      <div className="grid grid-cols-2 gap-2 lg:flex lg:flex-wrap pb-2 border-b border-zinc-200 dark:border-zinc-800">
         <button
           onClick={() => setActiveTab('popular')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'popular'
               ? 'bg-[#EE3A43] text-white shadow-xs'
               : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200'
@@ -655,7 +652,7 @@ export default function SearchConfig() {
 
         <button
           onClick={() => setActiveTab('searchBy')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'searchBy'
               ? 'bg-[#EE3A43] text-white shadow-xs'
               : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200'
@@ -667,7 +664,7 @@ export default function SearchConfig() {
 
         <button
           onClick={() => setActiveTab('newLaunches')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'newLaunches'
               ? 'bg-[#EE3A43] text-white shadow-xs'
               : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200'
@@ -679,7 +676,7 @@ export default function SearchConfig() {
 
         <button
           onClick={() => setActiveTab('settings')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer whitespace-nowrap ${
+          className={`flex items-center justify-center gap-2 px-3 sm:px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
             activeTab === 'settings'
               ? 'bg-[#EE3A43] text-white shadow-xs'
               : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-200'
@@ -785,7 +782,7 @@ export default function SearchConfig() {
                     </div>
 
                     {/* Tag Info */}
-                    <div>
+                    <div className="min-w-0 break-all">
                       <div className="flex items-center gap-2">
                         <span className="font-bold text-sm text-zinc-900 dark:text-white">
                           {item.text}
@@ -853,7 +850,7 @@ export default function SearchConfig() {
         <div className="space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-zinc-50 dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-200 dark:border-zinc-800">
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h3 className="font-bold text-sm sm:text-base text-zinc-900 dark:text-white flex items-center gap-2">
                   <Layers className="w-4 h-4 text-[#EE3A43]" />
                   "SEARCH BY" Tabs & Sub-Pills Configuration
@@ -868,7 +865,7 @@ export default function SearchConfig() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => handleAutoSyncFromAddons(true)}
@@ -899,7 +896,7 @@ export default function SearchConfig() {
                 className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 overflow-hidden shadow-xs"
               >
                 {/* Tab Header */}
-                <div className="p-4 bg-zinc-50/50 dark:bg-zinc-800/40 flex items-center justify-between border-b border-zinc-100 dark:border-zinc-800">
+                <div className="p-4 bg-zinc-50/50 dark:bg-zinc-800/40 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 dark:border-zinc-800">
                   <div className="flex items-center gap-3">
                     <span className="w-6 h-6 rounded-md bg-blue-50 text-blue-700 font-bold text-xs flex items-center justify-center">
                       #{tab.sortOrder || tabIdx + 1}
@@ -969,7 +966,7 @@ export default function SearchConfig() {
                             {subItem.title}
                           </span>
 
-                          <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ml-1">
+                          <div className="flex items-center gap-1 lg:opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity ml-1">
                             <button
                               onClick={() => setEditingItemInTab({ tabIndex: tabIdx, itemIndex: itemIdx, item: { ...subItem } })}
                               className="p-0.5 text-zinc-400 hover:text-blue-600 cursor-pointer"
@@ -1031,8 +1028,11 @@ export default function SearchConfig() {
             </button>
           </div>
 
+          <SpecBanner spec={LAUNCH_SPEC} />
+
+          <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_260px] gap-5 items-start">
           {/* Cards Grid: Pure Images Only, No Text Content */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 content-start min-w-0">
             {newLaunches.map((item, idx) => (
               <div
                 key={item._id || idx}
@@ -1067,6 +1067,8 @@ export default function SearchConfig() {
                     </span>
                   </div>
                 </div>
+
+                <FitBadge src={item.image} spec={LAUNCH_SPEC} className="mx-3 mt-3" />
 
                 {/* Minimal Action Footer: No Text Content */}
                 <div className="p-3 bg-white dark:bg-zinc-900 flex items-center justify-between gap-2 border-t border-zinc-100 dark:border-zinc-800">
@@ -1122,6 +1124,12 @@ export default function SearchConfig() {
                 </div>
               </div>
             ))}
+          </div>
+
+          <aside className="xl:sticky xl:top-6 space-y-3">
+            <h3 className="text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">Preview in app</h3>
+            <LaunchPreview images={newLaunches.filter(l => l.isActive && l.image).map(l => l.image)} />
+          </aside>
           </div>
 
           {newLaunches.length === 0 && (
@@ -1489,8 +1497,12 @@ export default function SearchConfig() {
               {/* Image Preview & Upload Dropzone */}
               <div>
                 <label className="text-xs font-bold text-zinc-700 dark:text-zinc-300 block mb-2">
-                  Poster Image (Artwork) * <span className="text-[11px] text-zinc-400 font-normal ml-1">(Aspect Ratio 4:5 — e.g. 800 × 1000 px or 1080 × 1350 px)</span>
+                  Poster Image (Artwork) *
                 </label>
+                <div className="mb-3 space-y-2">
+                  <SpecBanner spec={LAUNCH_SPEC} compact />
+                  <FitBadge src={editingLaunch.localPreview || editingLaunch.image} spec={LAUNCH_SPEC} />
+                </div>
 
                 {editingLaunch.image || editingLaunch.localPreview ? (
                   <div className="space-y-3">

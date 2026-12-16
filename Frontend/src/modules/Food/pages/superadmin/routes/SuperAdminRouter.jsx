@@ -50,7 +50,6 @@ const ShowcaseSectionsConfig = lazy(() => import("../user-app/ShowcaseSectionsCo
 const SearchConfig = lazy(() => import("../user-app/SearchConfig"))
 const ComboPageConfig = lazy(() => import("../user-app/ComboPageConfig"))
 const CartConfig = lazy(() => import("../user-app/CartConfig"))
-const HeroBannersConfig = lazy(() => import("../user-app/HeroBannersConfig"))
 const NutritionConfig = lazy(() => import("../user-app/NutritionConfig"))
 const DeliveryWelcomePageConfig = lazy(() => import("../delivery-app/DeliveryWelcomePageConfig"))
 const DeliveryLoginPageConfig = lazy(() => import("../delivery-app/DeliveryLoginPageConfig"))
@@ -197,7 +196,6 @@ export default function SuperAdminRouter() {
             <Route path="/user-app/search-config" element={<SearchConfig />} />
             <Route path="/user-app/combo-page" element={<ComboPageConfig />} />
             <Route path="/user-app/cart-config" element={<CartConfig />} />
-            <Route path="/user-app/hero-banners" element={<HeroBannersConfig />} />
             <Route path="/user-app/nutrition" element={<NutritionConfig />} />
             <Route path="/delivery-app/welcome-page" element={<DeliveryWelcomePageConfig />} />
             <Route path="/delivery-app/login-page" element={<DeliveryLoginPageConfig />} />

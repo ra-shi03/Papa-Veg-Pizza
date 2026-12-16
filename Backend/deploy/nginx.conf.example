@@ -31,6 +31,11 @@ server {
 
     client_max_body_size 12m;                     # above the 5 MB per-image upload limit (several images per request)
 
+    # Uploaded images are saved in /var/www/uploads on the API server. Create the folder once and give it to the user
+    # the API runs as:  sudo mkdir -p /var/www/uploads && sudo chown -R <api-user>: /var/www/uploads
+    # The API serves it at /uploads (through "location /" below). Set PUBLIC_API_URL to this server's https address.
+    # With several API machines the folder must be shared between them (or switch Image Setting to Cloudinary).
+
     location /socket.io/ {
         proxy_pass http://papaveg_api;
         proxy_http_version 1.1;

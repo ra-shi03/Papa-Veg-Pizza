@@ -6,6 +6,7 @@ import apiClient from '../../../../../services/api/axios';
 import { uploadAPI } from '../../../../../services/api';
 import { AnimatedDeliveryScooter } from '../../user/home/components/dynamic/DeliveryCardAboveNav';
 import SearchConfig from './SearchConfig';
+import { BANNER_SPEC, NAV_ICON_SPEC, POPUP_SPEC, acceptImage, DropZone, FitBadge, SpecBanner, BannerPreview, PopupPreview } from './appImageKit';
 
 const DEFAULT_BOTTOM_NAV = [
   { id: 'menu', label: 'Menu', icon: 'local_pizza', iconType: 'material', iconUrl: '', badge: '', link: '/user/menu', enabled: true, sortOrder: 1 },
@@ -414,6 +415,7 @@ export default function HomePageConfig() {
   const [promoText, setPromoText] = useState('LOWEST PRICES ONLY ON APP | FREE DELIVERY ABOVE ₹99');
   const [cravingHeading, setCravingHeading] = useState('What are you craving for?');
   const [banners, setBanners] = useState([]);
+  const [previewBanner, setPreviewBanner] = useState(0);
   const [categories, setCategories] = useState([]);
   const [openBannerDropdownId, setOpenBannerDropdownId] = useState(null);
   const [openNavCategoryDropdownIndex, setOpenNavCategoryDropdownIndex] = useState(null);
@@ -769,6 +771,10 @@ export default function HomePageConfig() {
       toast.error('Only image and video files are supported.');
       return;
     }
+    if (file.type.startsWith('image/') && !acceptImage(file)) {
+      e.target.value = '';
+      return;
+    }
 
     setIsUploading(true);
     const formData = new FormData();
@@ -1033,14 +1039,8 @@ export default function HomePageConfig() {
     }
   };
 
-  const adPopupImageInputRef = useRef(null);
-  const handleAdPopupImageUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      toast.error('Only image files are supported for Ad Popup.');
-      return;
-    }
+  const handleAdPopupImageUpload = async (file) => {
+    if (!acceptImage(file)) return;
     setIsUploadingDealImage(true);
     try {
       const res = await uploadAPI.uploadMedia(file);
@@ -1055,7 +1055,6 @@ export default function HomePageConfig() {
       toast.error('Failed to upload image');
     } finally {
       setIsUploadingDealImage(false);
-      if (adPopupImageInputRef.current) adPopupImageInputRef.current.value = '';
     }
   };
 
@@ -1084,7 +1083,7 @@ export default function HomePageConfig() {
   };
 
   const handleNavIconUpload = async (file, index) => {
-    if (!file) return;
+    if (!acceptImage(file)) return;
     setUploadingNavIconIdx(index);
     try {
       const res = await uploadAPI.uploadMedia(file);
@@ -1345,18 +1344,22 @@ export default function HomePageConfig() {
           </div>
         </div>
 
+        <SpecBanner spec={BANNER_SPEC} />
+
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_260px] gap-5 items-start">
         {/* Banners Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 content-start min-w-0">
           {banners.map((banner, index) => {
             const bannerKey = banner.publicId || String(index);
             const isDropdownOpen = openBannerDropdownId === bannerKey;
             return (
               <div
                 key={bannerKey}
+                onClick={() => setPreviewBanner(index)}
                 className={`rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-sm flex flex-col transition-all hover:shadow-md relative ${isDropdownOpen ? 'z-30' : 'z-10'}`}
               >
                 {/* Media Preview Area with Aspect Ratio & Delete Button */}
-                <div className="relative aspect-[16/9] w-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden group rounded-t-xl">
+                <div className="relative aspect-[3/2] w-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center overflow-hidden group rounded-t-xl">
                   {banner.resourceType === 'video' ? (
                     <video
                       src={banner.url}
@@ -1391,6 +1394,10 @@ export default function HomePageConfig() {
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
                 </div>
+
+                {banner.resourceType !== 'video' && (
+                  <FitBadge src={banner.url} spec={BANNER_SPEC} className="mx-3 mt-3" />
+                )}
 
                 {/* Category Linking Footer */}
                 <div className="p-3 bg-zinc-50/70 dark:bg-zinc-900/90 border-t border-zinc-100 dark:border-zinc-800 flex-1 flex flex-col justify-between gap-2.5 rounded-b-xl">
@@ -1443,6 +1450,13 @@ export default function HomePageConfig() {
               <p className="text-zinc-400 text-xs mt-0.5">Click "Upload" above to add carousel banners with category links.</p>
             </div>
           )}
+        </div>
+
+        <aside className="xl:sticky xl:top-6 space-y-3">
+          <h3 className="text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">Preview in app</h3>
+          <BannerPreview banner={banners[previewBanner] || banners[0]} />
+          <p className="text-center text-[11px] text-zinc-400">Click a banner to preview it.</p>
+        </aside>
         </div>
       </section>
 
@@ -2002,7 +2016,10 @@ export default function HomePageConfig() {
               </p>
             </div>
             
-            <div className="bg-white dark:bg-zinc-900 p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-4">
+            <SpecBanner spec={POPUP_SPEC} />
+
+            <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_260px] gap-5 items-start">
+            <div className="bg-white dark:bg-zinc-900 p-4 rounded-lg border border-zinc-200 dark:border-zinc-800 space-y-4 min-w-0">
               <div className="flex items-center gap-3">
                 <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-32">Enable Popup:</span>
                 <button
@@ -2015,40 +2032,49 @@ export default function HomePageConfig() {
                 </button>
               </div>
 
-              <div className="flex items-center gap-3">
-                <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-32">Image URL:</span>
-                <div className="flex gap-2 flex-1">
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="w-40 shrink-0 space-y-2">
+                  <DropZone
+                    src={adPopup.imageUrl}
+                    alt="Ad popup"
+                    onFile={handleAdPopupImageUpload}
+                    className="w-full aspect-[4/5] rounded-xl"
+                  />
+                  <FitBadge src={adPopup.imageUrl} spec={POPUP_SPEC} />
+                </div>
+                <div className="flex-1 min-w-0 space-y-1.5">
+                  <span className="block text-sm font-medium text-zinc-700 dark:text-zinc-300">Popup image</span>
+                  <p className="text-xs text-zinc-500">Upload or drop a file, or paste an image link.</p>
                   <input
                     type="text"
                     value={adPopup.imageUrl}
                     onChange={e => setAdPopup(prev => ({ ...prev, imageUrl: e.target.value }))}
-                    className="flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
+                    className="w-full px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
                     placeholder="https://..."
                   />
-                  <input type="file" ref={adPopupImageInputRef} onChange={handleAdPopupImageUpload} accept="image/*" className="hidden" />
-                  <button onClick={() => adPopupImageInputRef.current?.click()} disabled={isUploadingAdImage} className="px-3 py-2 bg-zinc-200 dark:bg-zinc-700 text-zinc-700 dark:text-zinc-300 rounded-md hover:bg-zinc-300 dark:hover:bg-zinc-600 text-sm font-medium flex items-center gap-1">
-                    {isUploadingAdImage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />} Upload
-                  </button>
+                  {isUploadingAdImage && (
+                    <p className="flex items-center gap-1.5 text-xs text-zinc-500"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Uploading...</p>
+                  )}
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
                 <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-32">Deep Link:</span>
                 <input
                   type="text"
                   value={adPopup.link}
                   onChange={e => setAdPopup(prev => ({ ...prev, link: e.target.value }))}
-                  className="flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
+                  className="flex-1 min-w-0 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
                   placeholder="/food/user/product/..."
                 />
               </div>
 
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3">
                 <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-32">Frequency Rule:</span>
                 <select
                   value={adPopup.frequencyRule}
                   onChange={e => setAdPopup(prev => ({ ...prev, frequencyRule: e.target.value }))}
-                  className="flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
+                  className="flex-1 min-w-0 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
                 >
                   <option value="once_per_session">Once per session</option>
                   <option value="once_per_day">Once per day</option>
@@ -2056,23 +2082,23 @@ export default function HomePageConfig() {
                 </select>
               </div>
 
-              <div className="flex gap-4">
-                <div className="flex-1 flex items-center gap-3">
+              <div className="flex flex-wrap gap-4">
+                <div className="flex-1 min-w-[300px] flex items-center gap-3">
                   <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-32">Start Date:</span>
                   <input
                     type="datetime-local"
                     value={adPopup.startDate}
                     onChange={e => setAdPopup(prev => ({ ...prev, startDate: e.target.value }))}
-                    className="flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
+                    className="flex-1 min-w-0 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
                   />
                 </div>
-                <div className="flex-1 flex items-center gap-3">
-                  <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-24">End Date:</span>
+                <div className="flex-1 min-w-[300px] flex items-center gap-3">
+                  <span className="text-sm font-medium text-zinc-700 dark:text-zinc-300 w-32">End Date:</span>
                   <input
                     type="datetime-local"
                     value={adPopup.endDate}
                     onChange={e => setAdPopup(prev => ({ ...prev, endDate: e.target.value }))}
-                    className="flex-1 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
+                    className="flex-1 min-w-0 px-3 py-2 border rounded-md text-sm focus:outline-none focus:ring-1 focus:ring-primary dark:bg-zinc-800 dark:border-zinc-700"
                   />
                 </div>
               </div>
@@ -2086,6 +2112,12 @@ export default function HomePageConfig() {
                   <Save className="w-4 h-4" /> Save Popup Settings
                 </button>
               </div>
+            </div>
+
+            <aside className="lg:sticky lg:top-6 space-y-3">
+              <h3 className="text-center text-sm font-semibold text-zinc-900 dark:text-zinc-100">Preview in app</h3>
+              <PopupPreview src={adPopup.imageUrl} />
+            </aside>
             </div>
           </section>
         </div>
@@ -2265,13 +2297,14 @@ export default function HomePageConfig() {
           if (file && activeUploadIndex !== null) {
             handleNavIconUpload(file, activeUploadIndex);
           }
+          e.target.value = '';
         }}
       />
 
       {/* ── Bottom Navigation Bar Configuration Tab (Matching Domino's screenshot) ── */}
       {activeTab === 'bottomNav' && (
         <div className="space-y-6">
-          <section className="bg-white dark:bg-zinc-900 rounded-xl p-5 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
+          <section className="bg-white dark:bg-zinc-900 rounded-xl p-3 sm:p-5 border border-zinc-200 dark:border-zinc-800 shadow-sm space-y-6">
             
             {/* Header */}
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-zinc-100 dark:border-zinc-800">
@@ -2285,7 +2318,7 @@ export default function HomePageConfig() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={handleAddNavItem}
@@ -2370,9 +2403,11 @@ export default function HomePageConfig() {
               </div>
             </div>
 
+            <SpecBanner spec={NAV_ICON_SPEC} />
+
             {/* List of Navigation Button Editors */}
             <div className="space-y-4 pt-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-1">
                 <span className="text-xs font-bold text-zinc-800 dark:text-zinc-200">
                   Configured Navigation Buttons ({bottomNav.length})
                 </span>
@@ -2386,14 +2421,14 @@ export default function HomePageConfig() {
                   return (
                     <div
                       key={item.id || index}
-                      className={`p-4 rounded-xl border transition-all ${
+                      className={`p-3 sm:p-4 rounded-xl border transition-all ${
                         item.enabled !== false
                           ? 'bg-zinc-50/70 dark:bg-zinc-900/60 border-zinc-200 dark:border-zinc-800'
                           : 'bg-zinc-100/50 dark:bg-zinc-950/40 border-dashed border-zinc-300 dark:border-zinc-800 opacity-75'
                       }`}
                     >
                       {/* Item Top Bar */}
-                      <div className="flex items-center justify-between pb-3 mb-3 border-b border-zinc-200/80 dark:border-zinc-800">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3 border-b border-zinc-200/80 dark:border-zinc-800">
                         <div className="flex items-center gap-2">
                           <span className="w-6 h-6 rounded-full bg-primary/10 text-primary font-bold text-xs flex items-center justify-center">
                             {index + 1}
@@ -2466,7 +2501,7 @@ export default function HomePageConfig() {
                       </div>
 
                       {/* Inputs Grid */}
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+                      <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3.5">
                         
                         {/* 1. Button Label */}
                         <div>
@@ -2511,7 +2546,7 @@ export default function HomePageConfig() {
                         </div>
 
                         {/* 3. Link / Destination Route */}
-                        <div>
+                        <div className="min-w-0 md:col-span-2 2xl:col-span-1">
                           <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
                             Target Link / Route:
                           </label>
@@ -2567,7 +2602,8 @@ export default function HomePageConfig() {
                             <label className="block text-[11px] font-semibold text-zinc-600 dark:text-zinc-400 mb-1">
                               Link to Menu Category (Dynamic):
                             </label>
-                            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <div className="flex w-full min-w-0 flex-1 sm:min-w-[220px] [&>*]:min-w-0">
                               <NavCategorySelect
                                 value={item.link || ''}
                                 categories={categories}
@@ -2582,6 +2618,7 @@ export default function HomePageConfig() {
                                   });
                                 }}
                               />
+                              </div>
 
                               {/* Highlight shortcut for Wow 4 in 1 pizza */}
                               {(() => {
@@ -2603,7 +2640,7 @@ export default function HomePageConfig() {
                                         return updated;
                                       });
                                     }}
-                                    className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer shrink-0 flex items-center gap-1 border ${
+                                    className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer max-w-full flex items-center gap-1 border ${
                                       isSelected
                                         ? 'bg-rose-600 text-white border-rose-600 shadow-2xs'
                                         : 'bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300 border-rose-200 dark:border-rose-900/60'
@@ -2665,9 +2702,9 @@ export default function HomePageConfig() {
 
                         {item.iconType === 'image' ? (
                           /* Custom Image Mode */
-                          <div className="flex flex-col sm:flex-row items-center gap-3 bg-white dark:bg-zinc-900 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700">
+                          <div className="flex flex-wrap items-center gap-3 bg-white dark:bg-zinc-900 p-2.5 rounded-lg border border-zinc-200 dark:border-zinc-700">
                             {/* Preview Thumbnail */}
-                            <div className="w-12 h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0 overflow-hidden">
+                            <div className="w-12 h-12 rounded-lg bg-white border border-zinc-200 dark:border-zinc-700 flex items-center justify-center shrink-0 overflow-hidden">
                               {item.iconUrl ? (
                                 <img src={item.iconUrl} alt="Icon" className="w-full h-full object-contain p-1" />
                               ) : (
@@ -2676,7 +2713,7 @@ export default function HomePageConfig() {
                             </div>
 
                             {/* URL input */}
-                            <div className="flex-1 w-full">
+                            <div className="flex-1 min-w-[180px]">
                               <input
                                 type="text"
                                 value={item.iconUrl || ''}
@@ -2715,6 +2752,7 @@ export default function HomePageConfig() {
                                 </>
                               )}
                             </button>
+                            {item.iconUrl && <FitBadge src={item.iconUrl} spec={NAV_ICON_SPEC} className="w-full" />}
                           </div>
                         ) : (
                           /* Material Icon Mode */
@@ -2738,7 +2776,7 @@ export default function HomePageConfig() {
                                     return updated;
                                   });
                                 }}
-                                className="flex-1 px-3 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary"
+                                className="flex-1 min-w-0 px-3 py-1.5 border border-zinc-200 dark:border-zinc-700 rounded-md text-sm bg-white dark:bg-zinc-900 focus:outline-none focus:ring-1 focus:ring-primary"
                                 placeholder="e.g. local_pizza, shopping_bag, lunch_dining"
                               />
                             </div>
@@ -2791,7 +2829,7 @@ export default function HomePageConfig() {
             </div>
 
             {/* Bottom Actions */}
-            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between">
+            <div className="pt-4 border-t border-zinc-200 dark:border-zinc-800 flex flex-wrap items-center justify-between gap-3">
               <button
                 type="button"
                 onClick={handleAddNavItem}
@@ -2827,7 +2865,7 @@ export default function HomePageConfig() {
 
       {activeTab === 'searchConfig' && (
         <div className="pt-2">
-          <SearchConfig />
+          <SearchConfig embedded />
         </div>
       )}
 
