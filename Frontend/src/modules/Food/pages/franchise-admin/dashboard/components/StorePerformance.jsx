@@ -69,7 +69,7 @@ export default function StorePerformance({ stores, loading }) {
           >
             <div className="flex items-center gap-2 min-w-0">
               <div className={`w-5 h-5 rounded-full flex items-center justify-center font-bold text-[9px] text-white shrink-0 ${
-                index === 0 ? "bg-amber-500" : index === 1 ? "bg-zinc-400" : index === 2 ? "bg-orange-400" : "bg-zinc-300 dark:bg-zinc-700"
+                index === 0 ? "bg-[var(--primary)]" : index === 1 ? "bg-zinc-500" : index === 2 ? "bg-zinc-400" : "bg-zinc-300 dark:bg-zinc-700"
               }`}>
                 {index + 1}
               </div>
@@ -77,7 +77,7 @@ export default function StorePerformance({ stores, loading }) {
                 <p className="text-[10px] font-bold text-zinc-900 dark:text-white truncate">{store.name}</p>
                 <div className="flex items-center gap-2 mt-0.5 text-[8px] text-zinc-450 dark:text-zinc-500 font-bold">
                   <span className="flex items-center gap-0.5 text-amber-500"><Star size={8} className="fill-amber-500" /> {store.rating}</span>
-                  <span className="flex items-center gap-0.5 text-emerald-500"><CheckCircle2 size={8} /> {store.completion}% completion</span>
+                  <span className="flex items-center gap-0.5 text-zinc-500 dark:text-zinc-400"><CheckCircle2 size={8} /> {store.completion}% completion</span>
                 </div>
               </div>
             </div>

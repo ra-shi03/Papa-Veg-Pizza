@@ -37,7 +37,7 @@ export default function RecentReviews({ reviews, onRefresh, loading }) {
       <div className="flex items-center justify-between mb-3 shrink-0">
         <div>
           <h3 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wide">
-            <MessageSquare size={14} className="text-amber-500" />
+            <MessageSquare size={14} className="text-[var(--primary)]" />
             Recent Reviews
           </h3>
           <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Direct customer feedback and ratings</p>
@@ -123,7 +123,7 @@ export default function RecentReviews({ reviews, onRefresh, loading }) {
                 </span>
                 <h3 className="text-sm font-black text-zinc-900 dark:text-white mt-1">Review from {selectedReview.customer}</h3>
               </div>
-              <button onClick={() => setSelectedReview(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setSelectedReview(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>

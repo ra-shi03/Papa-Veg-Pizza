@@ -31,7 +31,7 @@ export default function InventoryAlerts({ alerts, onRefresh, loading }) {
       <div className="flex items-center justify-between mb-3 shrink-0">
         <div>
           <h3 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wide">
-            <AlertTriangle size={14} className="text-orange-500 animate-pulse" />
+            <AlertTriangle size={14} className="text-[var(--primary)] animate-pulse" />
             Inventory Alerts
           </h3>
           <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Ingredients currently below reorder levels</p>
@@ -69,14 +69,14 @@ export default function InventoryAlerts({ alerts, onRefresh, loading }) {
                 const isCritical = item.currentStock <= item.reorderLevel * 0.3
                 return (
                   <tr key={idx} className={`transition-colors ${
-                    isCritical ? "bg-rose-500/[0.03] hover:bg-rose-500/[0.05]" : "hover:bg-zinc-50/50 dark:hover:bg-zinc-850/10"
+                    isCritical ? "bg-[var(--primary)]/[0.04] hover:bg-[var(--primary)]/[0.07]" : "hover:bg-zinc-50/50 dark:hover:bg-zinc-850/10"
                   }`}>
                     <td className="py-2.5 px-2.5">
                       <div className="flex items-center gap-1.5">
                         {isCritical ? (
-                          <AlertCircle size={12} className="text-rose-500 shrink-0" />
+                          <AlertCircle size={12} className="text-[var(--primary)] shrink-0" />
                         ) : (
-                          <AlertTriangle size={12} className="text-amber-500 shrink-0" />
+                          <AlertTriangle size={12} className="text-zinc-500 shrink-0" />
                         )}
                         <span className={isCritical ? "font-bold text-zinc-900 dark:text-white" : ""}>
                           {item.ingredient}
@@ -84,7 +84,7 @@ export default function InventoryAlerts({ alerts, onRefresh, loading }) {
                       </div>
                     </td>
                     <td className="py-2.5 px-2.5 truncate max-w-[100px]">{item.store.replace("Papa Veg Pizza - ", "")}</td>
-                    <td className={`py-2.5 px-2.5 text-center font-bold ${isCritical ? "text-rose-500 font-extrabold" : "text-zinc-900 dark:text-white"}`}>
+                    <td className={`py-2.5 px-2.5 text-center font-bold ${isCritical ? "text-[var(--primary)] font-extrabold" : "text-zinc-900 dark:text-white"}`}>
                       {item.currentStock} {item.unit}
                     </td>
                     <td className="py-2.5 px-2.5 text-center text-zinc-400 font-medium">{item.reorderLevel} {item.unit}</td>
@@ -93,7 +93,7 @@ export default function InventoryAlerts({ alerts, onRefresh, loading }) {
                         <button
                           disabled={actionLoading === `pr-${idx}`}
                           onClick={() => handlePurchaseRequest(idx, item)}
-                          className="p-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-rose-50 dark:hover:bg-rose-950/20 hover:text-[var(--primary)] rounded-lg transition-all cursor-pointer"
+                          className="p-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] rounded-lg transition-all cursor-pointer"
                           title="Create Purchase Request"
                         >
                           {actionLoading === `pr-${idx}` ? (
@@ -105,7 +105,7 @@ export default function InventoryAlerts({ alerts, onRefresh, loading }) {
                         <button
                           disabled={actionLoading === `notify-${idx}`}
                           onClick={() => handleNotifyManager(idx, item)}
-                          className="p-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-blue-50 dark:hover:bg-blue-950/20 hover:text-blue-500 rounded-lg transition-all cursor-pointer"
+                          className="p-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] rounded-lg transition-all cursor-pointer"
                           title="Notify Store Manager"
                         >
                           {actionLoading === `notify-${idx}` ? (
@@ -122,7 +122,7 @@ export default function InventoryAlerts({ alerts, onRefresh, loading }) {
             ) : (
               <tr>
                 <td colSpan="5" className="text-center py-12 text-zinc-400">
-                  <ShieldCheck size={32} className="mx-auto text-emerald-500 opacity-60 mb-2" />
+                  <ShieldCheck size={32} className="mx-auto text-zinc-400 opacity-60 mb-2" />
                   All franchise store stocks are healthy
                 </td>
               </tr>

@@ -12,9 +12,9 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
 
   const priorityColors = {
     low: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700",
-    medium: "bg-yellow-50 text-yellow-600 dark:bg-yellow-950/20 dark:text-yellow-400 border-yellow-100 dark:border-yellow-900/30",
-    high: "bg-orange-50 text-orange-600 dark:bg-orange-950/20 dark:text-orange-400 border-orange-100 dark:border-orange-900/30",
-    critical: "bg-rose-50 text-rose-600 dark:bg-rose-950/20 dark:text-rose-400 border-rose-100 dark:border-rose-900/30 animate-pulse"
+    medium: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700",
+    high: "bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20",
+    critical: "bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]/40 animate-pulse"
   }
 
   const handleResolve = () => {
@@ -28,7 +28,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
       <div className="flex items-center justify-between mb-3 shrink-0">
         <div>
           <h3 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wide">
-            <ShieldAlert size={14} className="text-rose-500" />
+            <ShieldAlert size={14} className="text-[var(--primary)]" />
             Recent Complaints
           </h3>
           <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Tickets requiring manager attention</p>
@@ -86,7 +86,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
             ) : (
               <tr>
                 <td colSpan="5" className="text-center py-12 text-zinc-400">
-                  <AlertCircle size={32} className="mx-auto text-emerald-500 opacity-60 mb-2" />
+                  <AlertCircle size={32} className="mx-auto text-zinc-400 opacity-60 mb-2" />
                   No open complaints in this region
                 </td>
               </tr>
@@ -107,7 +107,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
                 </span>
                 <h3 className="text-sm font-black text-zinc-900 dark:text-white mt-1">Ticket Details: {selectedTicket.id}</h3>
               </div>
-              <button onClick={() => setSelectedTicket(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setSelectedTicket(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>
@@ -127,7 +127,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
 
               <div>
                 <p className="text-[9px] uppercase text-zinc-400 font-bold mb-1.5">Description of Issue</p>
-                <p className="p-3 bg-rose-50/[0.02] border border-dashed border-rose-500/20 rounded-xl leading-relaxed">
+                <p className="p-3 bg-[var(--primary)]/[0.03] border border-dashed border-[var(--primary)]/20 rounded-xl leading-relaxed">
                   "{selectedTicket.description}"
                 </p>
               </div>

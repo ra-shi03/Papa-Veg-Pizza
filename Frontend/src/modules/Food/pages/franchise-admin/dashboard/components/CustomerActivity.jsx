@@ -10,10 +10,10 @@ export default function CustomerActivity({ customerData, loading }) {
   }
 
   const cards = [
-    { label: "New Registrations", value: data.newCustomers, sub: "New accounts today", icon: UserPlus, color: "text-blue-500 bg-blue-50 dark:bg-blue-950/20" },
-    { label: "Repeat Customers", value: data.repeatCustomers, sub: "Loyal buyers (re-ordered)", icon: Heart, color: "text-rose-500 bg-rose-50 dark:bg-rose-950/20" },
-    { label: "Loyalty Members", value: data.loyaltyMembers, sub: "Members on PVP rewards club", icon: Award, color: "text-purple-500 bg-purple-50 dark:bg-purple-950/20" },
-    { label: "Average Retention", value: "76%", sub: "Higher than central avg (72%)", icon: Users, color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/20" }
+    { label: "New Registrations", value: data.newCustomers, sub: "New accounts today", icon: UserPlus, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Repeat Customers", value: data.repeatCustomers, sub: "Loyal buyers (re-ordered)", icon: Heart, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Loyalty Members", value: data.loyaltyMembers, sub: "Members on PVP rewards club", icon: Award, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Average Retention", value: "76%", sub: "Higher than central avg (72%)", icon: Users, color: "text-[var(--primary)] bg-[var(--primary)]/10" }
   ]
 
   if (loading) {

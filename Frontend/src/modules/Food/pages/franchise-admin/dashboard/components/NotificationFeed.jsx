@@ -15,15 +15,15 @@ export default function NotificationFeed({ notifications, onRefresh, loading }) 
   const getIcon = (type) => {
     switch (type) {
       case "low_stock":
-        return <AlertTriangle size={13} className="text-orange-500" />
+        return <AlertTriangle size={13} className="text-[var(--primary)]" />
       case "complaint":
-        return <ShieldAlert size={13} className="text-rose-500" />
+        return <ShieldAlert size={13} className="text-[var(--primary)]" />
       case "refund":
-        return <RotateCcw size={13} className="text-rose-400" />
+        return <RotateCcw size={13} className="text-[var(--primary)]" />
       case "review":
         return <Star size={13} className="text-amber-500 fill-amber-500" />
       case "offline":
-        return <Store size={13} className="text-red-500 animate-pulse" />
+        return <Store size={13} className="text-[var(--primary)] animate-pulse" />
       default:
         return <Bell size={13} className="text-[var(--primary)]" />
     }
@@ -32,9 +32,9 @@ export default function NotificationFeed({ notifications, onRefresh, loading }) 
   const getBg = (type) => {
     switch (type) {
       case "offline":
-        return "bg-red-500/[0.03]"
+        return "bg-[var(--primary)]/[0.04]"
       case "complaint":
-        return "bg-rose-500/[0.03]"
+        return "bg-[var(--primary)]/[0.04]"
       default:
         return "bg-zinc-50/50 dark:bg-zinc-950/20"
     }

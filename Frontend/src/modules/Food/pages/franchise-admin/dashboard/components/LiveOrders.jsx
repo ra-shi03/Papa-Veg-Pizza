@@ -68,11 +68,11 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
   }, [liveOrders])
 
   const statusColors = {
-    confirmed: "bg-blue-50 text-blue-600 border-blue-100 dark:bg-blue-950/20 dark:text-blue-400 dark:border-blue-900/30",
-    preparing: "bg-amber-50 text-amber-600 border-amber-100 dark:bg-amber-950/20 dark:text-amber-400 dark:border-amber-900/30",
-    baking: "bg-orange-50 text-orange-600 border-orange-100 dark:bg-orange-950/20 dark:text-orange-400 dark:border-orange-900/30",
-    packed: "bg-purple-50 text-purple-600 border-purple-100 dark:bg-purple-950/20 dark:text-purple-400 dark:border-purple-900/30",
-    out_for_delivery: "bg-cyan-50 text-cyan-600 border-cyan-100 dark:bg-cyan-950/20 dark:text-cyan-400 dark:border-cyan-900/30"
+    confirmed: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
+    preparing: "bg-[var(--primary)]/10 text-[var(--primary)] border-[var(--primary)]/20",
+    baking: "bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/25",
+    packed: "bg-zinc-900/5 text-zinc-800 border-zinc-300 dark:bg-white/10 dark:text-zinc-100 dark:border-zinc-600",
+    out_for_delivery: "bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]/30"
   }
 
   const handleTrackRider = (order) => {
@@ -156,14 +156,14 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                       </button>
                       <button
                         onClick={() => handleTrackRider(order)}
-                        className="p-1 text-zinc-400 hover:text-emerald-500 dark:hover:text-emerald-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
+                        className="p-1 text-zinc-400 hover:text-[var(--primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
                         title="Track Rider"
                       >
                         <Navigation size={13} />
                       </button>
                       <button
                         onClick={() => handleContactStore(order)}
-                        className="p-1 text-zinc-400 hover:text-blue-500 dark:hover:text-blue-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
+                        className="p-1 text-zinc-400 hover:text-[var(--primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
                         title="Contact Store"
                       >
                         <Phone size={13} />
@@ -196,7 +196,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                 </span>
                 <h3 className="text-base font-black text-zinc-900 dark:text-white mt-1">Order details: {selectedOrder.id}</h3>
               </div>
-              <button onClick={() => setSelectedOrder(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setSelectedOrder(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>
@@ -309,7 +309,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
               {activeTab === "staff" && (
                 <div className="space-y-3">
                   <div className="p-3 bg-zinc-55 dark:bg-zinc-950/30 border border-zinc-100 dark:border-zinc-850 rounded-2xl flex items-center gap-3">
-                    <div className="p-2 bg-purple-50 dark:bg-purple-950/20 text-purple-500 rounded-xl">
+                    <div className="p-2 text-[var(--primary)] bg-[var(--primary)]/10 rounded-xl">
                       <User size={16} />
                     </div>
                     <div>
@@ -319,7 +319,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                   </div>
 
                   <div className="p-3 bg-zinc-55 dark:bg-zinc-950/30 border border-zinc-100 dark:border-zinc-850 rounded-2xl flex items-center gap-3">
-                    <div className="p-2 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-500 rounded-xl">
+                    <div className="p-2 text-[var(--primary)] bg-[var(--primary)]/10 rounded-xl">
                       <Navigation size={16} />
                     </div>
                     <div>
@@ -340,10 +340,10 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                     </div>
                   </div>
 
-                  <div className="p-3 bg-rose-50/20 dark:bg-rose-950/10 border border-rose-500/20 rounded-2xl flex items-start gap-2.5 text-zinc-700 dark:text-zinc-300">
-                    <ShieldAlert size={16} className="text-rose-500 shrink-0 mt-0.5" />
+                  <div className="p-3 bg-[var(--primary)]/[0.04] border border-[var(--primary)]/20 rounded-2xl flex items-start gap-2.5 text-zinc-700 dark:text-zinc-300">
+                    <ShieldAlert size={16} className="text-[var(--primary)] shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-extrabold text-rose-600 dark:text-rose-400">Order issues log</p>
+                      <p className="font-extrabold text-[var(--primary)]">Order issues log</p>
                       <p className="text-zinc-450 dark:text-zinc-400 leading-relaxed mt-1">No active issues logged by delivery partner or outlet kitchen.</p>
                     </div>
                   </div>
@@ -378,7 +378,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
         <div className="fixed bottom-4 right-4 bg-zinc-950 border border-zinc-800 text-white rounded-2xl p-4 w-72 shadow-2xl z-50 animate-fade-up">
           <div className="flex justify-between items-start mb-2">
             <div>
-              <span className="text-[8px] font-black uppercase text-emerald-400 tracking-wider"> RIDER RADAR SYNCING</span>
+              <span className="text-[8px] font-black uppercase text-[var(--primary)] tracking-wider"> RIDER RADAR SYNCING</span>
               <h4 className="font-black text-xs mt-0.5">{trackingRider.assignedStaff?.rider}</h4>
             </div>
             <button onClick={() => setTrackingRider(null)} className="text-zinc-400 hover:text-white">
@@ -395,7 +395,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
               <span>Last seen: Near Indore Bypass Road</span>
             </div>
             <div className="h-1 bg-zinc-800 rounded-full overflow-hidden mt-1">
-              <div className="h-full bg-emerald-500 w-2/3 rounded-full animate-pulse" />
+              <div className="h-full bg-[var(--primary)] w-2/3 rounded-full animate-pulse" />
             </div>
           </div>
         </div>

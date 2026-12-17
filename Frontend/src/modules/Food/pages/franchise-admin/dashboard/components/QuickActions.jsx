@@ -15,9 +15,9 @@ export default function QuickActions({ onAddStore, onAddManager, onAddAlert }) {
   const [alertForm, setAlertForm] = useState({ title: "", detail: "", type: "low_stock" })
 
   const actions = [
-    { label: "Add Store", icon: Store, action: () => setActiveModal("store"), color: "text-blue-500 bg-blue-50 dark:bg-blue-950/20" },
-    { label: "Add Manager", icon: UserPlus, action: () => setActiveModal("manager"), color: "text-purple-500 bg-purple-50 dark:bg-purple-950/20" },
-    { label: "Broadcast Alert", icon: Bell, action: () => setActiveModal("alert"), color: "text-rose-500 bg-rose-50 dark:bg-rose-950/20" }
+    { label: "Add Store", icon: Store, action: () => setActiveModal("store"), color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Add Manager", icon: UserPlus, action: () => setActiveModal("manager"), color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Broadcast Alert", icon: Bell, action: () => setActiveModal("alert"), color: "text-[var(--primary)] bg-[var(--primary)]/10" }
   ]
 
   const handleAddStoreSubmit = async (e) => {
@@ -105,7 +105,7 @@ export default function QuickActions({ onAddStore, onAddManager, onAddAlert }) {
           <div className="bg-white dark:bg-zinc-900 rounded-[2rem] border border-zinc-150 dark:border-zinc-800 max-w-sm w-full overflow-hidden shadow-2xl animate-fade-up text-xs font-semibold text-zinc-700 dark:text-zinc-300">
             <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-100 dark:border-zinc-850 flex justify-between items-center">
               <h3 className="text-sm font-black text-zinc-900 dark:text-white">Add New Franchise Store</h3>
-              <button onClick={() => setActiveModal(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setActiveModal(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>
@@ -170,7 +170,7 @@ export default function QuickActions({ onAddStore, onAddManager, onAddAlert }) {
           <div className="bg-white dark:bg-zinc-900 rounded-[2rem] border border-zinc-150 dark:border-zinc-800 max-w-sm w-full overflow-hidden shadow-2xl animate-fade-up text-xs font-semibold text-zinc-700 dark:text-zinc-300">
             <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-100 dark:border-zinc-850 flex justify-between items-center">
               <h3 className="text-sm font-black text-zinc-900 dark:text-white">Register Store Manager</h3>
-              <button onClick={() => setActiveModal(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setActiveModal(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>
@@ -237,7 +237,7 @@ export default function QuickActions({ onAddStore, onAddManager, onAddAlert }) {
           <div className="bg-white dark:bg-zinc-900 rounded-[2rem] border border-zinc-150 dark:border-zinc-800 max-w-sm w-full overflow-hidden shadow-2xl animate-fade-up text-xs font-semibold text-zinc-700 dark:text-zinc-300">
             <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-100 dark:border-zinc-850 flex justify-between items-center">
               <h3 className="text-sm font-black text-zinc-900 dark:text-white">Broadcast Operations Alert</h3>
-              <button onClick={() => setActiveModal(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setActiveModal(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>

@@ -13,10 +13,10 @@ export default function DeliveryPerformance({ deliveryData, loading }) {
   const chartData = deliveryData?.hourlyChart || []
 
   const stats = [
-    { label: "Active Riders", value: metrics.activeRiders, icon: Truck, color: "text-blue-500 bg-blue-50 dark:bg-blue-950/20" },
-    { label: "Delivered", value: metrics.deliveredOrders, icon: CheckCircle2, color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/20" },
-    { label: "Avg Speed", value: `${metrics.avgDeliveryTime}m`, icon: Clock, color: "text-purple-500 bg-purple-50 dark:bg-purple-950/20" },
-    { label: "Failed", value: metrics.failedDeliveries, icon: XCircle, color: "text-rose-500 bg-rose-50 dark:bg-rose-950/20" }
+    { label: "Active Riders", value: metrics.activeRiders, icon: Truck, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Delivered", value: metrics.deliveredOrders, icon: CheckCircle2, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Avg Speed", value: `${metrics.avgDeliveryTime}m`, icon: Clock, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
+    { label: "Failed", value: metrics.failedDeliveries, icon: XCircle, color: "text-[var(--primary)] bg-[var(--primary)]/10" }
   ]
 
   if (loading) {
@@ -60,8 +60,8 @@ export default function DeliveryPerformance({ deliveryData, loading }) {
             <AreaChart data={chartData} margin={{ top: 5, right: 5, left: -30, bottom: 0 }}>
               <defs>
                 <linearGradient id="deliveryFill" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#10b981" stopOpacity={0.2} />
-                  <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                  <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.2} />
+                  <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <XAxis dataKey="hour" stroke="#888888" fontSize={8} tickLine={false} axisLine={false} />
@@ -78,7 +78,7 @@ export default function DeliveryPerformance({ deliveryData, loading }) {
                 type="monotone"
                 dataKey="deliveries"
                 name="Deliveries"
-                stroke="#10b981"
+                stroke="var(--primary)"
                 strokeWidth={1.5}
                 fillOpacity={1}
                 fill="url(#deliveryFill)"

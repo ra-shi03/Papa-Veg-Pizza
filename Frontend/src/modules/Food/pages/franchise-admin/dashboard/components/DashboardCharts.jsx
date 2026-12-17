@@ -8,11 +8,11 @@ export default function DashboardCharts({ revenueData, orderStatusData, loading 
   const COLORS = {
     confirmed: "var(--primary)",
     preparing: "var(--secondary)",
-    baking: "#ea580c",
-    packed: "#10b981",
-    out_for_delivery: "#06b6d4",
-    delivered: "#8b5cf6",
-    cancelled: "#ef4444"
+    baking: "color-mix(in srgb, var(--primary) 65%, white)",
+    packed: "color-mix(in srgb, var(--secondary) 60%, white)",
+    out_for_delivery: "#71717a",
+    delivered: "color-mix(in srgb, var(--primary) 35%, white)",
+    cancelled: "#d4d4d8"
   }
 
   const STATUS_LABELS = {
@@ -118,7 +118,7 @@ export default function DashboardCharts({ revenueData, orderStatusData, loading 
       <div className="lg:col-span-4 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-850 p-4 rounded-3xl shadow-sm flex flex-col justify-between h-80">
         <div>
           <h3 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wide">
-            <PieIcon size={14} className="text-amber-500" />
+            <PieIcon size={14} className="text-[var(--primary)]" />
             Order mix
           </h3>
           <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Order distribution by status</p>

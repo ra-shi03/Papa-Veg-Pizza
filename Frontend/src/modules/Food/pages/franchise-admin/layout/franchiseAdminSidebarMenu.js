@@ -48,13 +48,6 @@ export const franchiseAdminSidebarMenu = [
   },
   {
     type: "section",
-    label: "PRICING",
-    items: [
-      { type: "link", label: "Store Pricing", path: "/franchise-admin/store-pricing", icon: "DollarSign" },
-    ],
-  },
-  {
-    type: "section",
     label: "INVENTORY",
     items: [
       { type: "link", label: "Ingredients", path: "/franchise-admin/ingredients", icon: "ShoppingBag" },

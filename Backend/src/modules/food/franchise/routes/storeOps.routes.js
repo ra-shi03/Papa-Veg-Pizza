@@ -1,5 +1,5 @@
 import express from 'express';
-import { authMiddleware } from '../../../../core/auth/auth.middleware.js';
+import { authMiddleware, requireSuperAdmin } from '../../../../core/auth/auth.middleware.js';
 import { requireRoles } from '../../../../core/roles/role.middleware.js';
 import * as c from '../controllers/storeOps.controller.js';
 
@@ -42,14 +42,19 @@ storeExtrasRouter.patch('/:id/status', ...admin, c.storeStatusUpdate);
 storeExtrasRouter.get('/:id/performance', ...admin, c.storePerformanceRow);
 
 // /v1/store-pricing, /v1/bulk-price-update, /v1/copy-pricing, /v1/price-history/:productId
+// Prices are the super admin's (client decision): the franchise admin has no pricing access at all and the franchise
+// panel has no Store Pricing screen. A store manager may still read its own store's prices (read only, scoped in
+// storeAccess.js); only the super admin changes them.
+const pricingRead = [authMiddleware, requireRoles('SUPERADMIN', 'SUPER_ADMIN', 'STORE_MANAGER')];
+const pricingWrite = [authMiddleware, requireSuperAdmin];
 export const storePricingRouter = express.Router();
-storePricingRouter.get('/store-pricing', ...adminOrManager, c.pricingList);
-storePricingRouter.put('/store-pricing/bulk-action', ...adminOrManager, c.pricingBulkAction);
-storePricingRouter.get('/store-pricing/:id', ...adminOrManager, c.pricingOne);
-storePricingRouter.put('/store-pricing/:id', ...adminOrManager, c.pricingUpdate);
-storePricingRouter.post('/bulk-price-update', ...adminOrManager, c.pricingBulkUpdate);
-storePricingRouter.post('/copy-pricing', ...adminOrManager, c.pricingCopy);
-storePricingRouter.get('/price-history/:productId', ...adminOrManager, c.pricingHistory);
+storePricingRouter.get('/store-pricing', ...pricingRead, c.pricingList);
+storePricingRouter.put('/store-pricing/bulk-action', ...pricingWrite, c.pricingBulkAction);
+storePricingRouter.get('/store-pricing/:id', ...pricingRead, c.pricingOne);
+storePricingRouter.put('/store-pricing/:id', ...pricingWrite, c.pricingUpdate);
+storePricingRouter.post('/bulk-price-update', ...pricingWrite, c.pricingBulkUpdate);
+storePricingRouter.post('/copy-pricing', ...pricingWrite, c.pricingCopy);
+storePricingRouter.get('/price-history/:productId', ...pricingRead, c.pricingHistory);
 
 // /v1/orders|inventory|reviews|users?storeId= (store details drawer)
 export const storeDetailsRouter = express.Router();

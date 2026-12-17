@@ -39,7 +39,7 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
       <div className="flex items-center justify-between mb-3 shrink-0">
         <div>
           <h3 className="text-xs font-black text-zinc-900 dark:text-white flex items-center gap-1.5 uppercase tracking-wide">
-            <RotateCcw size={14} className="text-rose-500 animate-pulse" />
+            <RotateCcw size={14} className="text-[var(--primary)] animate-pulse" />
             Refund Requests
           </h3>
           <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Refund tickets from customers awaiting approval</p>
@@ -80,11 +80,11 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
                     setSelectedRefund(refund)
                     setActiveTab("details")
                   }}
-                  className="hover:bg-rose-500/[0.02] hover:shadow-inner cursor-pointer transition-all duration-200"
+                  className="hover:bg-[var(--primary)]/[0.03] hover:shadow-inner cursor-pointer transition-all duration-200"
                 >
                   <td className="py-2.5 px-2.5 font-bold text-zinc-900 dark:text-white">{refund.id}</td>
                   <td className="py-2.5 px-2.5">{refund.customer}</td>
-                  <td className="py-2.5 px-2.5 font-black text-rose-500">₹{refund.amount}</td>
+                  <td className="py-2.5 px-2.5 font-black text-[var(--primary)]">₹{refund.amount}</td>
                   <td className="py-2.5 px-2.5 max-w-[120px] truncate text-zinc-400 font-medium" title={refund.reason}>
                     {refund.reason}
                   </td>
@@ -93,7 +93,7 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
                       <button
                         disabled={actionLoading === `approve-${refund.id}`}
                         onClick={(e) => handleApprove(e, refund)}
-                        className="p-1 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500 hover:text-white rounded-lg border border-emerald-100 dark:border-emerald-900/30 transition-all cursor-pointer"
+                        className="p-1 bg-[var(--primary)]/10 text-[var(--primary)] hover:bg-[var(--primary)] hover:text-white rounded-lg border border-[var(--primary)]/20 transition-all cursor-pointer"
                         title="Approve Refund"
                       >
                         {actionLoading === `approve-${refund.id}` ? (
@@ -105,7 +105,7 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
                       <button
                         disabled={actionLoading === `reject-${refund.id}`}
                         onClick={(e) => handleReject(e, refund)}
-                        className="p-1 bg-rose-50 dark:bg-rose-950/20 text-rose-600 dark:text-rose-400 hover:bg-rose-500 hover:text-white rounded-lg border border-rose-100 dark:border-rose-900/30 transition-all cursor-pointer"
+                        className="p-1 bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-800 hover:text-white rounded-lg border border-zinc-200 dark:border-zinc-700 transition-all cursor-pointer"
                         title="Reject Refund"
                       >
                         {actionLoading === `reject-${refund.id}` ? (
@@ -137,12 +137,12 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
             {/* Modal Header */}
             <div className="px-6 py-4 bg-zinc-50 dark:bg-zinc-950 border-b border-zinc-100 dark:border-zinc-850 flex justify-between items-center">
               <div>
-                <span className="text-[9px] font-extrabold uppercase bg-rose-50 text-rose-500 px-2 py-0.5 rounded-full border border-rose-200">
+                <span className="text-[9px] font-extrabold uppercase bg-[var(--primary)]/10 text-[var(--primary)] px-2 py-0.5 rounded-full border border-[var(--primary)]/20">
                   Pending Verification
                 </span>
                 <h3 className="text-base font-black text-zinc-900 dark:text-white mt-1">Refund Request: {selectedRefund.id}</h3>
               </div>
-              <button onClick={() => setSelectedRefund(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-rose-50 hover:text-rose-500 dark:hover:bg-rose-950/20 dark:hover:text-rose-400 transition-colors cursor-pointer">
+              <button onClick={() => setSelectedRefund(null)} className="p-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full hover:bg-[var(--primary)]/10 hover:text-[var(--primary)] transition-colors cursor-pointer">
                 <X size={14} />
               </button>
             </div>
@@ -179,7 +179,7 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
                     </div>
                     <div>
                       <p className="text-[9px] uppercase text-zinc-400 font-bold">Refund Amount</p>
-                      <p className="font-extrabold text-rose-500 mt-0.5">₹{selectedRefund.amount}</p>
+                      <p className="font-extrabold text-[var(--primary)] mt-0.5">₹{selectedRefund.amount}</p>
                     </div>
                   </div>
 
@@ -195,7 +195,7 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
               {activeTab === "notes" && (
                 <div className="space-y-2">
                   <p className="text-[9px] uppercase text-zinc-400 font-bold mb-1.5">Internal Notes from Agent</p>
-                  <p className="p-3 bg-amber-50/10 dark:bg-amber-950/10 border border-amber-500/20 rounded-xl leading-relaxed text-zinc-650 dark:text-zinc-300">
+                  <p className="p-3 bg-zinc-50 dark:bg-zinc-950/30 border border-zinc-200 dark:border-zinc-700 rounded-xl leading-relaxed text-zinc-650 dark:text-zinc-300">
                     "Customer complains the pizza delivered was cold and cheese was dried out. Store manager confirmed 20 mins delay in dispatching rider."
                   </p>
                 </div>
@@ -220,14 +220,14 @@ export default function RefundRequests({ refunds, onRefresh, loading }) {
               <button
                 disabled={actionLoading}
                 onClick={(e) => handleReject(e, selectedRefund)}
-                className="flex-1 py-2 bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/20 dark:hover:bg-rose-900/30 dark:text-rose-400 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-rose-200/50"
+                className="flex-1 py-2 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 dark:bg-zinc-800 dark:hover:bg-zinc-700 dark:text-zinc-200 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5 border border-[var(--primary)]/20"
               >
                 Reject Refund
               </button>
               <button
                 disabled={actionLoading}
                 onClick={(e) => handleApprove(e, selectedRefund)}
-                className="flex-1 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-emerald-500/10 cursor-pointer flex items-center justify-center gap-1.5 border-0"
+                className="flex-1 py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-[var(--primary)]/10 cursor-pointer flex items-center justify-center gap-1.5 border-0"
               >
                 Approve Refund
               </button>

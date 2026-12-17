@@ -19,7 +19,6 @@ const CompletedOrders = lazy(() => import("@food/pages/franchise-admin/orders/Co
 const CancelledOrder = lazy(() => import("@food/pages/franchise-admin/orders/CancelledOrder"));
 
 // Food Management
-const StorePricing = lazy(() => import("@food/pages/franchise-admin/products/StorePricing"));
 
 
 // Promotions Management
@@ -95,7 +94,6 @@ export default function FranchiseAdminRouter() {
           <Route path="refund-requests" element={<RefundRequests />} />
           <Route path="bulk-orders" element={<BulkOrders />} />
           <Route path="order-issues" element={<OrderIssues />} />
-          <Route path="store-pricing" element={<StorePricing />} />
           <Route path="ingredients" element={<Ingredients />} />
           <Route path="stock-levels" element={<StockLevels />} />
           <Route path="low-stock-alerts" element={<LowStockAlerts />} />

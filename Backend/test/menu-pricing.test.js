@@ -24,7 +24,7 @@ after(async () => { await fx?.teardown(); });
 
 const ok = (res) => { assert.equal(res.status, 200, JSON.stringify(res.body)); return res.body; };
 const rowId = (store, product) => `${store.storeId}_${product._id}`;
-const setPrice = async (store, product, body) => ok(await fx.call('PUT', `/v1/store-pricing/${rowId(store, product)}`, store.adminToken, body));
+const setPrice = async (store, product, body) => ok(await fx.call('PUT', `/v1/store-pricing/${rowId(store, product)}`, fx.SA, body));
 const menu = async (qs = '') => ok(await fx.call('GET', `/v1/food/admin/menu/public${qs}`)).data;
 const products = async (qs = '') => ok(await fx.call('GET', `/v1/food/admin/products/public${qs}`)).data;
 const byName = (list) => Object.fromEntries(list.map((p) => [p.name, p]));
@@ -90,10 +90,10 @@ describe('the menu shows the store price and the order charges it', () => {
         await setPrice(A, margherita, { availability: 'AVAILABLE', startDate: '', endDate: '' });
     });
     test('a disabled rule shows the catalogue again', async () => {
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, margherita)], action: 'DISABLE' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, margherita)], action: 'DISABLE' }));
         const m = byName((await menu(`?storeId=${A.storeId}`)).products).Margherita;
         assert.deepEqual(m.sizes.map((s) => s.price), [200, 400]);
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, margherita)], action: 'ENABLE' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, margherita)], action: 'ENABLE' }));
     });
     test('the customer\'s location picks the same store checkout will use', async () => {
         const nearA = byName((await menu('?lat=22.7&lng=75.8')).products);
@@ -109,7 +109,7 @@ describe('the menu shows the store price and the order charges it', () => {
 
 describe('products a store marked unavailable', () => {
     test('are hidden from that store\'s menu and product list only, and cannot be ordered there', async () => {
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, farmhouse)], action: 'MARK_UNAVAILABLE' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, farmhouse)], action: 'MARK_UNAVAILABLE' }));
         const a = (await menu(`?storeId=${A.storeId}`)).products.map((p) => p.name).sort();
         assert.deepEqual(a, ['Garlic Bread', 'Margherita']);
         assert.deepEqual((await products(`?storeId=${A.storeId}`)).map((p) => p.name).sort(), ['Garlic Bread', 'Margherita']);

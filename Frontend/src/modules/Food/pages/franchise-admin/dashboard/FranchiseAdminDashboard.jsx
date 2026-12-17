@@ -20,6 +20,14 @@ import RecentComplaints from "./components/RecentComplaints"
 import NotificationFeed from "./components/NotificationFeed"
 import QuickActions from "./components/QuickActions"
 
+// Card colours come from the panel theme (System Settings > Theme Settings): the primary colour for money, the secondary
+// (ink) colour for plain counts, and a stronger primary for what is waiting on the franchise admin.
+const TONE = {
+  money: { iconClass: "text-[var(--primary)]", accent: "bg-[var(--primary)]/10" },
+  count: { iconClass: "text-[var(--secondary)] dark:text-zinc-200", accent: "bg-zinc-300/40 dark:bg-zinc-700/30" },
+  attention: { iconClass: "text-[var(--primary)]", accent: "bg-[var(--primary)]/20 border border-[var(--primary)]/30" },
+}
+
 export default function FranchiseAdminDashboard() {
   const [searchParams] = useSearchParams()
   const searchQuery = searchParams.get("q") || ""
@@ -215,26 +223,26 @@ export default function FranchiseAdminDashboard() {
       >
         {/* Financial Overview (3x2) */}
         <StatSection title="Financial Overview" subtitle="Sales, fees and commission from your stores' delivered orders" className="sm:grid-cols-2 lg:grid-cols-3">
-          <MetricCard title="Gross revenue" value={money(stats?.revenue)} helper={`${rangeLabel}: delivered order value`} icon={ShoppingBag} iconClass="text-emerald-600" accent="bg-emerald-200/40" path={`${FA}/completed-orders`} />
-          <MetricCard title="Avg order value" value={money(stats?.avgOrderValue)} helper="Per delivered order" icon={Scale} iconClass="text-indigo-600" accent="bg-indigo-200/40" path={`${FA}/completed-orders`} />
-          <MetricCard title="Delivery fee (from users)" value={money(stats?.deliveryFee)} helper={`Customer paid delivery: ${rangeLabel}`} icon={Truck} iconClass="text-blue-600" accent="bg-blue-200/40" path={`${FA}/completed-orders`} />
-          <MetricCard title="Platform fee" value={money(stats?.platformFee)} helper={`Platform service fees: ${rangeLabel}`} icon={CreditCard} iconClass="text-purple-600" accent="bg-purple-200/40" path={`${FA}/payouts`} />
-          <MetricCard title="GST" value={money(stats?.gst)} helper={`Total tax collected: ${rangeLabel}`} icon={Receipt} iconClass="text-orange-600" accent="bg-orange-200/40" path={`${FA}/completed-orders`} />
-          <MetricCard title="Store commission" value={money(stats?.commission)} helper={`Commission on your sales: ${rangeLabel}`} icon={Percent} iconClass="text-emerald-600" accent="bg-emerald-200/50 border border-emerald-300/50" path={`${FA}/payouts`} />
+          <MetricCard title="Gross revenue" value={money(stats?.revenue)} helper={`${rangeLabel}: delivered order value`} icon={ShoppingBag} {...TONE.money} path={`${FA}/completed-orders`} />
+          <MetricCard title="Avg order value" value={money(stats?.avgOrderValue)} helper="Per delivered order" icon={Scale} {...TONE.money} path={`${FA}/completed-orders`} />
+          <MetricCard title="Delivery fee (from users)" value={money(stats?.deliveryFee)} helper={`Customer paid delivery: ${rangeLabel}`} icon={Truck} {...TONE.money} path={`${FA}/completed-orders`} />
+          <MetricCard title="Platform fee" value={money(stats?.platformFee)} helper={`Platform service fees: ${rangeLabel}`} icon={CreditCard} {...TONE.money} path={`${FA}/payouts`} />
+          <MetricCard title="GST" value={money(stats?.gst)} helper={`Total tax collected: ${rangeLabel}`} icon={Receipt} {...TONE.money} path={`${FA}/completed-orders`} />
+          <MetricCard title="Store commission" value={money(stats?.commission)} helper={`Commission on your sales: ${rangeLabel}`} icon={Percent} {...TONE.money} path={`${FA}/payouts`} />
         </StatSection>
 
         {/* Stores & Operations (5x2) */}
         <StatSection title="Stores & Operations" subtitle="Order pipeline, stores, riders, refunds and stock" className="sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-          <MetricCard title="Pending orders" value={count(stats?.orders?.pending)} helper="Waiting for the store to start" icon={Clock} iconClass="text-red-600" accent="bg-red-200/40" path={`${FA}/live-orders`} />
-          <MetricCard title="Orders processing" value={count(stats?.orders?.processing)} helper="In the kitchen or on the way" icon={Activity} iconClass="text-amber-600" accent="bg-amber-200/40" path={`${FA}/live-orders`} />
-          <MetricCard title="Completed orders" value={count(stats?.orders?.completed)} helper="Successfully delivered" icon={CheckCircle} iconClass="text-emerald-600" accent="bg-emerald-200/40" path={`${FA}/completed-orders`} />
-          <MetricCard title="Cancelled orders" value={count(stats?.orders?.cancelled)} helper="Cancelled by customer, store or admin" icon={XCircle} iconClass="text-rose-600" accent="bg-rose-200/40" path={`${FA}/cancelled-orders`} />
-          <MetricCard title="Total stores" value={count(stats?.stores?.total)} helper={`${count(stats?.stores?.active)} active now`} icon={Store} iconClass="text-blue-600" accent="bg-blue-200/40" path={`${FA}/stores`} />
-          <MetricCard title="Store approvals pending" value={count(stats?.stores?.pendingApproval)} helper="Awaiting approval" icon={FileCheck} iconClass="text-orange-600" accent="bg-orange-200/40" path={`${FA}/store-approvals`} />
-          <MetricCard title="Riders on orders" value={count(stats?.ridersOnOrders)} helper="Delivering for your stores now" icon={Truck} iconClass="text-indigo-600" accent="bg-indigo-200/40" path={`${FA}/delivery-partners`} />
-          <MetricCard title="Pending refunds" value={count(stats?.pendingRefunds)} helper="Refund requests to review" icon={RotateCcw} iconClass="text-pink-600" accent="bg-pink-200/40" path={`${FA}/refund-requests`} />
-          <MetricCard title="Low stock alerts" value={count(stats?.lowStock)} helper="Ingredients below reorder level" icon={AlertTriangle} iconClass="text-yellow-600" accent="bg-yellow-200/40" path={`${FA}/low-stock-alerts`} />
-          <MetricCard title="Customer rating" value={`${kpiData?.customerSatisfaction || 0} / 5`} helper="Average store rating, last 30 days" icon={Star} iconClass="text-cyan-600" accent="bg-cyan-200/40" path={`${FA}/reviews-ratings`} />
+          <MetricCard title="Pending orders" value={count(stats?.orders?.pending)} helper="Waiting for the store to start" icon={Clock} {...TONE.attention} path={`${FA}/live-orders`} />
+          <MetricCard title="Orders processing" value={count(stats?.orders?.processing)} helper="In the kitchen or on the way" icon={Activity} {...TONE.count} path={`${FA}/live-orders`} />
+          <MetricCard title="Completed orders" value={count(stats?.orders?.completed)} helper="Successfully delivered" icon={CheckCircle} {...TONE.count} path={`${FA}/completed-orders`} />
+          <MetricCard title="Cancelled orders" value={count(stats?.orders?.cancelled)} helper="Cancelled by customer, store or admin" icon={XCircle} {...TONE.count} path={`${FA}/cancelled-orders`} />
+          <MetricCard title="Total stores" value={count(stats?.stores?.total)} helper={`${count(stats?.stores?.active)} active now`} icon={Store} {...TONE.count} path={`${FA}/stores`} />
+          <MetricCard title="Store approvals pending" value={count(stats?.stores?.pendingApproval)} helper="Awaiting approval" icon={FileCheck} {...TONE.attention} path={`${FA}/store-approvals`} />
+          <MetricCard title="Riders on orders" value={count(stats?.ridersOnOrders)} helper="Delivering for your stores now" icon={Truck} {...TONE.count} path={`${FA}/delivery-partners`} />
+          <MetricCard title="Pending refunds" value={count(stats?.pendingRefunds)} helper="Refund requests to review" icon={RotateCcw} {...TONE.attention} path={`${FA}/refund-requests`} />
+          <MetricCard title="Low stock alerts" value={count(stats?.lowStock)} helper="Ingredients below reorder level" icon={AlertTriangle} {...TONE.attention} path={`${FA}/low-stock-alerts`} />
+          <MetricCard title="Customer rating" value={`${kpiData?.customerSatisfaction || 0} / 5`} helper="Average store rating, last 30 days" icon={Star} {...TONE.count} path={`${FA}/reviews-ratings`} />
         </StatSection>
       </StatsPanel>
 

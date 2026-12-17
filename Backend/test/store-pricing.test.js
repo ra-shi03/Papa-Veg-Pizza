@@ -39,8 +39,8 @@ async function orderLine(store, product, size, token = store.customerToken) {
 }
 
 describe('who sees what', () => {
-    test('franchise admin: its own store x every catalogue product; stats', async () => {
-        const d = ok(await fx.call('GET', '/v1/store-pricing?limit=50', A.adminToken));
+    test('super admin: every store x every catalogue product; stats', async () => {
+        const d = ok(await fx.call('GET', '/v1/store-pricing?limit=50&storeId=' + A.storeId, fx.SA));
         assert.equal(d.totalCount, 2);
         assert.ok(d.pricing.every((r) => r.storeId === A.storeId));
         const p = d.pricing.find((r) => r.productId === String(pizza._id));
@@ -51,6 +51,19 @@ describe('who sees what', () => {
         assert.equal(d.pricing.find((r) => r.productId === String(bread._id)).mediumPrice, 150);
         assert.deepEqual(d.stats, { totalStoresCount: 1, totalProductsCount: 2, customPricingCount: 0, promotionalPricingCount: 0, unavailableProductsCount: 0 });
         assert.equal(ok(await fx.call('GET', '/v1/store-pricing', fx.SA)).totalCount, 4);
+    });
+    test('franchise admin: no pricing access at all (every pricing route is 403, nothing is written)', async () => {
+        for (const token of [A.adminToken, B.adminToken]) {
+            assert.equal((await fx.call('GET', '/v1/store-pricing', token)).status, 403);
+            assert.equal((await fx.call('GET', `/v1/store-pricing/${rowId(A, pizza)}`, token)).status, 403);
+            assert.equal((await history(token, pizza)).status, 403);
+            assert.equal((await put(token, A, pizza, { smallPrice: 1 })).status, 403);
+            assert.equal((await fx.call('POST', '/v1/bulk-price-update', token, { value: 5, selectedStoreIds: [A.storeId] })).status, 403);
+            assert.equal((await fx.call('POST', '/v1/copy-pricing', token, { sourceStoreId: A.storeId, destinationStoreIds: [B.storeId] })).status, 403);
+            assert.equal((await fx.call('PUT', '/v1/store-pricing/bulk-action', token, { pricingIds: [rowId(A, pizza)], action: 'DISABLE' })).status, 403);
+        }
+        const { PriceHistory } = await import('../src/modules/food/franchise/models/priceHistory.model.js');
+        assert.equal(await PriceHistory.countDocuments({}), 0);
     });
     test('store manager: reads its own store only, cannot write', async () => {
         assert.equal(ok(await fx.call('GET', '/v1/store-pricing', A.managerToken)).totalCount, 2);
@@ -71,13 +84,9 @@ describe('who sees what', () => {
         }
         assert.equal((await fx.call('GET', '/v1/store-pricing')).status, 401);
     });
-    test('another franchise\'s store is 404 for reads and writes', async () => {
-        assert.equal((await fx.call('GET', `/v1/store-pricing/${rowId(B, pizza)}`, A.adminToken)).status, 404);
-        assert.equal((await put(A.adminToken, B, pizza, { smallPrice: 1 })).status, 404);
-        assert.equal((await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(B, pizza)], action: 'DISABLE' })).status, 404);
-        assert.equal((await fx.call('POST', '/v1/bulk-price-update', A.adminToken, { value: 5, selectedStoreIds: [B.storeId] })).status, 404);
-        assert.equal((await fx.call('POST', '/v1/copy-pricing', A.adminToken, { sourceStoreId: A.storeId, destinationStoreIds: [B.storeId], copyAllProducts: true })).status, 404);
-        assert.equal((await fx.call('GET', '/v1/store-pricing/not-an-id', A.adminToken)).status, 404);
+    test('an unknown row or store is 404 for the super admin', async () => {
+        assert.equal((await fx.call('GET', '/v1/store-pricing/not-an-id', fx.SA)).status, 404);
+        assert.equal((await put(fx.SA, { storeId: new mongoose.Types.ObjectId() }, pizza, { smallPrice: 1 })).status, 404);
     });
 });
 
@@ -87,57 +96,57 @@ describe('a store price overrides the catalogue price in a real order', () => {
         assert.deepEqual(await orderLine(B, pizza, 'Regular'), { status: 201, price: 200, subtotal: 200 });
     });
     test('store A charges its own price; store B keeps the catalogue price', async () => {
-        const row = ok(await put(A.adminToken, A, pizza, { smallPrice: 180, largePrice: 350, reason: 'Local pricing' }));
+        const row = ok(await put(fx.SA, A, pizza, { smallPrice: 180, largePrice: 350, reason: 'Local pricing' }));
         assert.equal(row.smallPrice, 180);
         assert.equal(row.isCustom, true);
-        assert.equal(row.updatedBy, 'Franchise Admin');
+        assert.equal(row.updatedBy, 'Super Admin');
         assert.deepEqual(await orderLine(A, pizza, 'Regular'), { status: 201, price: 180, subtotal: 180 });
         assert.deepEqual(await orderLine(A, pizza, 'Large'), { status: 201, price: 350, subtotal: 350 });
         assert.deepEqual(await orderLine(B, pizza, 'Regular'), { status: 201, price: 200, subtotal: 200 });
         // the client's price (1) is still ignored
-        ok(await put(A.adminToken, A, bread, { mediumPrice: 120 }));
+        ok(await put(fx.SA, A, bread, { mediumPrice: 120 }));
         assert.deepEqual(await orderLine(A, bread), { status: 201, price: 120, subtotal: 120 });
     });
     test('a running promotion charges the special price', async () => {
         const today = new Date().toISOString().slice(0, 10);
-        assert.equal((await put(A.adminToken, A, pizza, { availability: 'PROMOTION ACTIVE', specialPrice: 99 })).status, 400, 'a promotion needs dates');
-        ok(await put(A.adminToken, A, pizza, { availability: 'PROMOTION ACTIVE', specialPrice: 99, startDate: '2020-01-01', endDate: '2099-12-31' }));
+        assert.equal((await put(fx.SA, A, pizza, { availability: 'PROMOTION ACTIVE', specialPrice: 99 })).status, 400, 'a promotion needs dates');
+        ok(await put(fx.SA, A, pizza, { availability: 'PROMOTION ACTIVE', specialPrice: 99, startDate: '2020-01-01', endDate: '2099-12-31' }));
         assert.equal((await orderLine(A, pizza, 'Regular')).price, 99);
         assert.equal((await orderLine(A, pizza, 'Large')).price, 350, 'the special price is for the regular/medium size');
-        ok(await put(A.adminToken, A, pizza, { startDate: '2020-01-01', endDate: '2020-01-31' }));
+        ok(await put(fx.SA, A, pizza, { startDate: '2020-01-01', endDate: '2020-01-31' }));
         assert.equal((await orderLine(A, pizza, 'Regular')).price, 180, 'an expired promotion is ignored');
-        ok(await put(A.adminToken, A, pizza, { availability: 'AVAILABLE', startDate: today, endDate: today }));
+        ok(await put(fx.SA, A, pizza, { availability: 'AVAILABLE', startDate: today, endDate: today }));
     });
     test('unavailable at a store: the order is refused there, not elsewhere', async () => {
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, pizza)], action: 'MARK_UNAVAILABLE' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, pizza)], action: 'MARK_UNAVAILABLE' }));
         const r = await orderLine(A, pizza, 'Regular');
         assert.equal(r.status, 400);
         assert.match(r.error, /no longer available/);
         assert.equal((await orderLine(B, pizza, 'Regular')).status, 201);
     });
     test('a disabled rule falls back to the catalogue; enabling brings the store price back', async () => {
-        ok(await put(A.adminToken, A, pizza, { availability: 'AVAILABLE' }));
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, pizza)], action: 'DISABLE' }));
+        ok(await put(fx.SA, A, pizza, { availability: 'AVAILABLE' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, pizza)], action: 'DISABLE' }));
         assert.equal((await orderLine(A, pizza, 'Regular')).price, 200);
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, pizza)], action: 'ENABLE' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, pizza)], action: 'ENABLE' }));
         assert.equal((await orderLine(A, pizza, 'Regular')).price, 180);
     });
 });
 
 describe('bulk update, copy and history', () => {
     test('bulk price update: +10% on the chosen products of the chosen stores', async () => {
-        const d = ok(await fx.call('POST', '/v1/bulk-price-update', A.adminToken, {
+        const d = ok(await fx.call('POST', '/v1/bulk-price-update', fx.SA, {
             categoryId: 'all', increaseType: 'PERCENTAGE', value: 10, applyTo: 'SELECTED_STORES', selectedStoreIds: [A.storeId], selectedProductIds: [String(bread._id)],
         }));
         assert.equal(d.affectedCount, 1);
         assert.equal((await orderLine(A, bread)).price, 132); // 120 + 10%
-        assert.equal(ok(await fx.call('GET', `/v1/store-pricing/${rowId(A, pizza)}`, A.adminToken)).smallPrice, 180, 'other products untouched');
-        assert.equal((await fx.call('POST', '/v1/bulk-price-update', A.adminToken, { value: 10, selectedStoreIds: [A.storeId], selectedProductIds: ['prod-1'] })).status, 404);
-        assert.equal((await fx.call('POST', '/v1/bulk-price-update', A.adminToken, { value: 10, selectedStoreIds: [A.storeId], categoryId: 'cat-1' })).status, 404);
-        // ALL_STORES means every store of the caller's franchise only
-        const all = ok(await fx.call('POST', '/v1/bulk-price-update', A.adminToken, { increaseType: 'FIXED', value: 5, applyTo: 'ALL_STORES', selectedProductIds: [String(bread._id)] }));
-        assert.equal(all.affectedCount, 1);
-        assert.equal((await orderLine(B, bread)).price, 150);
+        assert.equal(ok(await fx.call('GET', `/v1/store-pricing/${rowId(A, pizza)}`, fx.SA)).smallPrice, 180, 'other products untouched');
+        assert.equal((await fx.call('POST', '/v1/bulk-price-update', fx.SA, { value: 10, selectedStoreIds: [A.storeId], selectedProductIds: ['prod-1'] })).status, 404);
+        assert.equal((await fx.call('POST', '/v1/bulk-price-update', fx.SA, { value: 10, selectedStoreIds: [A.storeId], categoryId: 'cat-1' })).status, 404);
+        // the super admin's ALL_STORES means every store
+        const all = ok(await fx.call('POST', '/v1/bulk-price-update', fx.SA, { increaseType: 'FIXED', value: 5, applyTo: 'ALL_STORES', selectedProductIds: [String(bread._id)] }));
+        assert.equal(all.affectedCount, 2);
+        assert.equal((await orderLine(B, bread)).price, 155);
         assert.equal((await orderLine(A, bread)).price, 137);
     });
     test('copy pricing from store A to store B (super admin)', async () => {
@@ -148,14 +157,14 @@ describe('bulk update, copy and history', () => {
         assert.equal((await fx.call('POST', '/v1/copy-pricing', fx.SA, { sourceStoreId: A.storeId, destinationStoreIds: [A.storeId], copyAllProducts: true })).status, 400);
     });
     test('reset to catalogue', async () => {
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', B.adminToken, { pricingIds: [rowId(B, pizza), rowId(B, bread)], action: 'DELETE_RULES' }));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(B, pizza), rowId(B, bread)], action: 'DELETE_RULES' }));
         assert.equal((await orderLine(B, pizza, 'Regular')).price, 200);
-        const row = ok(await fx.call('GET', `/v1/store-pricing/${rowId(B, pizza)}`, B.adminToken));
+        const row = ok(await fx.call('GET', `/v1/store-pricing/${rowId(B, pizza)}`, fx.SA));
         assert.equal(row.updatedBy, 'Catalogue');
         assert.equal(row.isCustom, false);
     });
-    test('every change is in the history, each franchise sees only its own stores', async () => {
-        const a = ok(await history(A.adminToken, pizza, '?limit=50'));
+    test('every change is in the history, per store', async () => {
+        const a = ok(await history(fx.SA, pizza, `?limit=50&storeId=${A.storeId}`));
         // A pizza: edit, promo on, promo expired, back to available, unavailable, available, disable, enable
         assert.equal(a.totalCount, 8);
         assert.ok(a.history.every((h) => h.storeId === A.storeId && h.productName === 'Margherita'));
@@ -163,26 +172,26 @@ describe('bulk update, copy and history', () => {
         assert.equal(first.oldPrice.smallPrice, 200);
         assert.equal(first.newPrice.smallPrice, 180);
         assert.equal(first.reason, 'Local pricing');
-        assert.equal(first.changedBy, 'Franchise Admin');
-        const b = ok(await history(B.adminToken, pizza, '?limit=50'));
+        assert.equal(first.changedBy, 'Super Admin');
+        const b = ok(await history(fx.SA, pizza, `?limit=50&storeId=${B.storeId}`));
         assert.deepEqual(b.history.map((h) => h.reason), ['Reset to catalogue price', `Copied from TEST STORE A`]);
         assert.equal(ok(await history(fx.SA, pizza, '?limit=50')).totalCount, 10);
-        assert.equal(ok(await history(A.adminToken, bread, `?storeId=${A.storeId}`)).totalCount, 3);
-        assert.equal((await history(A.adminToken, pizza, `?storeId=${B.storeId}`)).status, 404);
+        assert.equal(ok(await history(fx.SA, bread, `?storeId=${A.storeId}`)).totalCount, 3);
+        assert.equal((await history(fx.SA, pizza, `?storeId=${new mongoose.Types.ObjectId()}`)).status, 404);
     });
     test('list filters and stats follow the saved rules', async () => {
-        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, bread)], action: 'ACTIVATE_PROMOTION', payload: {} }));
-        const d = ok(await fx.call('GET', '/v1/store-pricing?availability=PROMOTION%20ACTIVE', A.adminToken));
+        ok(await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, bread)], action: 'ACTIVATE_PROMOTION', payload: {} }));
+        const d = ok(await fx.call('GET', `/v1/store-pricing?availability=PROMOTION%20ACTIVE&storeId=${A.storeId}`, fx.SA));
         assert.deepEqual(d.pricing.map((r) => r.productName), ['Garlic Bread']);
         assert.equal(d.stats.customPricingCount, 2);
         assert.equal(d.stats.promotionalPricingCount, 1);
-        assert.equal(ok(await fx.call('GET', '/v1/store-pricing?search=marg', A.adminToken)).totalCount, 1);
-        assert.equal(ok(await fx.call('GET', `/v1/store-pricing?categoryId=${CATEGORY}`, A.adminToken)).totalCount, 2);
+        assert.equal(ok(await fx.call('GET', `/v1/store-pricing?search=marg&storeId=${A.storeId}`, fx.SA)).totalCount, 1);
+        assert.equal(ok(await fx.call('GET', `/v1/store-pricing?categoryId=${CATEGORY}&storeId=${A.storeId}`, fx.SA)).totalCount, 2);
     });
     test('bad input is a 400', async () => {
-        assert.equal((await put(A.adminToken, A, pizza, { smallPrice: -5 })).status, 400);
-        assert.equal((await put(A.adminToken, A, pizza, { startDate: '2026-05-10', endDate: '2026-05-01' })).status, 400);
-        assert.equal((await put(A.adminToken, A, pizza, { availability: 'SOMETIMES' })).status, 400);
-        assert.equal((await fx.call('PUT', '/v1/store-pricing/bulk-action', A.adminToken, { pricingIds: [rowId(A, pizza)], action: 'EXPLODE' })).status, 400);
+        assert.equal((await put(fx.SA, A, pizza, { smallPrice: -5 })).status, 400);
+        assert.equal((await put(fx.SA, A, pizza, { startDate: '2026-05-10', endDate: '2026-05-01' })).status, 400);
+        assert.equal((await put(fx.SA, A, pizza, { availability: 'SOMETIMES' })).status, 400);
+        assert.equal((await fx.call('PUT', '/v1/store-pricing/bulk-action', fx.SA, { pricingIds: [rowId(A, pizza)], action: 'EXPLODE' })).status, 400);
     });
 });

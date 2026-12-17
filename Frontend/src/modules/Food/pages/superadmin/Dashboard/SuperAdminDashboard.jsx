@@ -58,6 +58,14 @@ import { useSystemTheme } from "@/shared/utils/themeSync"
 import { adminAPI } from "@/services/api"
 import { toast } from "sonner"
 
+// Card colours come from the panel theme (System Settings > Theme Settings): the primary colour for money, the secondary
+// (ink) colour for plain counts, and a stronger primary for what is waiting on the super admin.
+const TONE = {
+  money: { iconClass: "text-[var(--primary)]", accent: "bg-[var(--primary)]/10" },
+  count: { iconClass: "text-[var(--secondary)] dark:text-zinc-200", accent: "bg-zinc-300/40 dark:bg-zinc-700/30" },
+  attention: { iconClass: "text-[var(--primary)]", accent: "bg-[var(--primary)]/20 border border-[var(--primary)]/30" },
+}
+
 export default function SuperAdminDashboard() {
   // Navigation drawer and theme state
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -145,7 +153,7 @@ export default function SuperAdminDashboard() {
   // Best selling stores of the last 30 days
   const franchises = dash.stores.slice(0, 5).map((s, i) => ({
     rank: i + 1, name: s.name, rating: s.rating || "-", type: `${s.orders} orders`, rev: money(s.revenue), growth: `${s.completion}% delivered`,
-    color: i === 0 ? "bg-amber-500" : "bg-zinc-500",
+    color: i === 0 ? "bg-[var(--primary)]" : "bg-zinc-500",
   }))
 
   // Alerts: the stores' open low-stock alerts (dismissing only hides one on this screen)
@@ -209,44 +217,43 @@ export default function SuperAdminDashboard() {
         >
             {/* Live right now (same figures as before, refreshed every minute) */}
             <StatSection title="Live Today" subtitle="What is happening across the company right now" className="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-              <MetricCard title="Revenue today" value={fig(dash.summary?.revenue, money)} helper="Sales so far today" icon={DollarSign} iconClass="text-emerald-600" accent="bg-emerald-200/40" path={`${SA}/orders`} />
-              <MetricCard title="Live orders" value={dash.summary ? count(dash.live.length) : "—"} helper="Being prepared or delivered" icon={ShoppingBag} iconClass="text-amber-600" accent="bg-amber-200/40" path={`${SA}/order-tracking`} />
-              <MetricCard title="Riders on orders" value={fig(dash.summary?.activeRiders)} helper="Out on a delivery now" icon={Truck} iconClass="text-indigo-600" accent="bg-indigo-200/40" path={`${SA}/delivery-partners`} />
-              <MetricCard title="New customers" value={fig(dash.customers?.newCustomers)} helper="Signed up today" icon={Users} iconClass="text-cyan-600" accent="bg-cyan-200/40" path={`${SA}/customers`} />
-              <MetricCard title="Active stores" value={fig(dash.summary?.activeStores)} helper="Open for orders" icon={Store} iconClass="text-blue-600" accent="bg-blue-200/40" path={`${SA}/franchise-stores`} />
-              <MetricCard title="Commission today" value={fig(dash.summary?.commission, money)} helper="Store commission earned today" icon={Percent} iconClass="text-purple-600" accent="bg-purple-200/40" path={`${SA}/payouts`} />
+              <MetricCard title="Revenue today" value={fig(dash.summary?.revenue, money)} helper="Sales so far today" icon={DollarSign} {...TONE.money} path={`${SA}/orders`} />
+              <MetricCard title="Live orders" value={dash.summary ? count(dash.live.length) : "—"} helper="Being prepared or delivered" icon={ShoppingBag} {...TONE.count} path={`${SA}/order-tracking`} />
+              <MetricCard title="Riders on orders" value={fig(dash.summary?.activeRiders)} helper="Out on a delivery now" icon={Truck} {...TONE.count} path={`${SA}/delivery-partners`} />
+              <MetricCard title="New customers" value={fig(dash.customers?.newCustomers)} helper="Signed up today" icon={Users} {...TONE.count} path={`${SA}/customers`} />
+              <MetricCard title="Active stores" value={fig(dash.summary?.activeStores)} helper="Open for orders" icon={Store} {...TONE.count} path={`${SA}/franchise-stores`} />
+              <MetricCard title="Commission today" value={fig(dash.summary?.commission, money)} helper="Store commission earned today" icon={Percent} {...TONE.money} path={`${SA}/payouts`} />
             </StatSection>
 
             {/* Financial Overview (3x2) */}
             <StatSection title="Financial Overview" subtitle="Revenue, commissions, fees and total platform earnings" className="sm:grid-cols-2 lg:grid-cols-3">
-              <MetricCard title="Gross revenue" value={money(stats?.revenue?.total)} helper={`${periodLabel} delivered order value`} icon={ShoppingBag} iconClass="text-emerald-600" accent="bg-emerald-200/40" path={`${SA}/orders`} />
-              <MetricCard title="Commission earned" value={money(commissionTotal)} helper={`${periodLabel} store commission`} icon={ArrowUpRight} iconClass="text-indigo-600" accent="bg-indigo-200/40" path={`${SA}/payouts`} />
-              <MetricCard title="Delivery fee (from users)" value={money(deliveryFeeTotal)} helper={`Customer paid delivery: ${periodLabel}`} icon={Truck} iconClass="text-blue-600" accent="bg-blue-200/40" path={`${SA}/fees-and-charges`} />
-              <MetricCard title="Platform fee" value={money(platformFeeTotal)} helper={`Platform service fees: ${periodLabel}`} icon={CreditCard} iconClass="text-purple-600" accent="bg-purple-200/40" path={`${SA}/fees-and-charges`} />
-              <MetricCard title="GST" value={money(gstTotal)} helper={`Total tax collected: ${periodLabel}`} icon={Receipt} iconClass="text-orange-600" accent="bg-orange-200/40" path={`${SA}/orders`} />
+              <MetricCard title="Gross revenue" value={money(stats?.revenue?.total)} helper={`${periodLabel} delivered order value`} icon={ShoppingBag} {...TONE.money} path={`${SA}/orders`} />
+              <MetricCard title="Commission earned" value={money(commissionTotal)} helper={`${periodLabel} store commission`} icon={ArrowUpRight} {...TONE.money} path={`${SA}/payouts`} />
+              <MetricCard title="Delivery fee (from users)" value={money(deliveryFeeTotal)} helper={`Customer paid delivery: ${periodLabel}`} icon={Truck} {...TONE.money} path={`${SA}/fees-and-charges`} />
+              <MetricCard title="Platform fee" value={money(platformFeeTotal)} helper={`Platform service fees: ${periodLabel}`} icon={CreditCard} {...TONE.money} path={`${SA}/fees-and-charges`} />
+              <MetricCard title="GST" value={money(gstTotal)} helper={`Total tax collected: ${periodLabel}`} icon={Receipt} {...TONE.money} path={`${SA}/orders`} />
               <MetricCard
                 title="Platform total"
                 value={`₹${platformTotal.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                 helper={`Delivery: ${money(deliveryFeeTotal)} + Comm: ${money(commissionTotal)} + Platform: ${money(platformFeeTotal)} + GST: ${money(gstTotal)}`}
                 icon={DollarSign}
-                iconClass="text-emerald-600"
-                accent="bg-emerald-200/50 border border-emerald-300/50"
+                {...TONE.attention}
                 path={`${SA}/payouts`}
               />
             </StatSection>
 
             {/* Platform & Operations (5x2) */}
             <StatSection title="Platform & Operations" subtitle="Order pipelines, partners, catalog, and customers" className="sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-              <MetricCard title="Orders processing" value={count(stats?.orderStats?.processing)} helper="Being prepared in store kitchens" icon={Activity} iconClass="text-amber-600" accent="bg-amber-200/40" path={`${SA}/orders`} />
-              <MetricCard title="Pending orders" value={count(stats?.orderStats?.pending)} helper="Waiting for the store to start" icon={Clock} iconClass="text-red-600" accent="bg-red-200/40" path={`${SA}/orders`} />
-              <MetricCard title="Completed orders" value={count(stats?.orderStats?.completed)} helper="Successfully delivered" icon={CheckCircle} iconClass="text-emerald-600" accent="bg-emerald-200/40" path={`${SA}/orders`} />
-              <MetricCard title="Total stores" value={count(stats?.stores?.total)} helper="Approved franchise stores" icon={Store} iconClass="text-blue-600" accent="bg-blue-200/40" path={`${SA}/franchise-stores`} />
-              <MetricCard title="Store requests pending" value={count(stats?.stores?.pendingRequests)} helper="Awaiting approval" icon={UserCheck} iconClass="text-orange-600" accent="bg-orange-200/40" path={`${SA}/franchise-approvals`} />
-              <MetricCard title="Total delivery partners" value={count(stats?.deliveryBoys?.total)} helper="Approved riders" icon={Truck} iconClass="text-indigo-600" accent="bg-indigo-200/40" path={`${SA}/delivery-partners`} />
-              <MetricCard title="Rider requests pending" value={count(stats?.deliveryBoys?.pendingRequests)} helper="Awaiting verification" icon={Clock} iconClass="text-yellow-600" accent="bg-yellow-200/40" path={`${SA}/delivery-partners`} />
-              <MetricCard title="Total products" value={count(stats?.foods?.total)} helper="Active menu items" icon={Package} iconClass="text-purple-600" accent="bg-purple-200/40" path={`${SA}/products`} />
-              <MetricCard title="Total add-ons" value={count(stats?.addons?.total)} helper="Active add-ons & toppings" icon={Plus} iconClass="text-pink-600" accent="bg-pink-200/40" path={`${SA}/addons`} />
-              <MetricCard title="Total customers" value={count(stats?.customers?.total)} helper="Registered customers" icon={UserCircle} iconClass="text-cyan-600" accent="bg-cyan-200/40" path={`${SA}/customers`} />
+              <MetricCard title="Orders processing" value={count(stats?.orderStats?.processing)} helper="Being prepared in store kitchens" icon={Activity} {...TONE.count} path={`${SA}/orders`} />
+              <MetricCard title="Pending orders" value={count(stats?.orderStats?.pending)} helper="Waiting for the store to start" icon={Clock} {...TONE.attention} path={`${SA}/orders`} />
+              <MetricCard title="Completed orders" value={count(stats?.orderStats?.completed)} helper="Successfully delivered" icon={CheckCircle} {...TONE.count} path={`${SA}/orders`} />
+              <MetricCard title="Total stores" value={count(stats?.stores?.total)} helper="Approved franchise stores" icon={Store} {...TONE.count} path={`${SA}/franchise-stores`} />
+              <MetricCard title="Store requests pending" value={count(stats?.stores?.pendingRequests)} helper="Awaiting approval" icon={UserCheck} {...TONE.attention} path={`${SA}/franchise-approvals`} />
+              <MetricCard title="Total delivery partners" value={count(stats?.deliveryBoys?.total)} helper="Approved riders" icon={Truck} {...TONE.count} path={`${SA}/delivery-partners`} />
+              <MetricCard title="Rider requests pending" value={count(stats?.deliveryBoys?.pendingRequests)} helper="Awaiting verification" icon={Clock} {...TONE.attention} path={`${SA}/delivery-partners`} />
+              <MetricCard title="Total products" value={count(stats?.foods?.total)} helper="Active menu items" icon={Package} {...TONE.count} path={`${SA}/products`} />
+              <MetricCard title="Total add-ons" value={count(stats?.addons?.total)} helper="Active add-ons & toppings" icon={Plus} {...TONE.count} path={`${SA}/addons`} />
+              <MetricCard title="Total customers" value={count(stats?.customers?.total)} helper="Registered customers" icon={UserCircle} {...TONE.count} path={`${SA}/customers`} />
             </StatSection>
         </StatsPanel>
 
@@ -404,10 +411,10 @@ export default function SuperAdminDashboard() {
           <div className="bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-800 p-4 rounded-xl shadow-sm">
             <div className="flex items-center justify-between mb-4">
               <h3 className="font-extrabold text-xs text-black dark:text-white flex items-center gap-1.5">
-                <Trophy size={14} className="text-amber-500" />
+                <Trophy size={14} className="text-[var(--primary)]" />
                 Top Stores (30 days)
               </h3>
-              <span className="text-[9px] font-bold text-emerald-605 bg-emerald-50 dark:bg-emerald-950/20 px-1.5 py-0.2 rounded-full">
+              <span className="text-[9px] font-bold text-[var(--primary)] bg-[var(--primary)]/10 px-1.5 py-0.2 rounded-full">
                 By revenue
               </span>
             </div>
@@ -430,7 +437,7 @@ export default function SuperAdminDashboard() {
 
                   <div className="text-right">
                     <p className="text-[11px] font-black text-black dark:text-white">{branch.rev}</p>
-                    <p className="text-[9px] font-bold text-emerald-600 mt-0.5">{branch.growth}</p>
+                    <p className="text-[9px] font-bold text-zinc-500 dark:text-zinc-400 mt-0.5">{branch.growth}</p>
                   </div>
                 </div>
               ))}
@@ -446,10 +453,10 @@ export default function SuperAdminDashboard() {
           <div className="bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-800 p-4 rounded-xl shadow-sm">
             <div className="flex items-center justify-between pb-2 border-b border-zinc-50 dark:border-zinc-800 mb-3">
               <h3 className="font-extrabold text-xs text-black dark:text-white flex items-center gap-1.5">
-                <ShieldAlert size={14} className="text-rose-500" />
+                <ShieldAlert size={14} className="text-[var(--primary)]" />
                 Low Stock Alerts
               </h3>
-              <span className="text-[8px] font-bold text-rose-505 bg-rose-50 dark:bg-rose-950/20 px-1.5 py-0.2 rounded-full">
+              <span className="text-[8px] font-bold text-[var(--primary)] bg-[var(--primary)]/10 px-1.5 py-0.2 rounded-full">
                 {systemAlerts.length} Active
               </span>
             </div>
@@ -462,10 +469,10 @@ export default function SuperAdminDashboard() {
                     className="flex gap-2 items-start p-2 bg-zinc-50/50 dark:bg-zinc-950/30 border border-zinc-100 dark:border-zinc-855 hover:bg-white dark:hover:bg-zinc-850 rounded-lg transition-all relative group"
                   >
                     <div className={`p-1 rounded flex-shrink-0 mt-0.5 ${alert.severity === "severe"
-                      ? "bg-rose-50 dark:bg-rose-950/20 text-rose-500"
+                      ? "bg-[var(--primary)]/10 text-[var(--primary)]"
                       : alert.severity === "warning"
                         ? "bg-amber-50 dark:bg-amber-950/20 text-amber-500"
-                        : "bg-blue-50 dark:bg-blue-950/20 text-blue-500"
+                        : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
                       }`}>
                       <Info size={11} />
                     </div>
@@ -486,7 +493,7 @@ export default function SuperAdminDashboard() {
                 ))
               ) : (
                 <div className="text-center py-4">
-                  <CheckCircle size={20} className="mx-auto text-emerald-500 stroke-[1.5] mb-1" />
+                  <CheckCircle size={20} className="mx-auto text-zinc-400 stroke-[1.5] mb-1" />
                   <p className="text-[10px] text-black dark:text-white opacity-60 font-bold">No low-stock alerts</p>
                 </div>
               )}
