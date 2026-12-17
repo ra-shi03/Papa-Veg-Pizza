@@ -18,18 +18,18 @@ after(async () => { await fx?.teardown(); });
 
 describe('saving a device token', () => {
     test('a customer token is stored, hidden from ordinary reads, and removable', async () => {
-        ok(await fx.call('POST', '/v1/fcm-tokens/save', A.customerToken, { token: 'customer-web-token-0001', platform: 'web' }));
-        assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'CUSTOMER', ownerId: A.customerId }), ['customer-web-token-0001']);
+        ok(await fx.call('POST', '/v1/fcm-tokens/save', A.customerToken, { token: 'customer-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', platform: 'web' }));
+        assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'CUSTOMER', ownerId: A.customerId }), ['customer-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']);
         const plain = await fx.models.User.findById(A.customerId).lean();
         assert.equal(plain.fcmTokens, undefined);
-        ok(await fx.call('DELETE', '/v1/fcm-tokens/remove', A.customerToken, { token: 'customer-web-token-0001' }));
+        ok(await fx.call('DELETE', '/v1/fcm-tokens/remove', A.customerToken, { token: 'customer-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }));
         assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'CUSTOMER', ownerId: A.customerId }), []);
     });
     test('store manager and super admin panel tokens are stored on their User', async () => {
-        ok(await fx.call('POST', '/v1/fcm-tokens/save', A.managerToken, { token: 'manager-web-token-0001' }));
-        ok(await fx.call('POST', '/v1/fcm-tokens/save', fx.SA, { token: 'super-web-token-0001' }));
-        assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'STORE_MANAGER', ownerId: A.managerUserId }), ['manager-web-token-0001']);
-        assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'SUPER_ADMIN', ownerId: String(fx.superUser._id) }), ['super-web-token-0001']);
+        ok(await fx.call('POST', '/v1/fcm-tokens/save', A.managerToken, { token: 'manager-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }));
+        ok(await fx.call('POST', '/v1/fcm-tokens/save', fx.SA, { token: 'super-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }));
+        assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'STORE_MANAGER', ownerId: A.managerUserId }), ['manager-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']);
+        assert.deepEqual(await fb.listOwnerTokens({ ownerType: 'SUPER_ADMIN', ownerId: String(fx.superUser._id) }), ['super-web-token-0001-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']);
     });
 });
 

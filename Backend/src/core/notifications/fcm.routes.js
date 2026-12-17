@@ -111,9 +111,23 @@ router.post('/test', authMiddleware, async (req, res, next) => {
         }
 
         const result = await sendTestNotification({ ownerType, ownerId, platform });
+        if (result.devices === 0) {
+            return res.status(404).json({
+                success: false,
+                message: `No device token is saved for this account${platform ? ` (${platform})` : ''}. Save one with /fcm-tokens/save (web) or /fcm-tokens/mobile/save (mobile) first.`,
+                data: result
+            });
+        }
+        if (result.successCount === 0) {
+            return res.status(502).json({
+                success: false,
+                message: `Firebase did not deliver the test notification: ${result.error || result.results.map((r) => r.error).filter(Boolean)[0] || 'unknown error'}`,
+                data: result
+            });
+        }
         return res.status(200).json({
             success: true,
-            message: 'Test notification sent',
+            message: `Test notification sent to ${result.successCount} of ${result.devices} device(s)`,
             data: result
         });
     } catch (error) {

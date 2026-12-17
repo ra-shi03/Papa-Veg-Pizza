@@ -11,6 +11,7 @@ import { UserRole } from '../roles/models/userRole.model.js';
 import { StoreManager } from '../../modules/food/franchise/models/storeManager.model.js';
 import { config } from '../../config/env.js';
 import { logger } from '../../utils/logger.js';
+import { isPlausibleFcmToken, maskFcmToken } from '../../utils/fcmToken.js';
 
 const FIREBASE_MESSAGING_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 const OAUTH_TOKEN_URL = 'https://oauth2.googleapis.com/token';
@@ -153,7 +154,7 @@ const normalizeDataMap = (data = {}) => {
     return result;
 };
 
-const buildMessagePayload = (payload = {}, token) => {
+export const buildMessagePayload = (payload = {}, token) => {
     const data = normalizeDataMap(payload.data || {});
 
     // 🔍 Smart fallback for title based on data type if missing
@@ -201,6 +202,12 @@ const buildMessagePayload = (payload = {}, token) => {
             default_vibrate_timings: true,
             default_light_settings: true
         }
+    };
+
+    // iPhone / iPad (the app wrapper on iOS): alert, sound and top priority, so the push shows like any other.
+    message.apns = {
+        headers: { 'apns-priority': '10' },
+        payload: { aps: { sound: 'default' } }
     };
 
     message.webpush = {
@@ -253,10 +260,15 @@ const parseFirebaseError = async (response) => {
     }
 };
 
-const shouldRemoveTokenFromError = (errorJson, response) => {
+// A token is dropped only when Firebase says the TOKEN is dead (unregistered, or "not a valid registration token").
+// An INVALID_ARGUMENT about the message itself (a bad image URL, a reserved data key) must not wipe every device.
+export const shouldRemoveTokenFromError = (errorJson, response) => {
     const status = response?.status;
-    const message = String(errorJson?.error?.message || '').toUpperCase();
-    return status === 404 || message.includes('UNREGISTERED') || message.includes('INVALID_ARGUMENT');
+    const error = errorJson?.error || {};
+    const message = String(error.message || '').toUpperCase();
+    const codes = (Array.isArray(error.details) ? error.details : []).map((d) => String(d?.errorCode || '').toUpperCase());
+    if (status === 404 || codes.includes('UNREGISTERED') || message.includes('UNREGISTERED')) return true;
+    return status === 400 && message.includes('REGISTRATION TOKEN');
 };
 
 const getOwnerModel = (ownerType) => OWNER_MODELS[normalizeOwnerType(ownerType)] || null;
@@ -268,7 +280,8 @@ const writeOwnerTokens = (model, ownerId, set) => model.updateOne({ _id: ownerId
 const getTokenFieldForPlatform = (platform) => OWNER_TOKEN_FIELDS[platform === 'mobile' ? 'mobile' : 'web'];
 
 const normalizeTokenList = (tokens = []) => {
-    const normalized = [...new Set((Array.isArray(tokens) ? tokens : [tokens]).map(sanitizeString).filter(Boolean))];
+    // Placeholder or junk strings (for example "<device FCM token>") are dropped here, so they are never sent to or saved.
+    const normalized = [...new Set((Array.isArray(tokens) ? tokens : [tokens]).map(sanitizeString).filter(isPlausibleFcmToken))];
     return normalized.slice(-10);
 };
 
@@ -298,6 +311,9 @@ export const upsertFirebaseDeviceToken = async ({ ownerType, ownerId, token, pla
     if (!ownerType || !ownerId || !normalizedToken) {
         console.error('[FCM-DEBUG] upsert - Missing required fields');
         throw new Error('ownerType, ownerId, and token are required.');
+    }
+    if (!isPlausibleFcmToken(normalizedToken)) {
+        throw Object.assign(new Error('That is not a real FCM token. Send the registration token the app or browser gets from Firebase.'), { statusCode: 400 });
     }
 
     const normalizedPlatform = platform === 'mobile' ? 'mobile' : 'web';
@@ -582,8 +598,10 @@ export const notifyAdminsSafely = async (payload = {}) => {
     }
 };
 
+// The test push: sends to the saved devices and says what happened for each (tokens are masked).
 export const sendTestNotification = async ({ ownerType, ownerId, platform }) => {
-    return sendNotificationToOwner({
+    const tokens = await listOwnerTokens({ ownerType, ownerId, platform });
+    const sent = await sendNotificationToOwner({
         ownerType,
         ownerId,
         platform,
@@ -596,6 +614,14 @@ export const sendTestNotification = async ({ ownerType, ownerId, platform }) => 
             }
         }
     });
+    return {
+        platform: platform || 'all',
+        devices: tokens.length,
+        successCount: sent.successCount || 0,
+        failureCount: sent.failureCount || 0,
+        error: sent.error || sent.skipped || null,
+        results: (sent.results || []).map((r) => ({ token: maskFcmToken(r.token), ok: Boolean(r.ok), error: r.error || null, removed: Boolean(!r.ok && r.remove) }))
+    };
 };
 export const notifyOwnerSafely = async (target = {}, payload = {}) => {
     try {

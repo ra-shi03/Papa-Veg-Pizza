@@ -217,10 +217,16 @@ self.addEventListener("notificationclick", (event) => {
     data: event?.notification?.data || {},
   });
   event.notification.close();
+  // A notification Firebase shows by itself keeps the push data under data.FCM_MSG; one shown by this worker keeps it on data.
+  const nData = event?.notification?.data || {};
+  const fcmData = nData?.FCM_MSG?.data || {};
   const rawLink =
-    event?.notification?.data?.link ||
-    event?.notification?.data?.click_action ||
-    event?.notification?.data?.targetUrl ||
+    nData.link ||
+    nData.click_action ||
+    nData.targetUrl ||
+    fcmData.link ||
+    fcmData.click_action ||
+    fcmData.targetUrl ||
     "/";
   const targetUrl = String(rawLink || "/").startsWith("/") ? String(rawLink || "/") : "/";
   event.waitUntil(

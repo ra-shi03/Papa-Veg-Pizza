@@ -54,3 +54,6 @@ yarn-error.log*
 docs/
 .gitattributes
 CLAUDE.md
+
+# Pet Pooja API documents: kept on this computer only
+petpooja-api-docs*

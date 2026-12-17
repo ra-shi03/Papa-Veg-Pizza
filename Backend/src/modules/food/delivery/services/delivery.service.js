@@ -9,6 +9,7 @@ import { ValidationError } from '../../../../core/auth/errors.js';
 import { getDeliveryCashLimitSettings } from '../../admin/services/admin.service.js';
 import { assertPayoutDetails } from './riderReadiness.service.js';
 import { routeForRider } from './riderTickets.service.js';
+import { isPlausibleFcmToken } from '../../../../utils/fcmToken.js';
 
 // Signup document photos: form field -> Cloudinary folder.
 const SIGNUP_DOCS = [
@@ -140,7 +141,7 @@ export const updateDeliveryPartnerProfile = async (userId, payload, files) => {
     if (vehicleNumber !== undefined) partner.vehicleNumber = vehicleNumber;
     if (drivingLicenseNumber !== undefined) partner.drivingLicenseNumber = drivingLicenseNumber;
 
-    if (fcmToken) {
+    if (isPlausibleFcmToken(fcmToken)) {
         if (platform === 'mobile') {
             if (!partner.fcmTokenMobile) partner.fcmTokenMobile = [];
             if (!partner.fcmTokenMobile.includes(fcmToken)) {

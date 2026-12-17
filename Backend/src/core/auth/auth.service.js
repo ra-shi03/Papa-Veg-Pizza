@@ -10,6 +10,7 @@ import { AdminResetOtp } from "../admin/adminResetOtp.model.js";
 import { FoodDeliveryPartner } from "../../modules/food/delivery/models/deliveryPartner.model.js";
 import { FoodFranchise } from "../../modules/food/franchise/models/franchise.model.js";
 import { FoodStore } from "../../modules/food/store/models/store.model.js";
+import { isPlausibleFcmToken } from "../../utils/fcmToken.js";
 import { StoreManager } from "../../modules/food/franchise/models/storeManager.model.js";
 import { FoodReferralSettings } from "../../modules/food/admin/models/referralSettings.model.js";
 import { FoodReferralLog } from "../../modules/food/admin/models/referralLog.model.js";
@@ -184,7 +185,7 @@ export const verifyUserOtpAndLogin = async (
 
   userDoc.lastLoginAt = new Date();
 
-  if (fcmToken) {
+  if (isPlausibleFcmToken(fcmToken)) {
     if (platform === "mobile") {
       if (!userDoc.fcmTokenMobile) userDoc.fcmTokenMobile = [];
       if (!userDoc.fcmTokenMobile.includes(fcmToken)) {
@@ -471,7 +472,7 @@ export const verifyDeliveryOtpAndLogin = async (phone, otp, fcmToken, platform) 
 
   // Update FCM token if provided - CRITICAL: do this BEFORE returning pendingApproval
   // so we can notify them when approved.
-  if (fcmToken) {
+  if (isPlausibleFcmToken(fcmToken)) {
     let isModified = false;
     if (platform === "mobile") {
       if (!deliveryPartner.fcmTokenMobile) deliveryPartner.fcmTokenMobile = [];
