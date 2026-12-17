@@ -57,7 +57,8 @@ export default function AllOrders() {
     fromDate: '',
     toDate: ''
   });
-  const [tempSearch, setTempSearch] = useState('');
+  // the Daily Sales report links here with ?search=<order number>
+  const [tempSearch, setTempSearch] = useState(() => new URLSearchParams(window.location.search).get('search') || '');
 
   // Debouncing for search field
   const debouncedSearch = useDebounce(tempSearch, 500);

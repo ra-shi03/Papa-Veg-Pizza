@@ -1,132 +1,37 @@
 import mongoose from 'mongoose';
 
+// Super admin > App Configuration. Every switch here is read by the server (order placement, ratings, customer push) or by
+// the apps; versions are checked by appVersionGate.js. Things that already have their own setting are not repeated here:
+// pickup / takeaway (Order Methods), maintenance (the header switch), loyalty (Rewards Program), referrals (Referral Settings).
 const appConfigSchema = new mongoose.Schema(
   {
-    customerAppVersion: {
-      type: String,
-      default: '2.4.2',
-      trim: true
-    },
-    androidVersion: {
-      type: String,
-      default: '2.4.1',
-      trim: true
-    },
-    iosVersion: {
-      type: String,
-      default: '2.4.0',
-      trim: true
-    },
-    forceUpdate: {
-      type: Boolean,
-      default: false
-    },
-    releaseNotes: {
-      type: String,
-      default: "We've added UPI payment routing fixes and optimized real-time map drawing buffers for couriers. App launches will check version compatibility on bootstrap."
-    },
-    updateMessage: {
-      type: String,
-      default: "A critical patch is ready. Please update your Papa Veg Pizza app to continue ordering."
-    },
+    // ── App Versions (the mobile apps send x-app-platform / x-app-version) ──
+    customerAppVersion: { type: String, default: '1.0.0', trim: true },
+    androidVersion: { type: String, default: '1.0.0', trim: true },   // the oldest Android build still allowed
+    iosVersion: { type: String, default: '1.0.0', trim: true },       // the oldest iOS build still allowed
+    forceUpdate: { type: Boolean, default: false },                   // refuse builds older than the two above
+    releaseNotes: { type: String, default: '' },
+    updateMessage: { type: String, default: 'A new version of the app is available. Please update to continue ordering.' },
 
-    // ── Customer Features ──
-    paymentOptionEnabled: {
-      type: Boolean,
-      default: true
-    },
-    walletEnabled: {
-      type: Boolean,
-      default: true
-    },
-    loyaltyEnabled: {
-      type: Boolean,
-      default: true
-    },
-    couponEnabled: {
-      type: Boolean,
-      default: true
-    },
-    referralEnabled: {
-      type: Boolean,
-      default: true
-    },
-    guestCheckoutEnabled: {
-      type: Boolean,
-      default: true
-    },
-    reviewsEnabled: {
-      type: Boolean,
-      default: true
-    },
-    wishlistEnabled: {
-      type: Boolean,
-      default: true
-    },
+    // ── Customer features ──
+    paymentOptionEnabled: { type: Boolean, default: true },   // online payment; off = cash on delivery only
+    walletEnabled: { type: Boolean, default: true },
+    couponEnabled: { type: Boolean, default: true },
+    reviewsEnabled: { type: Boolean, default: true },         // customers can rate delivered orders
+    pushNotificationsEnabled: { type: Boolean, default: true }, // push messages to customers
 
-    // ── Order Features ──
-    liveTrackingEnabled: {
-      type: Boolean,
-      default: true
-    },
-    chatEnabled: {
-      type: Boolean,
-      default: true
-    },
-    scheduledOrdersEnabled: {
-      type: Boolean,
-      default: true
-    },
-    codEnabled: {
-      type: Boolean,
-      default: true
-    },
-    pickupEnabled: {
-      type: Boolean,
-      default: true
-    },
+    // ── Order features ──
+    scheduledOrdersEnabled: { type: Boolean, default: true },
+    codEnabled: { type: Boolean, default: true },
 
-    // ── Platform Features ──
-    maintenanceBanner: {
-      type: Boolean,
-      default: false
-    },
-    multiStoreEnabled: {
-      type: Boolean,
-      default: true
-    },
-    aiRecommendationsEnabled: {
-      type: Boolean,
-      default: true
-    },
-    darkModeEnabled: {
-      type: Boolean,
-      default: false
-    },
-    analyticsEnabled: {
-      type: Boolean,
-      default: true
-    },
-    pushNotificationsEnabled: {
-      type: Boolean,
-      default: true
-    },
-    inventorySyncEnabled: {
-      type: Boolean,
-      default: true
-    },
-
-    // ── Meta / Audit ──
-    updatedBy: {
-      type: String,
-      default: 'Super Admin'
-    },
+    // ── Audit ──
+    updatedBy: { type: String, default: '' },
     versionHistory: [
       {
-        version: { type: String, default: 'v2.4.2' },
+        _id: false,
+        version: { type: String, default: '' },
         notes: { type: String, default: '' },
-        user: { type: String, default: 'Super Admin' },
-        time: { type: String, default: '' },
+        user: { type: String, default: '' },
         date: { type: Date, default: Date.now }
       }
     ]
@@ -138,4 +43,3 @@ const appConfigSchema = new mongoose.Schema(
 );
 
 export const FoodAppConfig = mongoose.model('FoodAppConfig', appConfigSchema);
-

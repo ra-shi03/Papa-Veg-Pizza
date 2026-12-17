@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Download, RefreshCw, FileText, CheckCircle, XCircle, Clock, AlertTriangle, Play, HelpCircle, ArrowRight, Eye, RotateCw, ZoomIn, ZoomOut, UserCheck } from "lucide-react";
+import { Download, RefreshCw, FileText, CheckCircle, XCircle, Clock, AlertTriangle, Play, HelpCircle, ArrowRight, Eye, RotateCw, ZoomIn, ZoomOut, UserCheck, FilePen } from "lucide-react";
 import { toast } from "sonner";
 import { adminAPI } from "@food/api";
 import FranchiseApprovalsData from "./FranchiseApprovalsData";
@@ -219,56 +219,26 @@ export default function FranchiseApprovals() {
         </div>
       </div>
 
-      {/* 8 KPI summary cards grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3 select-none">
-        
-        {/* Total Apps */}
-        <div className="bg-white dark:bg-zinc-905 border border-zinc-250/50 dark:border-zinc-900 rounded-xl p-3 flex flex-col justify-between shadow-sm">
-          <span className="text-[9px] font-bold text-black/60 dark:text-zinc-400 uppercase tracking-wider block">Total Applications</span>
-          <div className="mt-2">
-            <h3 className="text-base font-black text-black dark:text-zinc-100">{totalCount}</h3>
-            <span className="text-[8px] font-bold text-zinc-500">Submissions</span>
+      {/* KPI summary cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3 select-none">
+        {[
+          { label: "Total Applications", value: totalCount, hint: "Submissions", icon: FileText, tone: "bg-slate-100 text-slate-600" },
+          { label: "Pending Review", value: pendingCount, hint: "Awaiting action", icon: Clock, tone: "bg-amber-50 text-amber-600" },
+          { label: "Draft Stores", value: draftCount, hint: "Draft mode", icon: FilePen, tone: "bg-blue-50 text-blue-600" },
+          { label: "Approved", value: approvedCount, hint: "Onboarded", icon: CheckCircle, tone: "bg-emerald-50 text-emerald-600" },
+          { label: "Rejected", value: rejectedCount, hint: "Declined", icon: XCircle, tone: "bg-rose-50 text-rose-600" },
+        ].map(({ label, value, hint, icon: Icon, tone }) => (
+          <div key={label} className="flex items-center justify-between gap-3 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 shadow-sm">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">{label}</p>
+              <p className="text-2xl font-bold leading-tight text-slate-900 dark:text-zinc-100 mt-1">{value}</p>
+              <p className="text-xs text-zinc-500">{hint}</p>
+            </div>
+            <span className={`hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}>
+              <Icon size={18} />
+            </span>
           </div>
-        </div>
-
-        {/* Pending Review */}
-        <div className="bg-white dark:bg-zinc-905 border border-zinc-250/50 dark:border-zinc-900 rounded-xl p-3 flex flex-col justify-between shadow-sm">
-          <span className="text-[9px] font-bold text-black/60 dark:text-zinc-400 uppercase tracking-wider block">Pending Review</span>
-          <div className="mt-2">
-            <h3 className="text-base font-black text-amber-600 dark:text-amber-400">{pendingCount}</h3>
-            <span className="text-[8px] font-bold text-amber-600/80">Awaiting Action</span>
-          </div>
-        </div>
-
-        {/* Draft Review */}
-        <div className="bg-white dark:bg-zinc-905 border border-zinc-250/50 dark:border-zinc-900 rounded-xl p-3 flex flex-col justify-between shadow-sm">
-          <span className="text-[9px] font-bold text-black/60 dark:text-zinc-400 uppercase tracking-wider block">Draft Stores</span>
-          <div className="mt-2">
-            <h3 className="text-base font-black text-blue-600 dark:text-blue-400">{draftCount}</h3>
-            <span className="text-[8px] font-bold text-blue-600/80">Draft Mode</span>
-          </div>
-        </div>
-
-        {/* Approved */}
-        <div className="bg-white dark:bg-zinc-905 border border-zinc-250/50 dark:border-zinc-900 rounded-xl p-3 flex flex-col justify-between shadow-sm">
-          <span className="text-[9px] font-bold text-black/60 dark:text-zinc-400 uppercase tracking-wider block">Approved</span>
-          <div className="mt-2">
-            <h3 className="text-base font-black text-emerald-600 dark:text-emerald-400">{approvedCount}</h3>
-            <span className="text-[8px] font-bold text-emerald-600/80">Onboarded</span>
-          </div>
-        </div>
-
-        {/* Rejected */}
-        <div className="bg-white dark:bg-zinc-905 border border-zinc-250/50 dark:border-zinc-900 rounded-xl p-3 flex flex-col justify-between shadow-sm">
-          <span className="text-[9px] font-bold text-black/60 dark:text-zinc-400 uppercase tracking-wider block">Rejected</span>
-          <div className="mt-2">
-            <h3 className="text-base font-black text-rose-600 dark:text-rose-400">{rejectedCount}</h3>
-            <span className="text-[8px] font-bold text-rose-600/80">Declined</span>
-          </div>
-        </div>
-
-        {/* cards removed to show only required real data */}
-
+        ))}
       </div>
 
       {/* Tabs */}

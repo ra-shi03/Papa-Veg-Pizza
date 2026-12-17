@@ -169,7 +169,7 @@ async function build(ctx) {
         const mgrIn = await call('POST', '/v1/store/attendance/clock-in', mgrLogin.body.data.accessToken);
         if (mgrIn.status !== 201) throw new Error(`fixture: manager ${k} clock-in -> ${mgrIn.status} ${JSON.stringify(mgrIn.body)}`);
 
-        const customer = await User.create({ mobile: `6${d}${String(ts).slice(-8)}`, loginType: 'OTP', primaryRole: roles.CUSTOMER._id, isActive: true });
+        const customer = await User.create({ mobile: `6${d}${String(ts).slice(-8)}`, loginType: 'OTP', primaryRole: roles.CUSTOMER._id, isActive: true, mobileVerified: true, lastLoginAt: new Date() });
         const phone = `98${d}${String(ts).slice(-6)}`;
         const order = await FoodOrder.collection.insertOne({
             order_id: `TESTORD${k}${ts}`, orderId: `TESTORD${k}${ts}`, userId: customer._id, storeId: new mongoose.Types.ObjectId(storeId),

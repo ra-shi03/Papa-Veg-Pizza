@@ -46,7 +46,7 @@ before(async () => {
     chef = await makeStaff(A.managerToken, 'Pizza Maker', 'ccchef');
     bStaff = await makeStaff(B.managerToken, 'Pizza Maker', 'ccbstaff');
 
-    const user = await fx.models.User.create({ mobile: `8${String(fx.ts).slice(-9)}`, email: `both${fx.ts}@example.invalid`, loginType: 'OTP', primaryRole: fx.roles.CUSTOMER._id, isActive: true });
+    const user = await fx.models.User.create({ mobile: `8${String(fx.ts).slice(-9)}`, email: `both${fx.ts}@example.invalid`, loginType: 'OTP', primaryRole: fx.roles.CUSTOMER._id, isActive: true, lastLoginAt: new Date() });
     both = { id: String(user._id), token: fx.tokenFor(user, 'CUSTOMER'), mobile: user.mobile, email: user.email };
     await fx.models.User.updateOne({ _id: A.customerId }, { $set: { email: `alice${fx.ts}@example.invalid` } });
 

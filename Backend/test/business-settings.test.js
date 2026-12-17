@@ -115,8 +115,8 @@ describe('saving and reading back', () => {
         const res = await fx.call('GET', PUBLIC);
         assert.match(res.headers['cache-control'], /max-age=60/);
         assert.deepEqual(Object.keys(res.body.data).sort(), [
-            'address', 'cateringEmail', 'cateringPhone', 'companyName', 'faqContactText', 'favicon', 'gstin', 'logo', 'pincode', 'primaryColor', 'region',
-            'secondaryColor', 'state', 'supportEmail', 'supportHours', 'supportPhone', 'themeMode', 'website', 'whatsappNumber',
+            'address', 'appThemes', 'cateringEmail', 'cateringPhone', 'companyName', 'currency', 'customerRegistration', 'deliveryRegistration', 'faqContactText', 'favicon', 'fssai', 'gstin', 'invoice', 'logo', 'maintenanceMode', 'maxCodAmount', 'pincode', 'primaryColor', 'region',
+            'secondaryColor', 'state', 'storeRegistration', 'supportEmail', 'supportHours', 'supportPhone', 'themeMode', 'website', 'whatsappNumber',
         ]);
         const text = JSON.stringify(res.body.data);
         for (const key of ['_id', 'createdAt', 'updatedAt', '__v', 'publicId']) assert.ok(!text.includes(key), key);
@@ -174,5 +174,22 @@ describe('no developer details left in the code', () => {
             for (const mailbox of text.match(/[\w.+-]+@gmail\.com/g) || []) if (MAILBOXES.has(hash(mailbox))) found.push(file);
         }
         assert.deepEqual(found, []);
+    });
+});
+
+describe('theme settings per panel', () => {
+    test('super admin, franchise admin, store manager, customer and delivery apps can each have their own colours; "admin_app" no longer exists', async () => {
+        for (const [app, colour] of [['super_admin_app', '#111111'], ['franchise_admin_app', '#222222'], ['store_manager_app', '#333333'], ['user_app', '#444444'], ['delivery_app', '#555555']]) {
+            const res = await patch({ appThemes: { [app]: { primaryColor: colour, fontFamily: "'Inter', sans-serif" } } });
+            assert.equal(res.status, 200, JSON.stringify(res.body));
+        }
+        const themes = (await fx.call('GET', PUBLIC)).body.data.appThemes;
+        assert.deepEqual(Object.fromEntries(Object.entries(themes).map(([k, v]) => [k, v.primaryColor])),
+            { super_admin_app: '#111111', franchise_admin_app: '#222222', store_manager_app: '#333333', user_app: '#444444', delivery_app: '#555555' });
+        assert.equal((await patch({ appThemes: { admin_app: { primaryColor: '#999999' } } })).status, 400);
+        assert.equal((await patch({ appThemes: { store_manager_app: { primaryColor: 'red' } } })).status, 400);
+        // clearing one panel goes back to the brand colours
+        assert.equal((await patch({ appThemes: { store_manager_app: { primaryColor: '' } } })).status, 200);
+        assert.equal((await fx.call('GET', PUBLIC)).body.data.appThemes.store_manager_app.primaryColor, '');
     });
 });

@@ -1,8 +1,10 @@
 // PrintInvoiceModal.jsx
 import React from 'react';
 import { X, Printer, Download } from 'lucide-react';
+import { useInvoiceSettings, escapeHtml } from '@food/utils/useInvoiceSettings';
 
-export default function PrintInvoiceModal({ isOpen, onClose, order }) {
+export default function PrintInvoiceModal({ isOpen, onClose, order, invoiceOverride }) {
+  const invoice = useInvoiceSettings(isOpen, invoiceOverride);
   if (!isOpen || !order) return null;
 
   const handlePrint = () => {
@@ -45,24 +47,25 @@ export default function PrintInvoiceModal({ isOpen, onClose, order }) {
         </head>
         <body>
           <div class="header">
-            <h1>Papa Veg Pizza</h1>
+            <h1>${escapeHtml(invoice.companyName)}</h1>
             <p>Tax Invoice / Bill of Supply</p>
-            <p style="margin-top: 5px;"><strong>FSSAI License:</strong> 12345678901234 | <strong>GSTIN:</strong> 29XXXXX1234X1ZX</p>
+            <p style="margin-top: 5px;">${escapeHtml(invoice.taxIds)}</p>
           </div>
           
           <div class="details">
             <div class="details-box">
               <h3>Order details</h3>
+              <strong>Invoice No:</strong> ${escapeHtml(invoice.number(order.orderNumber, order.createdAt))}<br/>
               <strong>Order ID:</strong> ${order.orderNumber}<br/>
               <strong>Date:</strong> ${new Date(order.createdAt).toLocaleDateString()} ${new Date(order.createdAt).toLocaleTimeString()}<br/>
-              <strong>Store Outlet:</strong> ${order.store?.name || 'Downtown Hub'}<br/>
-              <strong>Franchise:</strong> ${order.franchise?.name || 'West India Foods'}
+              <strong>Store Outlet:</strong> ${order.store?.name || '—'}<br/>
+              <strong>Franchise:</strong> ${order.franchise?.name || '—'}
             </div>
             <div class="details-box" style="text-align: right;">
               <h3>Customer details</h3>
               <strong>${order.customer?.name || '—'}</strong><br/>
               ${order.customer?.phone || '—'}<br/>
-              ${order.customer?.address || '123 Pizza Lane, Green Valley, Bangalore'}
+              ${order.customer?.address || '—'}
             </div>
           </div>
 
@@ -109,7 +112,8 @@ export default function PrintInvoiceModal({ isOpen, onClose, order }) {
           </div>
           
           <div class="footer">
-            <p>Thank you for ordering from Papa Veg Pizza!</p>
+            <p>${escapeHtml(invoice.footer)}</p>
+            <p>${escapeHtml(invoice.terms)}</p>
             <p>This is a computer generated invoice and does not require a physical signature.</p>
           </div>
           
@@ -160,15 +164,16 @@ export default function PrintInvoiceModal({ isOpen, onClose, order }) {
             
             {/* Header branding */}
             <div className="text-center border-b-2 border-zinc-250 pb-4 mb-4">
-              <h2 className="text-lg font-black text-red-700 tracking-wide uppercase">Papa Veg Pizza</h2>
+              <h2 className="text-lg font-black text-red-700 tracking-wide uppercase">{invoice.companyName}</h2>
               <p className="text-[10px] text-zinc-500 font-semibold mt-0.5">Tax Invoice / Bill of Supply</p>
-              <p className="text-[9px] text-zinc-400 font-medium mt-1">FSSAI: 12345678901234 | GSTIN: 29XXXXX1234X1ZX</p>
+              <p className="text-[9px] text-zinc-400 font-medium mt-1">{invoice.taxIds}</p>
             </div>
 
             {/* Billing metadata */}
             <div className="grid grid-cols-2 gap-4 text-[11px] mb-4 text-zinc-700 font-semibold">
               <div className="space-y-1">
                 <span className="text-[9px] text-zinc-400 block uppercase tracking-wider">Order Information</span>
+                <span><strong>Invoice No:</strong> {invoice.number(order.orderNumber, order.createdAt)}</span><br />
                 <span><strong>Order #:</strong> {order.orderNumber}</span><br />
                 <span><strong>Date:</strong> {new Date(order.createdAt).toLocaleDateString()}</span><br />
                 <span><strong>Store:</strong> {order.store?.name}</span>
@@ -235,7 +240,8 @@ export default function PrintInvoiceModal({ isOpen, onClose, order }) {
             </div>
 
             <p className="text-center text-[9px] text-zinc-400 mt-6 pt-3 border-t border-dashed border-zinc-200 leading-normal">
-              Thank you for choosing Papa Veg Pizza!<br />For support, contact customercare@papavegpizza.com.
+              {invoice.footer}
+              {invoice.terms && <span className="block mt-1">{invoice.terms}</span>}
             </p>
 
           </div>

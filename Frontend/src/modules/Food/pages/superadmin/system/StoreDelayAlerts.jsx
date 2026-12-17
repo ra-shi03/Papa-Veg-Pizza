@@ -26,6 +26,35 @@ const getDeviceId = () => {
   return id;
 };
 
+const when = (value) => (value ? new Date(value).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit', hour12: true }) : '-');
+
+function ActivityTable({ rows = [], empty, waiting = false }) {
+  if (!rows.length) return <div className="mt-3 rounded-xl border border-dashed border-slate-300 p-5 text-center text-sm text-slate-500">{empty}</div>;
+  return (
+    <div className="mt-3 overflow-x-auto rounded-xl border border-slate-200">
+      <table className="w-full text-left text-sm">
+        <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+          <tr>
+            <th className="px-3 py-2">Order</th><th className="px-3 py-2">Store</th><th className="px-3 py-2">Placed</th>
+            <th className="px-3 py-2">{waiting ? 'Waiting' : 'Alerted'}</th>{!waiting && <th className="px-3 py-2">Now</th>}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((row) => (
+            <tr key={row.id}>
+              <td className="px-3 py-2 font-semibold text-slate-900">{row.orderId}</td>
+              <td className="px-3 py-2 text-slate-700">{row.store}</td>
+              <td className="px-3 py-2 text-slate-600">{when(row.placedAt)}</td>
+              <td className={`px-3 py-2 ${waiting && row.overdue ? 'font-bold text-red-600' : 'text-slate-600'}`}>{waiting ? `${row.waitedMinutes} min` : when(row.alertedAt)}</td>
+              {!waiting && <td className="px-3 py-2 text-slate-600">{row.accepted ? 'Accepted' : String(row.status || '').replace(/_/g, ' ')}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function StoreDelayAlerts() {
   const [settings, setSettings] = useState({ enabled: false, delayMinutes: 5, devices: [] });
   const [deviceName, setDeviceName] = useState('');
@@ -33,6 +62,7 @@ export default function StoreDelayAlerts() {
   const [saving, setSaving] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [testingId, setTestingId] = useState('');
+  const [activity, setActivity] = useState({ waiting: [], alerted: [] });
 
   const selectedCount = useMemo(() => settings.devices.filter((device) => device.selected && device.isActive).length, [settings.devices]);
 
@@ -48,7 +78,21 @@ export default function StoreDelayAlerts() {
     }
   };
 
-  useEffect(() => { void load(); }, []);
+  const loadActivity = async () => {
+    try {
+      const response = await adminAPI.getStoreDelayAlertActivity();
+      setActivity(response?.data?.data || { waiting: [], alerted: [] });
+    } catch {
+      setActivity({ waiting: [], alerted: [] });
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    void loadActivity();
+    const timer = setInterval(() => void loadActivity(), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const registerThisDevice = async () => {
     const name = deviceName.trim();
@@ -93,6 +137,7 @@ export default function StoreDelayAlerts() {
         selectedDeviceIds: settings.devices.filter((device) => device.selected && device.isActive).map((device) => device.id),
       });
       setSettings(response?.data?.data || settings);
+      void loadActivity();
       toast.success('Store delay alerts saved');
     } catch (error) {
       toast.error(error?.response?.data?.message || 'Unable to save settings');
@@ -138,15 +183,6 @@ export default function StoreDelayAlerts() {
       </div>
 
       <div className="space-y-5">
-        <section className="rounded-2xl border border-blue-200 bg-blue-50 p-5">
-          <h2 className="font-bold text-blue-950">How to set it up</h2>
-          <ol className="mt-2 list-decimal space-y-1 pl-5 text-sm text-blue-900">
-            <li>Open this page on the phone or computer that should receive alerts.</li>
-            <li>Enter a device name, register it, and allow notifications.</li>
-            <li>Select the device, set the wait time, turn alerts on, and save.</li>
-          </ol>
-        </section>
-
         <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <h2 className="font-bold text-slate-900">Register this device</h2>
           <p className="mt-1 text-sm text-slate-500">Do this from each device that should appear in the device list.</p>
@@ -208,6 +244,18 @@ export default function StoreDelayAlerts() {
               </div>
             ))}
           </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-slate-900">Orders waiting for a store</h2>
+          <p className="mt-1 text-sm text-slate-500">New orders no store has accepted yet. Orders past the wait time are alerted within a minute (when alerts are on).</p>
+          <ActivityTable rows={activity.waiting} empty="No order is waiting for a store." waiting />
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="font-bold text-slate-900">Recent alerts</h2>
+          <p className="mt-1 text-sm text-slate-500">The last orders admins were alerted about.</p>
+          <ActivityTable rows={activity.alerted} empty="No alert has been sent yet." />
         </section>
 
         <div className="flex justify-end">

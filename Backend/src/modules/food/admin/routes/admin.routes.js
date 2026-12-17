@@ -173,8 +173,8 @@ router.get('/reports/daily-sales', reportsController.dailySales);
 router.get('/reports/stores', reportsController.stores);
 router.get('/reports/transactions', reportsController.transactions);
 router.get('/reports/orders', reportsController.orders);
-router.get('/reports/tax', adminController.getTaxReport);
-router.get('/reports/tax/:id', adminController.getTaxReportDetail);
+router.get('/reports/tax', reportsController.tax);
+router.get('/reports/tax/:id', reportsController.taxDetail);
 router.get('/stores/pending', adminController.getPendingStores);
 router.get('/stores/reviews', adminController.getStoreReviews);
 router.get('/stores/:id/menu-pdf', adminController.getStoreMenuPdfDownloadUrl);
@@ -306,6 +306,7 @@ router.post('/payments/reconciliation/run', paymentReconciliationController.runR
 
 // ----- System Settings > Store Delay Alerts -----
 router.get('/store-delay-alerts', storeDelayAlertController.getSettings);
+router.get('/store-delay-alerts/activity', storeDelayAlertController.activity);
 router.patch('/store-delay-alerts', storeDelayAlertController.updateSettings);
 router.post('/store-delay-alerts/devices', storeDelayAlertController.registerDevice);
 router.delete('/store-delay-alerts/devices/:deviceId', storeDelayAlertController.removeDevice);

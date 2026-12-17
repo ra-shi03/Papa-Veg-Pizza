@@ -2,8 +2,10 @@ import React, { useRef } from "react";
 import { X, Printer, Download, Receipt } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { useInvoiceSettings } from "@food/utils/useInvoiceSettings";
 
 export default function PrintInvoiceModal({ isOpen, onClose, order }) {
+  const invoice = useInvoiceSettings(isOpen);
   const invoiceRef = useRef(null);
 
   if (!isOpen || !order) return null;
@@ -47,9 +49,10 @@ export default function PrintInvoiceModal({ isOpen, onClose, order }) {
     // Create text summary as a downloadable file representing invoice
     const content = `
 =========================================
-          PAPA VEG PIZZA
+          ${invoice.companyName}
 =========================================
 Store: ${order.store.name}
+Invoice No: ${invoice.number(order.orderNumber, order.placedAt)}
 Order No: ${order.orderNumber}
 Date: ${format(new Date(order.placedAt), "dd MMM yyyy, hh:mm a")}
 Customer: ${order.customer.name} (${order.customer.phone})
@@ -64,7 +67,8 @@ Discount: -₹${order.pricing.discount.toFixed(2)}
 -----------------------------------------
 TOTAL AMOUNT: ₹${order.pricing.total.toFixed(2)}
 =========================================
-      Thank you for ordering veg!
+${invoice.footer}
+${invoice.terms}
 =========================================
 `;
 

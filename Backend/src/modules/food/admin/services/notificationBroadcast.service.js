@@ -32,10 +32,13 @@ const toObjectId = (value, fieldName) => {
     return new mongoose.Types.ObjectId(String(value));
 };
 
-const normalizeText = (value, fieldName, required = true) => {
+const normalizeText = (value, fieldName, required = true, maxLength = 0) => {
     const text = String(value || '').trim();
     if (required && !text) {
         throw new ValidationError(`${fieldName} is required`);
+    }
+    if (maxLength && text.length > maxLength) {
+        throw new ValidationError(`${fieldName} can be at most ${maxLength} characters`);
     }
     return text;
 };
@@ -221,8 +224,8 @@ const paginationMeta = ({ page = 1, limit = 10 } = {}) => {
 };
 
 export const createBroadcastNotification = async ({ body = {}, adminId } = {}) => {
-    const title = normalizeText(body?.title, 'title');
-    const message = normalizeText(body?.message, 'message');
+    const title = normalizeText(body?.title, 'title', true, 100);
+    const message = normalizeText(body?.message, 'message', true, 500);
     const link = normalizeText(body?.link, 'link', false);
     const targetType = normalizeTargetType(body?.targetType);
     const resolvedTargets = await resolveTargets({

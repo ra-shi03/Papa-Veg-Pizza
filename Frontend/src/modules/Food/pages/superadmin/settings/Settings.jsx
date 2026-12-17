@@ -1,1000 +1,378 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  Settings as SettingsIcon,
-  RefreshCw,
-  Save,
-  AlertTriangle,
-  Download,
-  Info,
-  CheckCircle,
-  Clock,
-  MapPin,
-  FileText,
-  DollarSign,
-  Briefcase,
-  Shield,
-  Lock,
-  Globe,
-  UploadCloud,
-  ChevronRight,
-  User,
-  ArrowRight,
-  TrendingUp,
-  Search,
-  Bell,
-  Sliders,
-  Trash2,
-  HelpCircle,
-  Database,
-  ExternalLink,
-  Laptop
-} from 'lucide-react';
-import { applySystemTheme } from '@/shared/utils/themeSync';
+import React, { useEffect, useState } from 'react';
+import { RefreshCw, Save, Download, Clock, MapPin, FileText, Globe, Trash2, Laptop, ShoppingBag, Coins, Receipt, RotateCcw, ChevronDown } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@food/components/ui/popover';
+import { toast } from 'sonner';
 import { adminAPI } from '@/services/api';
-import { setCachedSettings } from '@food/utils/businessSettings';
+import { resetCurrencyCache } from '@food/utils/useCurrency';
+import PrintInvoiceModal from '../orderManagement/components/PrintInvoiceModal';
 
-// The saved business settings, in the shape this screen shows
-const fromBusinessSettings = (saved = {}) => ({
-  companyName: saved.companyName || '',
-  supportEmail: saved.supportEmail || '',
-  supportPhone: saved.supportPhone || '',
-  website: saved.website || '',
-  cateringPhone: saved.cateringPhone || '',
-  cateringEmail: saved.cateringEmail || '',
-  whatsappNumber: saved.whatsappNumber || '',
-  address: saved.address || '',
-  gstin: saved.gstin || '',
-  faqContactText: saved.faqContactText || '',
-  logo: saved.logo?.url || '',
-  favicon: saved.favicon?.url || '',
-  updatedAt: saved.updatedAt || null,
-});
+// Same defaults as the server (businessSettings model, `platform`)
+const DEFAULTS = {
+  currency: 'INR', currencySymbol: '₹', language: 'English (IN)', timezone: 'Asia/Kolkata', dateFormat: 'DD/MM/YYYY', numberFormat: 'IN',
+  minimumOrderAmount: 0, maxDeliveryRadiusKm: 0, refundWindowHours: 0,
+  invoicePrefix: 'PVP-', invoiceNumberFormat: 'YEAR-SEQ', invoiceFooter: 'Thank you for choosing Papa Veg Pizza! Visit again.', invoiceTerms: '',
+};
 
-// Toast Hook/Component for beautiful notifications
-function useToast() {
-  const [toasts, setToasts] = useState([]);
-  const addToast = (message, type = 'success') => {
-    const id = Date.now();
-    setToasts(prev => [...prev, { id, message, type }]);
-    setTimeout(() => {
-      setToasts(prev => prev.filter(t => t.id !== id));
-    }, 4000);
-  };
-  return { toasts, addToast };
-}
+const STORED_ONLY = 'Saved for later: the apps do not use this yet.';
+
+const select = (key, label, options, hint = STORED_ONLY) => ({ key, label, type: 'select', options, hint });
+const number = (key, label, suffix, hint) => ({ key, label, type: 'number', suffix, hint });
+const text = (key, label, extra = {}) => ({ key, label, type: 'text', ...extra });
+
+const TABS = [
+  {
+    id: 'localization', label: 'Localization', icon: Globe, title: 'Localization',
+    about: 'Currency, language, timezone and formats. Orders and payments are in Indian Rupees.',
+    fields: [
+      select('currency', 'Currency', [['INR', 'INR - Indian Rupee'], ['USD', 'USD - US Dollar'], ['EUR', 'EUR - Euro']]),
+      text('currencySymbol', 'Currency Symbol', { hint: STORED_ONLY }),
+      select('language', 'Language', [['English (IN)', 'English (IN)'], ['Hindi', 'Hindi (India)'], ['English (US)', 'English (US)']]),
+      select('timezone', 'Timezone', [['Asia/Kolkata', 'Asia/Kolkata (IST)'], ['UTC', 'UTC (Universal Coordinated Time)']]),
+      select('dateFormat', 'Date Format', [['DD/MM/YYYY', 'DD/MM/YYYY'], ['YYYY-MM-DD', 'YYYY-MM-DD']]),
+      select('numberFormat', 'Number Format', [['IN', 'Indian (1,00,000)'], ['US', 'US (100,000)']]),
+    ],
+  },
+  {
+    id: 'orders', label: 'Order Settings', icon: Clock, title: 'Order & Delivery',
+    about: 'Rules applied to every new order. Enter 0 for no limit.',
+    fields: [
+      number('minimumOrderAmount', 'Minimum Order Amount', '₹', 'Orders with a smaller item total are refused.'),
+      number('maxDeliveryRadiusKm', 'Maximum Delivery Radius', 'km', 'Home deliveries farther than this from the store are refused.'),
+      number('refundWindowHours', 'Refund Request Window', 'hours', 'How long a customer can ask for a refund.'),
+    ],
+    note: 'Order methods (and which stores offer each) are set in User App > Home Page > Order Methods.',
+  },
+  {
+    id: 'invoices', label: 'Invoice Settings', icon: FileText, title: 'Invoices',
+    about: 'Printed on the invoices in the admin panels. Business name, GSTIN and FSSAI come from Business Setup.',
+    fields: [
+      text('invoicePrefix', 'Invoice Prefix', { hint: 'Example: PVP-IND-', max: 20 }),
+      select('invoiceNumberFormat', 'Invoice Number Format', [['YEAR-SEQ', 'Prefix + Year + Order number'], ['SIMPLE-SEQ', 'Prefix + Order number']], ''),
+      text('invoiceFooter', 'Footer Message', { wide: true, max: 200 }),
+      { key: 'invoiceTerms', label: 'Terms & Conditions', type: 'textarea', wide: true, max: 1000 },
+    ],
+  },
+  { id: 'train', label: 'Train Delivery', icon: MapPin, title: 'Train Delivery', about: 'Which store serves each station. With no store here, train delivery is refused.' },
+];
+
+const NUMBER_KEYS = TABS.flatMap((t) => t.fields || []).filter((f) => f.type === 'number').map((f) => f.key);
+
+const fromServer = (saved = {}) => Object.fromEntries(Object.entries(DEFAULTS).map(([key, fallback]) => [key, saved[key] ?? fallback]));
 
 const fromTrainDelivery = (saved = {}) => ({
-  defaultStoreId: saved.defaultStoreId ? String(saved.defaultStoreId) : '',
+  defaultAllStores: !!saved.defaultAllStores,
+  // Records saved before several stores could be chosen only have defaultStoreId
+  defaultStoreIds: (saved.defaultStoreIds?.length ? saved.defaultStoreIds : [saved.defaultStoreId].filter(Boolean)).map(String),
   stations: (saved.stations || []).map((s) => ({ name: s.name || '', code: s.code || '', storeId: s.storeId ? String(s.storeId) : '' })),
 });
 
+const errorText = (err, fallback) => err?.response?.data?.error || err?.response?.data?.message || fallback;
+
+const inputClass = 'w-full border border-zinc-300 rounded-lg bg-white text-sm text-zinc-900';
+const labelClass = 'block text-sm font-semibold text-slate-700 mb-1.5';
+const secondaryButton = 'inline-flex items-center gap-1.5 px-4 py-2 border border-zinc-300 bg-white text-zinc-700 text-sm font-medium rounded-lg hover:bg-zinc-50 disabled:opacity-50';
+const primaryButton = 'inline-flex items-center gap-1.5 px-4 py-2 bg-[var(--primary)] text-white text-sm font-medium rounded-lg hover:opacity-90 disabled:opacity-50';
+
+const SAMPLE_ORDER = {
+  orderNumber: 'FOD-000123', createdAt: new Date().toISOString(), store: { name: 'Sample Store' }, franchise: { name: 'Sample Franchise' },
+  customer: { name: 'Sample Customer', phone: '9800000000', address: 'Sample address' },
+  items: [{ _id: '1', productName: 'Margherita', variant: 'Regular', quantity: 2, unitPrice: 200, subtotal: 400 }],
+  subtotal: 400, taxAmount: 20, discountAmount: 0, deliveryFee: 40, grandTotal: 460, paymentStatus: 'Paid', paymentMethod: 'online',
+};
+
 export default function Settings() {
-  const { toasts, addToast } = useToast();
-  
-  // Modals state
-
-  // Search & Debouncing
-  const [searchQuery, setSearchQuery] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-
-  // Loading & Empty States
-  const [isLoading, setIsLoading] = useState(false);
-  const [isEmpty, setIsEmpty] = useState(false);
-  const [isSavingAll, setIsSavingAll] = useState(false);
-  
-  // Tab control
   const [activeTab, setActiveTab] = useState('localization');
-
+  const [values, setValues] = useState(() => fromServer());
+  const [saved, setSaved] = useState(() => fromServer());
+  const [meta, setMeta] = useState({});
+  const [status, setStatus] = useState('loading'); // loading | ready | error
+  const [saving, setSaving] = useState(false);
   const [trainDelivery, setTrainDelivery] = useState(() => fromTrainDelivery());
-  const [trainStores, setTrainStores] = useState([]);
+  const [stores, setStores] = useState([]);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
-  // Main Controlled State matching MongoDB 'system_settings' collection
-  const [settings, setSettings] = useState(() => {
-    return {
-      ...fromBusinessSettings(),
-      currency: 'INR',
-      currencySymbol: '₹',
-      timezone: 'Asia/Kolkata',
-      language: 'English (IN)',
-      refundWindowHours: 24, // hours
-      maxDeliveryRadius: 15, // km
-      minimumOrderAmount: 299, // ₹
-      invoicePrefix: 'PVP-IND-',
-      invoiceFooter: 'Thank you for choosing Papa Veg Pizza! Visit again.',
-      passwordExpiryDays: 90,
-      sessionTimeoutMinutes: 30,
-      otpExpirySeconds: 60,
-      loginAttemptsLimit: 5,
-      require2FA: true,
-    };
-  });
-
-  // Keep a tracking state for unsaved edits alert
-  const [originalSettings, setOriginalSettings] = useState(() => ({ ...settings }));
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
-
-  // The business information is saved on the server (the other tabs on this screen are still local)
-  useEffect(() => {
-    adminAPI.getBusinessSettings()
-      .then((res) => {
-        const saved = fromBusinessSettings(res?.data?.data);
-        setSettings((prev) => ({ ...prev, ...saved }));
-        setOriginalSettings((prev) => ({ ...prev, ...saved }));
-        setTrainDelivery(fromTrainDelivery(res?.data?.data?.trainDelivery));
-      })
-      .catch(() => addToast('Could not load the saved company information.', 'error'));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const load = async () => {
+    setStatus('loading');
+    try {
+      const res = await adminAPI.getBusinessSettings();
+      const data = res?.data?.data || {};
+      const next = fromServer(data.platform);
+      setValues(next);
+      setSaved(next);
+      setMeta({ updatedAt: data.updatedAt, updatedBy: data.updatedByName });
+      setTrainDelivery(fromTrainDelivery(data.trainDelivery));
+      setStatus('ready');
+    } catch (err) {
+      // Nothing can be saved until the real values are on screen, or the defaults would overwrite them
+      setStatus('error');
+      toast.error(errorText(err, 'Could not load the settings.'));
+    }
+  };
 
   useEffect(() => {
-    adminAPI.getStores()
-      .then((res) => setTrainStores(res?.data?.data?.stores || []))
-      .catch(() => {});
+    load();
+    adminAPI.getStores().then((res) => setStores(res?.data?.data?.stores || [])).catch(() => {});
   }, []);
 
-  const updateTrainStation = (idx, change) => setTrainDelivery((prev) => ({
+  const tab = TABS.find((t) => t.id === activeTab);
+  const set = (key, value) => setValues((prev) => ({ ...prev, [key]: value }));
+  const changed = Object.keys(DEFAULTS).filter((key) => String(values[key]) !== String(saved[key]));
+  const changedHere = (tab.fields || []).map((f) => f.key).filter((key) => changed.includes(key));
+
+  const save = async (keys, message) => {
+    const platform = Object.fromEntries(keys.map((key) => [key, NUMBER_KEYS.includes(key) ? Number(values[key] || 0) : values[key]]));
+    setSaving(true);
+    try {
+      const res = await adminAPI.updateBusinessSettings({ platform });
+      const data = res?.data?.data || {};
+      const next = fromServer(data.platform);
+      const merged = Object.fromEntries(keys.map((key) => [key, next[key]]));
+      setValues((prev) => ({ ...prev, ...merged }));
+      setSaved((prev) => ({ ...prev, ...merged }));
+      setMeta({ updatedAt: data.updatedAt, updatedBy: data.updatedByName });
+      resetCurrencyCache(); // reports pick up the new currency
+      toast.success(message);
+    } catch (err) {
+      toast.error(errorText(err, 'Could not save the settings.'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reset = () => setValues((prev) => ({ ...prev, ...Object.fromEntries(changedHere.map((key) => [key, saved[key]])) }));
+
+  const updateStation = (idx, change) => setTrainDelivery((prev) => ({
     ...prev,
     stations: prev.stations.map((station, i) => (i === idx ? { ...station, ...change } : station)),
   }));
 
+  const toggleDefaultStore = (id) => setTrainDelivery((prev) => ({
+    ...prev,
+    defaultAllStores: false,
+    defaultStoreIds: prev.defaultStoreIds.includes(id) ? prev.defaultStoreIds.filter((x) => x !== id) : [...prev.defaultStoreIds, id],
+  }));
+
+  const defaultStoresText = trainDelivery.defaultAllStores
+    ? 'All stores'
+    : trainDelivery.defaultStoreIds.map((id) => stores.find((s) => s._id === id)?.storeName || 'Unavailable store').join(', ') || 'None';
+
   const saveTrainDelivery = async () => {
+    setSaving(true);
     try {
       const res = await adminAPI.updateBusinessSettings({ trainDelivery });
-      setTrainDelivery(fromTrainDelivery(res?.data?.data?.trainDelivery));
-      addToast('Train delivery saved.', 'success');
+      const data = res?.data?.data || {};
+      setTrainDelivery(fromTrainDelivery(data.trainDelivery));
+      setMeta({ updatedAt: data.updatedAt, updatedBy: data.updatedByName });
+      toast.success('Train delivery saved.');
       // A store that is closed right now is saved, with a warning for each
-      (res?.data?.data?.warnings || []).forEach((warning) => addToast(warning, 'warning'));
+      (data.warnings || []).forEach((warning) => toast.warning(warning));
     } catch (err) {
-      addToast(err?.response?.data?.error || err?.response?.data?.message || 'Could not save train delivery.', 'error');
+      toast.error(errorText(err, 'Could not save train delivery.'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  // Debouncing Search Query
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedSearch(searchQuery);
-    }, 500);
-    return () => clearTimeout(handler);
-  }, [searchQuery]);
-
-  // Track unsaved changes
-  useEffect(() => {
-    const changed = JSON.stringify(settings) !== JSON.stringify(originalSettings);
-    setHasUnsavedChanges(changed);
-  }, [settings, originalSettings]);
-
-  // Simulated Custom State Hooks (API-ready)
-  const useSettings = () => ({
-    data: settings,
-    loading: isLoading,
-    refetch: () => {
-      setIsLoading(true);
-      addToast('Syncing latest configuration from database...', 'info');
-      setTimeout(() => {
-        setIsLoading(false);
-        addToast('Settings synchronized successfully!', 'success');
-      }, 1000);
-    }
-  });
-
-  const useUpdateSettings = () => ({
-    mutateAsync: async (newValues) => {
-      setIsSavingAll(true);
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          setSettings(prev => ({
-            ...prev,
-            ...newValues,
-            updatedBy: 'You',
-            updatedAt: new Date().toISOString()
-          }));
-          setIsSavingAll(false);
-          resolve(true);
-        }, 1200);
-      });
-    }
-  });
-
-  const useUpdateSecuritySettings = () => ({
-    mutateAsync: async (secValues) => {
-      return new Promise((resolve) => {
-        setTimeout(() => {
-          setSettings(prev => ({
-            ...prev,
-            ...secValues,
-            updatedBy: 'You',
-            updatedAt: new Date().toISOString()
-          }));
-          resolve(true);
-        }, 1000);
-      });
-    }
-  });
-
-  const { refetch } = useSettings();
-  const updateSettingsHook = useUpdateSettings();
-  const updateSecurityHook = useUpdateSecuritySettings();
-
-  // Submit handlers for specific sections
-  const handleSaveTabChanges = async (tabName) => {
-    try {
-      await updateSettingsHook.mutateAsync(settings);
-      setOriginalSettings({ ...settings });
-      if (tabName === 'company') {
-        localStorage.setItem("sa_logo", settings.logo);
-        localStorage.setItem("sa_favicon", settings.favicon);
-        localStorage.setItem("sa_companyName", settings.companyName);
-        applySystemTheme();
-        window.dispatchEvent(new Event("systemThemeChanged"));
-      }
-      addToast(`Updated ${tabName} configuration successfully!`, 'success');
-    } catch (e) {
-      addToast('Failed to save settings. Please try again.', 'error');
-    }
+  const exportJson = () => {
+    const link = document.createElement('a');
+    link.href = `data:text/json;charset=utf-8,${encodeURIComponent(JSON.stringify({ ...saved, trainDelivery }, null, 2))}`;
+    link.download = `system_settings_${Date.now()}.json`;
+    link.click();
   };
 
-  const handleResetSettings = () => {
-    setSettings({ ...originalSettings });
-    addToast('Form fields reset to last saved state.', 'warning');
-  };
+  const limit = (value, unit) => (Number(value) ? `${value}${unit}` : 'No limit');
+  const summary = [
+    { label: 'Minimum Order', value: Number(saved.minimumOrderAmount) ? `₹${saved.minimumOrderAmount}` : 'No limit', icon: ShoppingBag, tone: 'bg-amber-50 text-amber-600' },
+    { label: 'Delivery Radius', value: limit(saved.maxDeliveryRadiusKm, ' km'), icon: MapPin, tone: 'bg-blue-50 text-blue-600' },
+    { label: 'Refund Window', value: limit(saved.refundWindowHours, ' hours'), icon: RotateCcw, tone: 'bg-rose-50 text-rose-600' },
+    { label: 'Currency', value: `${saved.currencySymbol} ${saved.currency}`, icon: Coins, tone: 'bg-emerald-50 text-emerald-600' },
+    { label: 'Invoice Prefix', value: saved.invoicePrefix || '—', icon: Receipt, tone: 'bg-slate-100 text-slate-600' },
+  ];
 
-  const handleSaveAllChanges = async () => {
-    try {
-      await updateSettingsHook.mutateAsync(settings);
-      setOriginalSettings({ ...settings });
-      localStorage.setItem("sa_logo", settings.logo);
-      localStorage.setItem("sa_favicon", settings.favicon);
-      localStorage.setItem("sa_companyName", settings.companyName);
-      applySystemTheme();
-      window.dispatchEvent(new Event("systemThemeChanged"));
-      addToast('All configurations updated successfully!', 'success');
-    } catch (e) {
-      addToast('Failed to update configurations.', 'error');
-    }
-  };
-
-  const handleExportConfig = () => {
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(settings, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `system_settings_${Date.now()}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
-    addToast('Configuration file exported successfully.', 'success');
-  };
-
-  // Activity Log history 
-  const recentChanges = [];
-
-  // Filter content based on debounced search query
-  const matchesSearch = (text) => {
-    if (!debouncedSearch) return true;
-    return text.toLowerCase().includes(debouncedSearch.toLowerCase());
+  const renderField = (field) => {
+    const id = `setting-${field.key}`;
+    const value = values[field.key];
+    return (
+      <div key={field.key} className={field.wide ? 'md:col-span-2 xl:col-span-3' : ''}>
+        <label htmlFor={id} className={labelClass}>{field.label}</label>
+        {field.type === 'select' && (
+          <select id={id} value={value} onChange={(e) => set(field.key, e.target.value)} className={inputClass}>
+            {field.options.map(([option, label]) => <option key={option} value={option}>{label}</option>)}
+          </select>
+        )}
+        {field.type === 'text' && <input id={id} type="text" maxLength={field.max} value={value} onChange={(e) => set(field.key, e.target.value)} className={inputClass} />}
+        {field.type === 'textarea' && <textarea id={id} rows={3} maxLength={field.max} value={value} onChange={(e) => set(field.key, e.target.value)} className={`${inputClass} resize-y`} />}
+        {field.type === 'number' && (
+          <div className="relative">
+            <input id={id} type="number" min="0" value={value} onChange={(e) => set(field.key, e.target.value)} className={`${inputClass} pr-16`} />
+            <span className="pointer-events-none absolute inset-y-0 right-4 flex items-center text-xs font-semibold text-zinc-500">{field.suffix}</span>
+          </div>
+        )}
+        {field.hint && <p className="text-xs text-zinc-500 mt-1">{field.hint}</p>}
+      </div>
+    );
   };
 
   return (
-    <div className="p-3 md:p-4 pb-16 max-w-[1400px] mx-auto bg-zinc-50 dark:bg-zinc-955 min-h-screen w-full space-y-4 animate-fade-down relative">
-      
-      {/* Toast Notification Container */}
-      <div className="fixed top-4 right-4 z-[999] flex flex-col gap-2 max-w-sm pointer-events-none">
-        {toasts.map(toast => (
-          <div 
-            key={toast.id} 
-            className={`p-3 rounded-lg shadow-xl border flex items-center gap-2 animate-in fade-in slide-in-from-top-2 duration-300 pointer-events-auto ${
-              toast.type === 'success' ? 'bg-emerald-50 border-emerald-200 text-emerald-800 dark:bg-emerald-950/90 dark:border-emerald-800 dark:text-emerald-300' :
-              toast.type === 'warning' ? 'bg-amber-50 border-amber-200 text-amber-800 dark:bg-amber-950/90 dark:border-amber-800 dark:text-amber-300' :
-              toast.type === 'error' ? 'bg-rose-50 border-rose-200 text-rose-800 dark:bg-rose-950/90 dark:border-rose-800 dark:text-rose-300' :
-              'bg-blue-50 border-blue-200 text-blue-800 dark:bg-blue-950/90 dark:border-blue-800 dark:text-blue-300'
-            }`}
-          >
-            <CheckCircle size={15} className="shrink-0" />
-            <span className="text-[11px] font-semibold">{toast.message}</span>
+    <div className="p-3 md:p-4 pb-12 max-w-7xl mx-auto w-full min-h-screen space-y-4">
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-zinc-200 pb-3">
+        <div>
+          <h1 className="text-xl font-bold text-black">Settings</h1>
+          <p className="text-xs text-zinc-600 mt-0.5">
+            Platform-wide localization, order rules, invoices and train delivery.
+            {meta.updatedAt && ` Last saved ${new Date(meta.updatedAt).toLocaleString('en-IN')}${meta.updatedBy ? ` by ${meta.updatedBy}` : ''}.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={load} title="Reload saved settings" className={secondaryButton}><RefreshCw size={14} /></button>
+          <button type="button" onClick={exportJson} disabled={status !== 'ready'} className={secondaryButton}><Download size={14} /> Export JSON</button>
+          <button type="button" onClick={() => save(changed, 'All settings saved.')} disabled={saving || !changed.length} className={primaryButton}>
+            <Save size={14} /> {saving ? 'Saving...' : 'Save All Changes'}
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
+        {summary.map(({ label, value, icon: Icon, tone }) => (
+          <div key={label} className="flex items-center justify-between gap-3 bg-white border border-zinc-200 rounded-xl px-4 py-3 shadow-sm">
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-zinc-500">{label}</p>
+              <p className="text-lg font-bold text-slate-900 mt-1 truncate">{value}</p>
+            </div>
+            <span className={`hidden sm:flex h-10 w-10 shrink-0 items-center justify-center rounded-lg ${tone}`}><Icon size={18} /></span>
           </div>
         ))}
       </div>
 
-      {/* Unsaved Changes Banner */}
-      {hasUnsavedChanges && (
-        <div className="bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 p-3 rounded-lg flex items-center justify-between text-xs font-semibold animate-in slide-in-from-top-3">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="text-amber-500 animate-pulse" size={16} />
-            <span>You have unsaved changes. Make sure to commit them.</span>
-          </div>
-          <div className="flex gap-2">
-            <button onClick={handleResetSettings} className="px-2 py-1 text-[10px] bg-zinc-200 hover:bg-zinc-300 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-800 dark:text-zinc-200 rounded">
-              Discard
-            </button>
-            <button onClick={handleSaveAllChanges} className="px-2.5 py-1 text-[10px] bg-[var(--primary)] hover:opacity-90 text-white rounded">
-              Save All
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Top Header App Bar */}
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-xl font-extrabold text-black dark:text-white">Settings</h1>
-            <span className="bg-zinc-100 dark:bg-zinc-800 text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 text-[9px] font-bold px-1.5 py-0.2 rounded border border-zinc-205 dark:border-zinc-750">
-              v1.4.2
-            </span>
-          </div>
-          <p className="text-xs text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 mt-0.5">
-            Manage platform-wide configurations, localization, security, delivery and invoices.
-          </p>
-        </div>
-
-        {/* Global Toolbar */}
-        <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto pb-1 md:pb-0 scrollbar-none shrink-0">
-          <div className="relative w-40 sm:w-48 shrink-0">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100" size={13} />
-            <input 
-              type="text" 
-              placeholder="Search setting..."
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full pl-8 pr-2 py-1 text-[11px] font-semibold bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-[var(--primary)]"
-            />
-          </div>
-          <button 
-            onClick={refetch} 
-            title="Refresh settings"
-            className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800 shadow-sm shrink-0"
+      <div className="bg-white border border-zinc-200 p-1 rounded-xl flex gap-1 overflow-x-auto shadow-sm">
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={() => setActiveTab(id)}
+            className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap ${activeTab === id ? 'bg-[var(--primary)] text-white' : 'text-zinc-700 hover:bg-zinc-50'}`}
           >
-            <RefreshCw size={13} />
+            <Icon size={14} /> {label}
           </button>
-          <button 
-            onClick={handleExportConfig}
-            className="px-3 py-1.5 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800 text-[10px] font-bold shadow-sm flex items-center gap-1 shrink-0 whitespace-nowrap"
-          >
-            <Download size={11} />
-            <span className="hidden sm:inline">Export JSON</span>
-          </button>
-          <button 
-            onClick={handleSaveAllChanges}
-            disabled={isSavingAll}
-            className="px-3.5 py-1.5 bg-[var(--primary)] text-white hover:opacity-90 rounded-lg text-[10px] font-extrabold shadow-md flex items-center gap-1 shrink-0 whitespace-nowrap"
-          >
-            <Save size={11} />
-            <span>{isSavingAll ? 'Saving...' : 'Save All Changes'}</span>
-          </button>
-        </div>
-      </header>
-
-      {/* KPI Cards Grid */}
-      <section className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
-        {/* KPI 1 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-2.5 rounded-xl shadow-sm relative group hover:shadow-md transition-all">
-          <span className="text-[8px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Platform Status</span>
-          <span className="text-xs font-black text-zinc-900 dark:text-zinc-50 mt-0.5 block flex items-center gap-1">
-            Active
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping" />
-          </span>
-          <span className="text-[8px] text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20 border border-emerald-500/10 px-1 py-0.2 rounded font-extrabold absolute right-2.5 top-2.5">
-            Live
-          </span>
-        </div>
-
-        {/* KPI 3 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all">
-          <span className="text-[8px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Default Currency</span>
-          <span className="text-xs font-black text-zinc-900 dark:text-zinc-50 mt-0.5 block font-mono">
-            {settings.currencySymbol} {settings.currency}
-          </span>
-        </div>
-
-        {/* KPI 5 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all">
-          <span className="text-[8px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Timezone</span>
-          <span className="text-xs font-black text-zinc-900 dark:text-zinc-50 mt-0.5 block truncate">
-            {settings.timezone}
-          </span>
-        </div>
-
-        {/* KPI 6 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all">
-          <span className="text-[8px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Min Order Value</span>
-          <span className="text-xs font-black text-zinc-900 dark:text-zinc-50 mt-0.5 block font-mono">
-            ₹{settings.minimumOrderAmount}
-          </span>
-        </div>
-
-        {/* KPI 7 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all">
-          <span className="text-[8px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Max Delivery Radius</span>
-          <span className="text-xs font-black text-zinc-900 dark:text-zinc-50 mt-0.5 block">
-            {settings.maxDeliveryRadius} KM
-          </span>
-        </div>
-
-        {/* KPI 8 */}
-        <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-850 p-2.5 rounded-xl shadow-sm hover:shadow-md transition-all">
-          <span className="text-[8px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Invoice Prefix</span>
-          <span className="text-xs font-black text-zinc-900 dark:text-zinc-50 mt-0.5 block font-mono">
-            {settings.invoicePrefix}
-          </span>
-        </div>
-      </section>
-
-      {/* Main Workspace Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        
-        {/* Left Column (Forms & Tabs) */}
-        <main className="lg:col-span-9 flex flex-col gap-4">
-          
-          {/* Settings Tabs Navigator */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 p-1 rounded-xl flex gap-1 overflow-x-auto shrink-0 scrollbar-none shadow-sm">
-            {[
-              { id: 'localization', label: 'Localization', icon: Globe },
-              { id: 'orders', label: 'Order Settings', icon: Clock },
-              { id: 'invoices', label: 'Invoice Settings', icon: FileText },
-              { id: 'security', label: 'Security Settings', icon: Shield },
-              { id: 'train', label: 'Train Delivery', icon: MapPin }
-            ].map(tab => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[10px] font-extrabold whitespace-nowrap transition-all ${
-                    activeTab === tab.id 
-                      ? 'bg-[var(--primary)] text-white shadow-sm' 
-                      : 'text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800'
-                  }`}
-                >
-                  <Icon size={12} />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* SKELETON LOADER */}
-          {isLoading ? (
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-6 space-y-4">
-              <div className="h-4 bg-zinc-200 dark:bg-zinc-800 rounded w-1/3 animate-pulse"></div>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="h-8 bg-zinc-150 dark:bg-zinc-850 rounded animate-pulse"></div>
-                <div className="h-8 bg-zinc-150 dark:bg-zinc-850 rounded animate-pulse"></div>
-                <div className="h-8 bg-zinc-150 dark:bg-zinc-850 rounded animate-pulse"></div>
-                <div className="h-8 bg-zinc-150 dark:bg-zinc-850 rounded animate-pulse"></div>
-              </div>
-              <div className="h-8 bg-zinc-200 dark:bg-zinc-850 rounded w-24 animate-pulse"></div>
-            </div>
-          ) : isEmpty ? (
-            /* EMPTY STATE */
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-8 text-center flex flex-col items-center justify-center gap-3 shadow-sm">
-              <Database size={48} className="text-black dark:text-zinc-100 stroke-[1.2]" />
-              <div>
-                <h3 className="font-extrabold text-sm text-zinc-900 dark:text-zinc-100">No configurations found</h3>
-                <p className="text-xs text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 mt-0.5">The platform settings collection is empty or unreachable.</p>
-              </div>
-              <button 
-                onClick={() => {
-                  setSettings({ ...originalSettings });
-                  setIsEmpty(false);
-                  addToast('Default settings restored successfully.', 'success');
-                }}
-                className="px-4 py-2 bg-[var(--primary)] hover:opacity-90 text-white font-bold text-xs rounded-lg shadow-sm"
-              >
-                Create Default Settings
-              </button>
-            </div>
-          ) : (
-            /* ACTIVE TAB CONTENT */
-            <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl shadow-sm overflow-hidden transition-all duration-300">
-              
-              {/* Company information moved to System Settings > Business Setup */}
-
-              {/* Tab: Train delivery (saved on the server) */}
-              {activeTab === 'train' && (
-                <div className="p-4 space-y-4">
-                  <header className="flex justify-between items-center pb-2 border-b border-zinc-200 dark:border-zinc-800">
-                    <div>
-                      <h2 className="text-xs font-black uppercase text-black dark:text-zinc-100 tracking-wider">Train Delivery</h2>
-                      <p className="text-[10px] text-black dark:text-zinc-100 mt-0.5">Which store serves each station. With no store here, train delivery is refused.</p>
-                    </div>
-                    <button
-                      onClick={() => setTrainDelivery((prev) => ({ ...prev, stations: [...prev.stations, { name: '', code: '', storeId: '' }] }))}
-                      className="px-2.5 py-1 text-[10px] font-bold text-[var(--primary)] hover:bg-[var(--primary)]/5 rounded border border-[var(--primary)]/30"
-                    >
-                      Add Station
-                    </button>
-                  </header>
-
-                  <div className="space-y-1 max-w-sm">
-                    <label className="text-[9px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">Default Train Store (stations not listed)</label>
-                    <select
-                      value={trainDelivery.defaultStoreId}
-                      onChange={(e) => setTrainDelivery((prev) => ({ ...prev, defaultStoreId: e.target.value }))}
-                      className="w-full h-8 px-2.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-900 dark:text-zinc-50"
-                    >
-                      <option value="">None</option>
-                      {trainStores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
-                    </select>
-                  </div>
-
-                  <div className="space-y-2">
-                    {trainDelivery.stations.map((station, idx) => (
-                      <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-2 items-end">
-                        <div className="space-y-1 md:col-span-4">
-                          <label className="text-[9px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">Station Name</label>
-                          <input type="text" value={station.name} onChange={(e) => updateTrainStation(idx, { name: e.target.value })} className="w-full h-8 px-2.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-900 dark:text-zinc-50" />
-                        </div>
-                        <div className="space-y-1 md:col-span-2">
-                          <label className="text-[9px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">Code</label>
-                          <input type="text" value={station.code} onChange={(e) => updateTrainStation(idx, { code: e.target.value.toUpperCase() })} className="w-full h-8 px-2.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-900 dark:text-zinc-50" />
-                        </div>
-                        <div className="space-y-1 md:col-span-5">
-                          <label className="text-[9px] font-bold text-zinc-500 dark:text-zinc-400 uppercase tracking-wider block">Store</label>
-                          <select value={station.storeId} onChange={(e) => updateTrainStation(idx, { storeId: e.target.value })} className="w-full h-8 px-2.5 border border-zinc-300 dark:border-zinc-700 rounded bg-white dark:bg-zinc-800 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-900 dark:text-zinc-50">
-                            <option value="">Choose a store</option>
-                            {trainStores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
-                          </select>
-                        </div>
-                        <button
-                          onClick={() => setTrainDelivery((prev) => ({ ...prev, stations: prev.stations.filter((_, i) => i !== idx) }))}
-                          aria-label="Remove station"
-                          className="md:col-span-1 h-8 flex items-center justify-center text-red-600 hover:bg-red-50 dark:hover:bg-red-950/30 rounded"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="pt-2 flex justify-end border-t border-zinc-200 dark:border-zinc-800">
-                    <button
-                      onClick={saveTrainDelivery}
-                      className="px-3 py-1.5 bg-[var(--primary)] text-white text-[10px] font-bold rounded"
-                    >
-                      Save Train Delivery
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Tab: Localization */}
-              {activeTab === 'localization' && (
-                <div className="p-4 space-y-4">
-                  <header className="pb-2 border-b border-zinc-200 dark:border-zinc-800">
-                    <h2 className="text-xs font-black uppercase text-black dark:text-zinc-100 tracking-wider">Localization</h2>
-                    <p className="text-[10px] text-black dark:text-zinc-100 mt-0.5">Configure local business environments, currency symbols, and default language sets</p>
-                  </header>
-
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Currency</label>
-                      <select 
-                        value={settings.currency}
-                        onChange={(e) => setSettings({ ...settings, currency: e.target.value })}
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      >
-                        <option value="INR">INR - Indian Rupee</option>
-                        <option value="USD">USD - US Dollar</option>
-                        <option value="EUR">EUR - Euro</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Currency Symbol</label>
-                      <input 
-                        type="text"
-                        value={settings.currencySymbol}
-                        onChange={(e) => setSettings({ ...settings, currencySymbol: e.target.value })}
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150 font-mono font-bold"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Language</label>
-                      <select 
-                        value={settings.language}
-                        onChange={(e) => setSettings({ ...settings, language: e.target.value })}
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      >
-                        <option value="English (IN)">English (IN)</option>
-                        <option value="Hindi">Hindi (India)</option>
-                        <option value="English (US)">English (US)</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Timezone</label>
-                      <select 
-                        value={settings.timezone}
-                        onChange={(e) => setSettings({ ...settings, timezone: e.target.value })}
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      >
-                        <option value="Asia/Kolkata">Asia/Kolkata (IST)</option>
-                        <option value="UTC">UTC (Universal Coordinated Time)</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Date Format</label>
-                      <select 
-                        defaultValue="DD/MM/YYYY"
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      >
-                        <option value="DD/MM/YYYY">DD/MM/YYYY (e.g. 19/06/2026)</option>
-                        <option value="YYYY-MM-DD">YYYY-MM-DD (e.g. 2026-06-19)</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Number Format</label>
-                      <select 
-                        defaultValue="IN"
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      >
-                        <option value="IN">Indian format (e.g. 1,00,000)</option>
-                        <option value="US">US format (e.g. 100,000)</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-2">
-                    <button 
-                      onClick={handleResetSettings}
-                      className="px-3 py-1.5 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                    >
-                      Reset
-                    </button>
-                    <button 
-                      onClick={() => handleSaveTabChanges('Localization')}
-                      className="px-3 py-1.5 bg-[var(--primary)] text-white text-[10px] font-bold rounded-lg hover:opacity-90"
-                    >
-                      Save Localization
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Tab: Order Settings */}
-              {activeTab === 'orders' && (
-                <div className="p-4 space-y-4">
-                  <header className="pb-2 border-b border-zinc-200 dark:border-zinc-800">
-                    <h2 className="text-xs font-black uppercase text-black dark:text-zinc-100 tracking-wider">Order & Delivery Configurations</h2>
-                    <p className="text-[10px] text-black dark:text-zinc-100 mt-0.5">Control minimum order amounts, delivery rules, buffer intervals, and cancellation rules</p>
-                  </header>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Minimum Order Amount (₹)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.minimumOrderAmount}
-                          onChange={(e) => setSettings({ ...settings, minimumOrderAmount: parseFloat(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-7 pr-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 left-3 flex items-center text-black dark:text-zinc-100 font-extrabold text-[11px]">₹</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Maximum Delivery Radius (KM)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.maxDeliveryRadius}
-                          onChange={(e) => setSettings({ ...settings, maxDeliveryRadius: parseFloat(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-3 pr-8 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-bold">KM</div>
-                      </div>
-                    </div>
-
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Refund Request Window (Hours)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.refundWindowHours}
-                          onChange={(e) => setSettings({ ...settings, refundWindowHours: parseInt(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-3 pr-10 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-semibold">hours</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1 md:col-span-2">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Average Delivery Buffer Time (Minutes)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          defaultValue={10}
-                          className="w-full h-8.5 pl-3 pr-10 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-semibold">mins</div>
-                      </div>
-                    </div>
-                    
-                    {/* Order methods live in User App > Home Page > Order Methods (saved on the server, per store) */}
-                    <div className="md:col-span-2 border-t border-zinc-200 dark:border-zinc-800 pt-4 mt-2">
-                      <h3 className="text-xs font-black uppercase text-black dark:text-zinc-100 tracking-wider mb-2">Order Methods</h3>
-                      <p className="text-[10px] text-zinc-500">Order methods and where each is offered (all stores, chosen franchises or chosen stores) are set in User App &gt; Home Page &gt; Order Methods.</p>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-2">
-                    <button 
-                      onClick={handleResetSettings}
-                      className="px-3 py-1.5 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                    >
-                      Reset
-                    </button>
-                    <button 
-                      onClick={() => handleSaveTabChanges('Orders')}
-                      className="px-3 py-1.5 bg-[var(--primary)] text-white text-[10px] font-bold rounded-lg hover:opacity-90"
-                    >
-                      Save Order Settings
-                    </button>
-                  </div>
-                </div>
-              )}
-
-              {/* Tab: Invoice Settings */}
-              {activeTab === 'invoices' && (
-                <div className="p-4 space-y-4">
-                  <header className="pb-2 border-b border-zinc-200 dark:border-zinc-800">
-                    <h2 className="text-xs font-black uppercase text-black dark:text-zinc-100 tracking-wider">Invoice Configurations</h2>
-                    <p className="text-[10px] text-black dark:text-zinc-100 mt-0.5">Configure PDF receipt templates, serial prefixes, and billing signatures</p>
-                  </header>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Invoice Prefix</label>
-                      <input 
-                        type="text"
-                        value={settings.invoicePrefix}
-                        onChange={(e) => setSettings({ ...settings, invoicePrefix: e.target.value })}
-                        placeholder="e.g. PVP-IND-"
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150 font-mono font-bold"
-                      />
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Invoice Number Format</label>
-                      <select 
-                        defaultValue="YEAR-SEQ"
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      >
-                        <option value="YEAR-SEQ">Prefix + Year + Sequence (e.g. PVP-IND-2026-0001)</option>
-                        <option value="SIMPLE-SEQ">Prefix + Sequence (e.g. PVP-IND-00001)</option>
-                      </select>
-                    </div>
-
-                    <div className="space-y-1 md:col-span-2">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Invoice Footer Message</label>
-                      <input 
-                        type="text"
-                        value={settings.invoiceFooter}
-                        onChange={(e) => setSettings({ ...settings, invoiceFooter: e.target.value })}
-                        placeholder="Thank you for your purchase!"
-                        className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                      />
-                    </div>
-
-                    <div className="space-y-1 md:col-span-2">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Invoice Terms &amp; Conditions</label>
-                      <textarea 
-                        rows="3"
-                        defaultValue="1. Taxes calculated according to state norms. 2. For refund disputes, reach out to customer support with transaction hash details within 24 hours."
-                        className="w-full p-2.5 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150 resize-none"
-                      ></textarea>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center">
-                    <button 
-                      type="button"
-                      onClick={() => addToast("Generating preview layout structure...", "info")}
-                      className="px-3 py-1.5 border border-zinc-300 dark:border-zinc-700 text-zinc-800 dark:text-zinc-200 text-[10px] font-bold rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center gap-1.5"
-                    >
-                      <Laptop size={12} />
-                      <span>Preview Invoice PDF</span>
-                    </button>
-                    <div className="flex gap-2">
-                      <button 
-                        onClick={handleResetSettings}
-                        className="px-3 py-1.5 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                      >
-                        Reset
-                      </button>
-                      <button 
-                        onClick={() => handleSaveTabChanges('Invoice')}
-                        className="px-3 py-1.5 bg-[var(--primary)] text-white text-[10px] font-bold rounded-lg hover:opacity-90"
-                      >
-                        Save Invoice Settings
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {/* Tab: Security Settings */}
-              {activeTab === 'security' && (
-                <div className="p-4 space-y-4">
-                  <header className="pb-2 border-b border-zinc-200 dark:border-zinc-800">
-                    <h2 className="text-xs font-black uppercase text-black dark:text-zinc-100 tracking-wider">Security & Session Policies</h2>
-                    <p className="text-[10px] text-black dark:text-zinc-100 mt-0.5">Manage session timeout windows, OTP validation duration, password cycles, and 2FA settings</p>
-                  </header>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Password Expiry Cycle (Days)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.passwordExpiryDays}
-                          onChange={(e) => setSettings({ ...settings, passwordExpiryDays: parseInt(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-3 pr-10 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-semibold">days</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Session Timeout Threshold (Minutes)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.sessionTimeoutMinutes}
-                          onChange={(e) => setSettings({ ...settings, sessionTimeoutMinutes: parseInt(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-3 pr-10 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-semibold">mins</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">OTP Validation Lifetime (Seconds)</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.otpExpirySeconds}
-                          onChange={(e) => setSettings({ ...settings, otpExpirySeconds: parseInt(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-3 pr-10 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-semibold">secs</div>
-                      </div>
-                    </div>
-
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 uppercase tracking-wider block">Maximum Login Attempts Limit</label>
-                      <div className="relative">
-                        <input 
-                          type="number"
-                          value={settings.loginAttemptsLimit}
-                          onChange={(e) => setSettings({ ...settings, loginAttemptsLimit: parseInt(e.target.value) || 0 })}
-                          className="w-full h-8.5 pl-3 pr-10 border border-zinc-300 dark:border-zinc-700 rounded-lg bg-zinc-50 dark:bg-zinc-800/40 text-xs focus:ring-1 focus:ring-[var(--primary)] outline-none text-zinc-850 dark:text-zinc-150"
-                        />
-                        <div className="absolute inset-y-0 right-3 flex items-center text-black dark:text-zinc-100 text-[10px] font-semibold">tries</div>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between p-3.5 bg-zinc-50 dark:bg-zinc-800/40 border border-zinc-200 dark:border-zinc-800 rounded-lg md:col-span-2">
-                      <div>
-                        <p className="text-xs font-bold text-zinc-800 dark:text-zinc-200">Require Two-Factor Authentication (2FA) for Admins</p>
-                        <p className="text-[9px] text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 mt-0.5">Mandates verification codes for admin logins</p>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input 
-                          type="checkbox" 
-                          checked={settings.require2FA}
-                          onChange={(e) => setSettings({ ...settings, require2FA: e.target.checked })}
-                          className="sr-only peer" 
-                        />
-                        <div className="w-9 h-5 bg-zinc-300 dark:bg-zinc-700 rounded-full peer peer-checked:bg-[var(--primary)] transition-colors after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-full"></div>
-                      </label>
-                    </div>
-                  </div>
-
-                  <div className="pt-3 border-t border-zinc-200 dark:border-zinc-800 flex justify-end gap-2">
-                    <button 
-                      onClick={handleResetSettings}
-                      className="px-3 py-1.5 border border-zinc-300 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 text-[10px] font-bold rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-800"
-                    >
-                      Reset
-                    </button>
-                    <button 
-                      onClick={async () => {
-                        await updateSecurityHook.mutateAsync(settings);
-                        setOriginalSettings({ ...settings });
-                        addToast('Security configurations updated successfully!', 'success');
-                      }}
-                      className="px-3 py-1.5 bg-[var(--primary)] text-white text-[10px] font-bold rounded-lg hover:opacity-90"
-                    >
-                      Save Security Settings
-                    </button>
-                  </div>
-                </div>
-              )}
-
-            </div>
-          )}
-        </main>
-
-        {/* Right Column (Activity Timeline & Sync Sidebar) */}
-        <aside className="lg:col-span-3 flex flex-col gap-4">
-          
-          {/* Sync Status Box */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-3.5 shadow-sm space-y-3">
-            <h3 className="text-[10px] font-black uppercase text-black dark:text-zinc-100 tracking-wider">Sync & Operations</h3>
-            
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between items-center">
-                <span className="text-black dark:text-zinc-100 font-semibold">API Health Status</span>
-                <span className="flex items-center gap-1 text-emerald-600 font-extrabold text-[10px]">
-                  <span className="w-1.5 h-1.5 bg-emerald-500 rounded-full animate-ping" />
-                  Active (99.8%)
-                </span>
-              </div>
-
-              <div className="flex justify-between items-center">
-                <span className="text-black dark:text-zinc-100 font-semibold">Last DB Backup</span>
-                <span className="text-zinc-800 dark:text-zinc-250 font-bold font-mono text-[10px]">4h ago</span>
-              </div>
-
-              <div className="flex justify-between items-center">
-                <span className="text-black dark:text-zinc-100 font-semibold">MongoDB Clusters</span>
-                <span className="text-zinc-850 dark:text-zinc-250 font-bold text-[10px]">ReplicaSet (Primary)</span>
-              </div>
-            </div>
-            
-            <hr className="border-zinc-200 dark:border-zinc-800" />
-            
-            <div className="flex flex-col gap-1.5 text-[9px] text-black dark:text-zinc-100 leading-normal">
-              <span><strong>Updated By:</strong> {settings.updatedBy || '-'}</span>
-              <span><strong>Last Saved:</strong> {new Date(settings.updatedAt).toLocaleString('en-IN')}</span>
-            </div>
-          </div>
-
-          {/* Activity Logs Timeline */}
-          <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl overflow-hidden shadow-sm flex-1 flex flex-col justify-between min-h-[300px]">
-            <div className="px-3.5 py-2.5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/20 flex justify-between items-center">
-              <h3 className="text-[10px] font-black uppercase text-black dark:text-zinc-100 tracking-wider">Configuration History</h3>
-              <Clock size={12} className="text-black dark:text-zinc-100" />
-            </div>
-
-            <div className="p-3.5 space-y-4 flex-1 overflow-y-auto max-h-[350px] scrollbar-thin">
-              {recentChanges.map((log, idx) => (
-                <div key={idx} className="flex gap-2.5 relative group">
-                  {idx !== recentChanges.length - 1 && (
-                    <div className="absolute left-[3px] top-3 bottom-0 w-[1px] bg-zinc-200 dark:bg-zinc-800 group-hover:bg-[var(--primary)]/30 transition-colors" />
-                  )}
-                  <div className={`w-1.5 h-1.5 rounded-full mt-1.5 shrink-0 ${
-                    log.type === 'TAX' ? 'bg-amber-500' :
-                    log.type === 'MAINTENANCE' ? 'bg-red-500' :
-                    log.type === 'ORDER' ? 'bg-[var(--primary)]' :
-                    'bg-blue-500'
-                  }`} />
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-bold text-zinc-900 dark:text-zinc-150 leading-tight">{log.desc}</p>
-                    <p className="text-[9px] text-black dark:text-zinc-100 dark:text-black dark:text-zinc-100 font-semibold">{log.user} • {log.time}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="p-2.5 bg-zinc-50/50 dark:bg-zinc-950/20 border-t border-zinc-200 dark:border-zinc-800 text-center">
-              <button 
-                onClick={() => addToast('Opening system audit logs screen...', 'info')}
-                className="text-[var(--primary)] hover:underline text-[10px] font-black tracking-wider uppercase flex items-center justify-center gap-1 mx-auto"
-              >
-                <span>Full Audit Timeline</span>
-                <ArrowRight size={10} />
-              </button>
-            </div>
-          </div>
-
-        </aside>
-
+        ))}
       </div>
+
+      <div className="bg-white border border-zinc-200 rounded-xl shadow-sm p-5 md:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-zinc-200 pb-3">
+          <div>
+            <h2 className="text-base font-bold text-slate-900">{tab.title}</h2>
+            <p className="text-xs text-zinc-500 mt-0.5">{tab.about}</p>
+          </div>
+          {activeTab === 'train' && (
+            <button type="button" onClick={() => setTrainDelivery((prev) => ({ ...prev, stations: [...prev.stations, { name: '', code: '', storeId: '' }] }))} className={secondaryButton}>
+              Add Station
+            </button>
+          )}
+        </div>
+
+        {status !== 'ready' ? (
+          <div className="py-10 text-center text-sm text-zinc-500">
+            {status === 'loading' ? 'Loading settings...' : <>Could not load the settings. <button type="button" onClick={load} className="text-[var(--primary)] font-semibold underline">Try again</button></>}
+          </div>
+        ) : activeTab === 'train' ? (
+          <>
+            <div className="max-w-md">
+              <label htmlFor="train-default" className={labelClass}>Default Train Stores (stations not listed)</label>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button id="train-default" type="button" className={`${inputClass} flex items-center justify-between gap-2 px-4 py-2.5 text-left`}>
+                    <span className="truncate">{defaultStoresText}</span>
+                    <ChevronDown size={16} className="shrink-0" />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-[var(--radix-popover-trigger-width)] max-h-72 overflow-y-auto p-1.5 bg-white border border-zinc-200 rounded-lg shadow-lg">
+                  <label className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-semibold text-zinc-900 hover:bg-zinc-50 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={trainDelivery.defaultAllStores}
+                      onChange={(e) => setTrainDelivery((prev) => ({ ...prev, defaultAllStores: e.target.checked, defaultStoreIds: [] }))}
+                      className="h-4 w-4 accent-[var(--primary)]"
+                    />
+                    All stores
+                  </label>
+                  {stores.map((store) => (
+                    <label key={store._id} className="flex items-center gap-2.5 px-3 py-2 rounded-md text-sm text-zinc-800 hover:bg-zinc-50 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={trainDelivery.defaultAllStores || trainDelivery.defaultStoreIds.includes(store._id)}
+                        disabled={trainDelivery.defaultAllStores}
+                        onChange={() => toggleDefaultStore(store._id)}
+                        className="h-4 w-4 accent-[var(--primary)]"
+                      />
+                      {store.storeName}
+                    </label>
+                  ))}
+                </PopoverContent>
+              </Popover>
+              <p className="text-xs text-zinc-500 mt-1">An order goes to the first chosen store that offers train delivery and is open.</p>
+            </div>
+
+            {trainDelivery.stations.map((station, idx) => (
+              <div key={idx} className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                <div className="md:col-span-4">
+                  <label className={labelClass}>Station Name</label>
+                  <input type="text" value={station.name} onChange={(e) => updateStation(idx, { name: e.target.value })} className={inputClass} />
+                </div>
+                <div className="md:col-span-2">
+                  <label className={labelClass}>Code</label>
+                  <input type="text" value={station.code} onChange={(e) => updateStation(idx, { code: e.target.value.toUpperCase() })} className={inputClass} />
+                </div>
+                <div className="md:col-span-5">
+                  <label className={labelClass}>Store</label>
+                  <select value={station.storeId} onChange={(e) => updateStation(idx, { storeId: e.target.value })} className={inputClass}>
+                    <option value="">Choose a store</option>
+                    {stores.map((store) => <option key={store._id} value={store._id}>{store.storeName}</option>)}
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setTrainDelivery((prev) => ({ ...prev, stations: prev.stations.filter((_, i) => i !== idx) }))}
+                  aria-label="Remove station"
+                  className="md:col-span-1 py-3 flex items-center justify-center text-red-600 hover:bg-red-50 rounded-lg"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            ))}
+
+            <div className="pt-4 flex justify-end border-t border-zinc-200">
+              <button type="button" onClick={saveTrainDelivery} disabled={saving} className={primaryButton}>Save Train Delivery</button>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className={`grid grid-cols-1 md:grid-cols-2 gap-x-5 gap-y-4 ${activeTab === 'localization' ? 'xl:grid-cols-3' : ''}`}>
+              {tab.fields.map(renderField)}
+            </div>
+            {tab.note && <p className="text-xs text-zinc-500">{tab.note}</p>}
+            <div className="pt-4 border-t border-zinc-200 flex flex-wrap justify-between gap-2">
+              <div>
+                {activeTab === 'invoices' && (
+                  <button type="button" onClick={() => setPreviewOpen(true)} className={secondaryButton}><Laptop size={14} /> Preview Invoice</button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <button type="button" onClick={reset} disabled={!changedHere.length} className={secondaryButton}>Reset</button>
+                <button type="button" onClick={() => save(changedHere, `${tab.label} saved.`)} disabled={saving || !changedHere.length} className={primaryButton}>
+                  Save {tab.label}
+                </button>
+              </div>
+            </div>
+          </>
+        )}
+      </div>
+
+      <PrintInvoiceModal
+        isOpen={previewOpen}
+        onClose={() => setPreviewOpen(false)}
+        order={SAMPLE_ORDER}
+        invoiceOverride={{ prefix: values.invoicePrefix, numberFormat: values.invoiceNumberFormat, footer: values.invoiceFooter, terms: values.invoiceTerms }}
+      />
     </div>
   );
 }

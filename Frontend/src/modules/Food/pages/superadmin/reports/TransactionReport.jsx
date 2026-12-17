@@ -1,499 +1,131 @@
-import { useState, useMemo, useEffect } from "react"
-import { useNavigate } from "react-router-dom"
-import { BarChart3, ChevronDown, Info, Settings, FileText, FileSpreadsheet, Code, Loader2 } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@food/components/ui/dropdown-menu"
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@food/components/ui/dialog"
-import { exportTransactionReportToCSV, exportTransactionReportToExcel, exportTransactionReportToPDF, exportTransactionReportToJSON } from "@food/components/admin/reports/reportsExportUtils"
-import { adminAPI } from "@food/api"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { toast } from "sonner"
+import { adminAPI } from "@food/api"
+import { useCurrency } from "@food/utils/useCurrency"
+import { exportTransactionReportToCSV, exportTransactionReportToExcel, exportTransactionReportToPDF, exportTransactionReportToJSON } from "@food/components/admin/reports/reportsExportUtils"
+import { FilterBar, Pager, ExportMenu, ReportHeader, Stat, Pill, rangeOf, describeRange, useDebounced, buttonClass } from "./reportKit"
 
-// Import icons from Transaction-report-icons
-import completedIcon from "@food/assets/Transaction-report-icons/trx1.svg"
-import refundedIcon from "@food/assets/Transaction-report-icons/trx3.svg"
-import adminEarningIcon from "@food/assets/Transaction-report-icons/admin-earning.svg"
-import storeEarningIcon from "@food/assets/Transaction-report-icons/store-earning.svg"
-import deliverymanEarningIcon from "@food/assets/Transaction-report-icons/deliveryman-earning.svg"
+const START = { preset: "month", from: "", to: "", zone: "", store: "" }
+const STATUS_TABS = [["", "All"], ["delivered", "Delivered"], ["pending", "In progress"], ["cancelled", "Cancelled"], ["refunded", "Refunded"]]
+const BADGE = { delivered: "bg-emerald-50 text-emerald-700", refunded: "bg-rose-50 text-rose-700", cancelled: "bg-zinc-100 text-zinc-600" }
+const dateText = (v) => (v ? new Date(v).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-")
+const METHOD = { cash: "Cash", wallet: "Wallet", razorpay: "Online", razorpay_qr: "QR" }
 
-// Import search and export icons from Dashboard-icons
-import searchIcon from "@food/assets/Dashboard-icons/image8.png"
-import exportIcon from "@food/assets/Dashboard-icons/image9.png"
-const debugLog = (...args) => {}
-const debugWarn = (...args) => {}
-const debugError = (...args) => {}
-
-
+// Every order's money: what the customer paid and who earned what. Real orders from the server, with the currency
+// chosen in Settings > Localization.
 export default function TransactionReport() {
-  const [searchQuery, setSearchQuery] = useState("")
-  const [transactions, setTransactions] = useState([])
+  const { symbol, money } = useCurrency()
+  const [filters, setFilters] = useState(START)
+  const [status, setStatus] = useState("")
+  const [searchText, setSearchText] = useState("")
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [isRefreshing, setIsRefreshing] = useState(false)
-  const [summary, setSummary] = useState({
-    completedTransaction: 0,
-    refundedTransaction: 0,
-    adminEarning: 0,
-    storeEarning: 0,
-    deliverymanEarning: 0
-  })
-  const [filters, setFilters] = useState({
-    zone: "All Zones",
-    store: "All stores",
-    time: "All Time",
-  })
-  // Zone and store choices come with the report itself
-  const [zones, setZones] = useState([])
-  const [stores, setStores] = useState([])
-  const navigate = useNavigate()
+  const [error, setError] = useState("")
+  const search = useDebounced(searchText.trim())
+  const range = useMemo(() => rangeOf(filters.preset, filters), [filters])
+  const rangeBad = range.from && range.to && range.from > range.to
 
-  // Fetch transaction report data
-  useEffect(() => {
-    const fetchTransactionReport = async () => {
-      try {
-        setIsRefreshing(true)
-        
-        // Build date range based on time filter
-        let fromDate = null
-        let toDate = null
-        const now = new Date()
-        
-        if (filters.time === "Today") {
-          fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-          toDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-        } else if (filters.time === "This Week") {
-          const dayOfWeek = now.getDay()
-          const diff = now.getDate() - dayOfWeek
-          fromDate = new Date(now.getFullYear(), now.getMonth(), diff)
-          toDate = new Date(now.getFullYear(), now.getMonth(), diff + 6, 23, 59, 59)
-        } else if (filters.time === "This Month") {
-          fromDate = new Date(now.getFullYear(), now.getMonth(), 1)
-          toDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)
-        }
+  const params = useCallback((extra = {}) => ({
+    from: range.from || undefined, to: range.to || undefined, zone: filters.zone || undefined, store: filters.store || undefined,
+    status: status || undefined, search: search || undefined, ...extra,
+  }), [range, filters.zone, filters.store, status, search])
 
-        const params = {
-          search: searchQuery || undefined,
-          zone: filters.zone !== "All Zones" ? filters.zone : undefined,
-          store: filters.store !== "All stores" ? filters.store : undefined,
-          fromDate: fromDate ? fromDate.toISOString() : undefined,
-          toDate: toDate ? toDate.toISOString() : undefined,
-          limit: 1000
-        }
-
-        const response = await adminAPI.getTransactionReport(params)
-
-        if (response?.data?.success && response.data.data) {
-          setTransactions(response.data.data.transactions || [])
-          setZones(response.data.data.filters?.zones || [])
-          setStores(response.data.data.filters?.stores || [])
-          setSummary(response.data.data.summary || {
-            completedTransaction: 0,
-            refundedTransaction: 0,
-            adminEarning: 0,
-            storeEarning: 0,
-            deliverymanEarning: 0
-          })
-        } else {
-          setTransactions([])
-          if (response?.data?.message) {
-            toast.error(response.data.message)
-          }
-        }
-      } catch (error) {
-        debugError("Error fetching transaction report:", error)
-        toast.error("Failed to fetch transaction report")
-        setTransactions([])
-      } finally {
-        setIsRefreshing(false)
-        setLoading(false)
-      }
+  const load = useCallback(async () => {
+    if (rangeBad) return
+    setLoading(true)
+    try {
+      const res = await adminAPI.getTransactionReport(params({ page, pageSize: 25 }))
+      setData(res?.data?.data || null)
+      setError("")
+    } catch (e) {
+      setError(e?.response?.data?.message || "Could not load the transaction report.")
+    } finally {
+      setLoading(false)
     }
+  }, [params, page, rangeBad])
+  useEffect(() => { load() }, [load])
 
-    fetchTransactionReport()
-  }, [searchQuery, filters])
+  const change = (patch) => { setFilters((f) => ({ ...f, ...patch })); setPage(1) }
+  const reset = () => { setFilters(START); setStatus(""); setSearchText(""); setPage(1) }
 
-  const filteredTransactions = useMemo(() => {
-    return transactions // Backend already filters, so just return transactions
-  }, [transactions])
-
-  const handleExport = (format) => {
-    if (filteredTransactions.length === 0) {
-      alert("No data to export")
-      return
-    }
-    switch (format) {
-      case "csv": exportTransactionReportToCSV(filteredTransactions); break
-      case "excel": exportTransactionReportToExcel(filteredTransactions); break
-      case "pdf": exportTransactionReportToPDF(filteredTransactions); break
-      case "json": exportTransactionReportToJSON(filteredTransactions); break
+  const exportAll = async (format) => {
+    try {
+      const res = await adminAPI.getTransactionReport(params({ page: 1, pageSize: 5000 }))
+      const rows = res?.data?.data?.transactions || []
+      if (!rows.length) return toast.info("Nothing to export for these filters.")
+      ({ csv: exportTransactionReportToCSV, excel: exportTransactionReportToExcel, pdf: exportTransactionReportToPDF, json: exportTransactionReportToJSON })[format](rows, undefined, symbol)
+    } catch {
+      toast.error("Could not export the report.")
     }
   }
 
-  const handleFilterApply = () => {
-    // Filters are already applied via useMemo
-  }
-
-  const handleResetFilters = () => {
-    setFilters({
-      zone: "All Zones",
-      store: "All stores",
-      time: "All Time",
-    })
-  }
-
-  const activeFiltersCount = (filters.zone !== "All Zones" ? 1 : 0) + (filters.store !== "All stores" ? 1 : 0) + (filters.time !== "All Time" ? 1 : 0)
-
-  const formatCurrency = (amount) => {
-    if (amount >= 1000) {
-      return `\u20B9 ${(amount / 1000).toFixed(2)}K`
-    }
-    return `\u20B9 ${amount.toFixed(2)}`
-  }
-
-  const formatFullCurrency = (amount) => {
-    return `\u20B9 ${amount.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-  }
-
-  const getStatusBadgeClasses = (status) => {
-    const normalized = String(status || '').toLowerCase()
-
-    if (['captured', 'settled', 'completed', 'paid', 'delivered'].includes(normalized)) {
-      return 'bg-green-100 text-green-700'
-    }
-    if (['pending', 'created', 'authorized', 'cod_pending'].includes(normalized)) {
-      return 'bg-yellow-100 text-yellow-700'
-    }
-    if (['failed', 'refunded', 'cancelled', 'cancelled_by_admin', 'cancelled_by_user', 'cancelled_by_store', 'dead'].includes(normalized)) {
-      return 'bg-red-100 text-red-700'
-    }
-
-    return 'bg-slate-100 text-slate-700'
-  }
-
-  if (loading) {
-    return (
-      <div className="p-2 lg:p-3 bg-slate-50 min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-          <p className="text-gray-600">Loading transaction report...</p>
-        </div>
-      </div>
-    )
-  }
+  const summary = data?.summary || {}
+  const counts = data?.statusCounts || {}
+  const rows = data?.transactions || []
 
   return (
-    <div className="p-2 lg:p-3 bg-slate-50 min-h-screen">
-      <div className="w-full mx-auto">
-        {/* Page Header */}
-        <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-3 mb-3">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center">
-              <BarChart3 className="w-3.5 h-3.5 text-white" />
-            </div>
-            <h1 className="text-lg font-bold text-slate-900">Transaction Report</h1>
-          </div>
-        </div>
+    <div className="mx-auto w-full max-w-7xl space-y-4 p-3 pb-12 md:p-4">
+      <ReportHeader title="Transaction Report" subtitle={`Every order's money: what the customer paid and who earned what. ${describeRange(filters.preset, range)}.`} onRefresh={load} refreshing={loading}>
+        <ExportMenu onExport={exportAll} disabled={!rows.length} />
+      </ReportHeader>
 
-        {/* Search Data Section */}
-        <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-3 mb-3">
-          <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-            <div className="relative flex-1 min-w-0">
-              <select
-                value={filters.zone}
-                onChange={(e) => setFilters(prev => ({ ...prev, zone: e.target.value }))}
-                className="w-full px-2.5 py-1.5 pr-5 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs appearance-none cursor-pointer"
-              >
-                <option value="All Zones">All Zones</option>
-                {zones.map(zone => (
-                  <option key={zone.id} value={zone.id}>{zone.name}</option>
-                ))}
-              </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
-            </div>
+      <FilterBar filters={filters} set={change} zones={data?.filters?.zones} stores={data?.filters?.stores}
+        search={searchText} onSearch={(v) => { setSearchText(v); setPage(1) }} searchPlaceholder="Search by order ID or customer" onReset={reset} busy={loading && !!data} />
 
-            <div className="relative flex-1 min-w-0">
-              <select
-                value={filters.store}
-                onChange={(e) => setFilters(prev => ({ ...prev, store: e.target.value }))}
-                className="w-full px-2.5 py-1.5 pr-5 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs appearance-none cursor-pointer"
-              >
-                <option value="All stores">All stores</option>
-                {stores
-                  .filter((store) => filters.zone === "All Zones" || store.zoneId === filters.zone)
-                  .map((store) => (
-                  <option key={store.id} value={store.id}>{store.name}</option>
-                ))}
-              </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
-            </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Completed (delivered)" value={money(summary.completedTransaction)} hint={`${counts.delivered || 0} orders`} tone="text-emerald-600" />
+        <Stat label="Refunded" value={money(summary.refundedTransaction)} hint={`${counts.refunded || 0} orders`} tone="text-rose-600" />
+        <Stat label="Admin earning" value={money(summary.adminEarning)} tone="text-violet-600" />
+        <Stat label="Store earning" value={money(summary.storeEarning)} tone="text-emerald-600" />
+        <Stat label="Delivery partner earning" value={money(summary.deliverymanEarning)} tone="text-orange-600" />
+      </div>
 
-            <div className="relative flex-1 min-w-0">
-              <select
-                value={filters.time}
-                onChange={(e) => setFilters(prev => ({ ...prev, time: e.target.value }))}
-                className="w-full px-2.5 py-1.5 pr-5 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs appearance-none cursor-pointer"
-              >
-                <option value="All Time">All Time</option>
-                <option value="Today">Today</option>
-                <option value="This Week">This Week</option>
-                <option value="This Month">This Month</option>
-              </select>
-              <ChevronDown className="absolute right-1.5 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-500 pointer-events-none" />
-            </div>
-
-            <button 
-              onClick={handleFilterApply}
-              className={`px-3 py-1.5 text-xs font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-all whitespace-nowrap relative ${
-                activeFiltersCount > 0 ? "ring-2 ring-blue-300" : ""
-              }`}
-            >
-              Filter
-              {activeFiltersCount > 0 && (
-                <span className="absolute -top-1 -right-1 w-4 h-4 bg-emerald-500 text-white rounded-full text-[8px] flex items-center justify-center font-bold">
-                  {activeFiltersCount}
-                </span>
-              )}
+      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+        <div className="flex gap-1 overflow-x-auto border-b border-zinc-200 p-2">
+          {STATUS_TABS.map(([id, label]) => (
+            <button key={id} type="button" onClick={() => { setStatus(id); setPage(1) }}
+              className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-bold ${status === id ? "bg-[var(--primary)] text-white" : "text-zinc-600 hover:bg-zinc-50"}`}>
+              {label} ({id ? counts[id] || 0 : counts.all || 0})
             </button>
-            <button 
-              onClick={handleResetFilters}
-              className="px-3 py-1.5 text-xs font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all whitespace-nowrap"
-            >
-              Reset
-            </button>
-          </div>
+          ))}
         </div>
-
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-3">
-          {/* Left Column - Large Cards */}
-          <div className="space-y-3">
-            {/* Completed Transaction - Green */}
-            <div className="rounded-lg shadow-sm border border-slate-200 p-4" style={{ backgroundColor: '#f1f5f9' }}>
-              <div className="relative mb-3 flex justify-center">
-                <div className="w-16 h-16 rounded-full bg-green-100 flex items-center justify-center">
-                  <img src={completedIcon} alt="Completed" className="w-12 h-12" />
-                </div>
-                <div className="absolute top-0 right-0 w-6 h-6 rounded-full bg-green-500 flex items-center justify-center">
-                  <Info className="w-3 h-3 text-white" />
-                </div>
-              </div>
-              <div className="text-center">
-                <p className="text-xl font-bold text-green-600 mb-1">{formatCurrency(summary.completedTransaction)}</p>
-                <p className="text-sm text-slate-600 leading-tight">Completed Transaction</p>
-              </div>
-            </div>
-
-            {/* Refunded Transaction - Red */}
-            <div className="rounded-lg shadow-sm border border-slate-200 p-4" style={{ backgroundColor: '#f1f5f9' }}>
-              <div className="relative mb-3 flex justify-center">
-                <div className="w-16 h-16 rounded-full bg-red-100 flex items-center justify-center">
-                  <img src={refundedIcon} alt="Refunded" className="w-12 h-12" />
-                </div>
-                <div className="absolute top-0 right-0 w-6 h-6 rounded-full bg-red-500 flex items-center justify-center">
-                  <Info className="w-3 h-3 text-white" />
-                </div>
-              </div>
-              <div className="text-center">
-                <p className="text-xl font-bold text-red-600 mb-1">{formatFullCurrency(summary.refundedTransaction)}</p>
-                <p className="text-sm text-slate-600 leading-tight">Refunded Transaction</p>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column - Small Cards */}
-          <div className="space-y-3">
-            {/* Admin Earning */}
-            <div 
-              className="rounded-lg shadow-sm border border-slate-200 p-3" 
-              style={{ backgroundColor: '#f1f5f9' }}
-            >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
-                    <img src={adminEarningIcon} alt="Admin Earning" className="w-6 h-6" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-slate-900">Admin Earning</p>
-                    <div className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center">
-                      <Info className="w-3 h-3 text-white" />
-                    </div>
-                  </div>
-                </div>
-                <p className="text-base font-bold text-slate-900">{formatCurrency(summary.adminEarning)}</p>
-              </div>
-            </div>
-
-            {/* Store Earning */}
-            <div className="rounded-lg shadow-sm border border-slate-200 p-3" style={{ backgroundColor: '#f1f5f9' }}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-blue-100 flex items-center justify-center">
-                    <img src={storeEarningIcon} alt="Store Earning" className="w-6 h-6" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-slate-900">Store Earning</p>
-                    <div className="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center">
-                      <Info className="w-3 h-3 text-white" />
-                    </div>
-                  </div>
-                </div>
-                <p className="text-base font-bold text-green-600">{formatCurrency(summary.storeEarning)}</p>
-              </div>
-            </div>
-
-            {/* Deliveryman Earning */}
-            <div className="rounded-lg shadow-sm border border-slate-200 p-3" style={{ backgroundColor: '#f1f5f9' }}>
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
-                    <img src={deliverymanEarningIcon} alt="Deliveryman Earning" className="w-6 h-6" />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <p className="text-sm font-semibold text-slate-900">Deliveryman Earning</p>
-                    <div className="w-5 h-5 rounded-full bg-red-500 flex items-center justify-center">
-                      <Info className="w-3 h-3 text-white" />
-                    </div>
-                  </div>
-                </div>
-                <p className="text-base font-bold text-orange-600">{formatCurrency(summary.deliverymanEarning)}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Order Transactions Section */}
-        <div className="bg-white rounded-lg shadow-sm border border-slate-200 p-3">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-            <h2 className="text-base font-bold text-slate-900">Order Transactions {filteredTransactions.length}</h2>
-
-            <div className="flex items-center gap-2">
-              <div className="relative flex-1 sm:flex-initial min-w-[180px]">
-                <input
-                  type="text"
-                  placeholder="Search by Order ID"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-7 pr-2 py-1.5 w-full text-[11px] rounded-lg border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                />
-                <img src={searchIcon} alt="Search" className="absolute left-2 top-1/2 -translate-y-1/2 w-3 h-3" />
-                {isRefreshing && (
-                  <Loader2 className="absolute right-2 top-1/2 -translate-y-1/2 w-3 h-3 text-slate-400 animate-spin" />
-                )}
-              </div>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="px-2.5 py-1.5 text-[11px] font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 flex items-center gap-1 transition-all">
-                    <img src={exportIcon} alt="Export" className="w-3 h-3" />
-                    <span>Export</span>
-                    <ChevronDown className="w-2.5 h-2.5" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56 bg-white border border-slate-200 rounded-lg shadow-lg z-50 animate-in fade-in-0 zoom-in-95 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95">
-                  <DropdownMenuLabel>Export Format</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => handleExport("csv")} className="cursor-pointer">
-                    <FileText className="w-4 h-4 mr-2" />
-                    Export as CSV
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport("excel")} className="cursor-pointer">
-                    <FileSpreadsheet className="w-4 h-4 mr-2" />
-                    Export as Excel
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport("pdf")} className="cursor-pointer">
-                    <FileText className="w-4 h-4 mr-2" />
-                    Export as PDF
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport("json")} className="cursor-pointer">
-                    <Code className="w-4 h-4 mr-2" />
-                    Export as JSON
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-          </div>
-
-          {/* Table */}
-          <div className="overflow-x-auto scrollbar-hide">
-            <table className="w-full" style={{ tableLayout: 'fixed', width: '100%' }}>
-              <thead className="bg-slate-50 border-b border-slate-200">
-                <tr>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '3%' }}>SI</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '7%' }}>Order Id</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '10%' }}>Store</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '10%' }}>Customer Name</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '11%' }}>Total Item Amount</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '9%' }}>Coupon Discount</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '9%' }}>Vat/Tax</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '10%' }}>Delivery Charge</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '9%' }}>Platform Fee</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '9%' }}>Order Amount</th>
-                  <th className="px-1.5 py-1 text-left text-[8px] font-bold text-slate-700 uppercase tracking-wider" style={{ width: '8%' }}>Status</th>
+        {error && <p className="p-4 text-sm font-semibold text-red-600">{error} <button type="button" onClick={load} className="underline">Try again</button></p>}
+        <div className={`overflow-x-auto ${loading && data ? "opacity-60" : ""}`}>
+          <table className="w-full text-left text-xs">
+            <thead className="bg-zinc-50 text-[10px] uppercase tracking-wider text-zinc-500">
+              <tr>
+                {["Order", "Date", "Store", "Customer", "Payment", "Status", "Item total", "Discount", "Tax", "Delivery", "Platform fee", "Order amount"].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 font-bold">{h}</th>)}
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100 font-medium text-zinc-700">
+              {rows.map((t, i) => (
+                <tr key={t.id} className="hover:bg-zinc-50">
+                  <td className="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900">{t.orderId}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{dateText(t.createdAt)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{t.store}</td>
+                  <td className="px-3 py-2.5">{t.customerName}</td>
+                  <td className="px-3 py-2.5">{METHOD[t.paymentMethod] || t.paymentMethod || "-"}</td>
+                  <td className="px-3 py-2.5"><Pill className={BADGE[t.status] || "bg-amber-50 text-amber-700"}>{String(t.status || "-").replace(/_/g, " ")}</Pill></td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{money(t.totalItemAmount)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{money(t.couponDiscount)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{money(t.vatTax)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{money(t.deliveryCharge)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{money(t.platformFee)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900">{money(t.orderAmount)}</td>
                 </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-slate-100">
-                {filteredTransactions.length === 0 ? (
-                  <tr>
-                    <td colSpan={11} className="px-6 py-20 text-center">
-                      <div className="flex flex-col items-center justify-center">
-                        <p className="text-lg font-semibold text-slate-700 mb-1">No Data Found</p>
-                        <p className="text-sm text-slate-500">No transactions match your search</p>
-                      </div>
-                    </td>
-                  </tr>
-                ) : (
-                  filteredTransactions.map((transaction, index) => (
-                    <tr
-                      key={transaction.id}
-                      className="hover:bg-slate-50 transition-colors"
-                    >
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] font-medium text-slate-700">{index + 1}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700">{transaction.orderId}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700 truncate block">{transaction.store}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className={`text-[10px] truncate block ${
-                          transaction.customerName === "Invalid Customer Data" 
-                            ? "text-red-600 font-semibold" 
-                            : "text-slate-700"
-                        }`}>
-                          {transaction.customerName}
-                        </span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700">{formatFullCurrency(transaction.totalItemAmount)}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700">{formatFullCurrency(transaction.couponDiscount)}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700">{formatFullCurrency(transaction.vatTax)}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700">{formatFullCurrency(transaction.deliveryCharge)}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] text-slate-700">{formatFullCurrency(transaction.platformFee || 0)}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className="text-[10px] font-medium text-slate-900">{formatFullCurrency(transaction.orderAmount)}</span>
-                      </td>
-                      <td className="px-1.5 py-1">
-                        <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[9px] font-bold uppercase tracking-wide ${getStatusBadgeClasses(transaction.status || transaction.orderStatus)}`}>
-                          {transaction.status || transaction.orderStatus || 'N/A'}
-                        </span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
+              ))}
+              {!rows.length && (
+                <tr><td colSpan={12} className="px-4 py-14 text-center text-sm font-semibold text-zinc-500">
+                  {loading ? "Loading..." : "No transactions for these filters."}
+                  {!loading && <button type="button" onClick={reset} className={`${buttonClass} mx-auto mt-3`}>Reset filters</button>}
+                </td></tr>
+              )}
+            </tbody>
+          </table>
         </div>
+        {data && <Pager page={data.page} pages={data.pages} total={data.total} pageSize={data.pageSize} onPage={setPage} />}
       </div>
     </div>
   )
 }
-

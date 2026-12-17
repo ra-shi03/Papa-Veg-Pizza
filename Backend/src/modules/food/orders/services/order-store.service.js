@@ -6,6 +6,8 @@ import { haversineKm } from './order.helpers.js';
 import { hoursByStore, openStoreIds } from '../../franchise/services/storeHours.js';
 import { assertSchedulable, isDeliverableAt } from './order-schedule.service.js';
 import { FoodBusinessSettings } from '../../admin/models/businessSettings.model.js';
+import { defaultTrainStoreIds } from '../../admin/services/businessSettings.service.js';
+import { loadMethods as loadOrderMethods, methodAllowedAt } from '../../settings/services/orderMethods.service.js';
 
 const CLOSED = 'The store is closed right now. Please order during its opening hours.';
 
@@ -52,6 +54,33 @@ export async function findOrderableStore(storeId) {
 export const TRAIN_NOT_AVAILABLE = 'Train delivery is not available yet';
 
 /**
+ * For a station that is not listed: of the chosen stores (or all), the first that offers train delivery and can take the
+ * order (open now, or able to deliver at `at`). Chosen stores are tried in the order they were picked.
+ */
+async function defaultTrainStore(trainDelivery, { at, anyHours }) {
+  const ids = defaultTrainStoreIds(trainDelivery).map(String);
+  if (!trainDelivery?.defaultAllStores && !ids.length) throw new ValidationError(TRAIN_NOT_AVAILABLE);
+  const found = await FoodStore.find({ ...ORDERABLE, ...(trainDelivery.defaultAllStores ? {} : { _id: { $in: ids } }) }).select(STORE_FIELDS).lean();
+  if (!trainDelivery.defaultAllStores) found.sort((a, b) => ids.indexOf(String(a._id)) - ids.indexOf(String(b._id)));
+  if (!found.length) throw new ValidationError(TRAIN_NOT_AVAILABLE);
+  const method = (await loadOrderMethods()).find((m) => m.id === 'train');
+  const offering = found.filter((s) => methodAllowedAt(method, s));
+  const pool = offering.length ? offering : found; // none offers it: order placement says so
+  if (at) {
+    if (pool.length === 1) { await assertSchedulable(pool[0]._id, new Date(at)); return pool[0]; }
+    const hours = await hoursByStore(pool.map((s) => s._id));
+    const store = pool.find((s) => isDeliverableAt(hours.get(String(s._id)), at));
+    if (!store) throw new ValidationError('No store can deliver at that time. Please pick another slot.');
+    return store;
+  }
+  if (anyHours) return pool[0];
+  const open = await openStoreIds(pool.map((s) => s._id));
+  const store = pool.find((s) => open.has(String(s._id)));
+  if (!store) throw new ValidationError(CLOSED);
+  return store;
+}
+
+/**
  * The store for a train order, from the super admin's settings: the station's store, else the default train store,
  * else none (refused). Never any other store. The store must be approved and active, and open now, or at `at` for a
  * scheduled order (`anyHours` skips this, for listing delivery slots).
@@ -60,13 +89,13 @@ export async function resolveTrainStore(stationCode, { at, anyHours = false } = 
   const settings = await FoodBusinessSettings.findOne().sort({ createdAt: 1 }).select('trainDelivery').lean();
   const code = String(stationCode || '').trim().toUpperCase();
   const station = code ? (settings?.trainDelivery?.stations || []).find((s) => s.code === code) : null;
-  const storeId = station?.storeId || settings?.trainDelivery?.defaultStoreId;
-  if (!storeId) throw new ValidationError(TRAIN_NOT_AVAILABLE);
+  if (!station) return { store: withLocation(await defaultTrainStore(settings?.trainDelivery, { at, anyHours })), station: null };
+  const storeId = station.storeId;
   const store = await FoodStore.findOne({ _id: storeId, ...ORDERABLE }).select(STORE_FIELDS).lean();
   if (!store) throw new ValidationError(TRAIN_NOT_AVAILABLE);
   if (at) await assertSchedulable(store._id, new Date(at));
   else if (!anyHours && !(await openStoreIds([store._id])).has(String(store._id))) throw new ValidationError(CLOSED);
-  return { store: withLocation(store), station: station || null };
+  return { store: withLocation(store), station };
 }
 
 // Nearest orderable, open store to a delivery point. Stores whose zone contains the point win; with a single

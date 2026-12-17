@@ -1,3 +1,4 @@
+import { getAppFlags } from '../../modules/food/settings/services/appConfig.service.js';
 import crypto from 'crypto';
 import { readFileSync, existsSync } from 'fs';
 import { resolve } from 'path';
@@ -399,6 +400,10 @@ export const sendPushNotification = async (tokens, payload = {}) => {
 };
 
 export const sendNotificationToOwner = async ({ ownerType, ownerId, payload, platform } = {}) => {
+    // App Configuration > Customer push notifications: off stops pushes to customers (staff and rider alerts go on)
+    if (normalizeOwnerType(ownerType) === 'USER' && (await getAppFlags()).pushNotificationsEnabled === false) {
+        return { successCount: 0, failureCount: 0, results: [], skipped: 'customer push is off' };
+    }
     // 💡 Clone the payload to avoid side-effects (e.g. adding multiple prefixes to the same object during broadcasting)
     const enrichedPayload = { ...payload };
 

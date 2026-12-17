@@ -3,6 +3,8 @@ import { FoodOrder } from '../../orders/models/order.model.js';
 import { FoodTransaction } from '../../orders/models/foodTransaction.model.js';
 import { FoodStore } from '../../store/models/store.model.js';
 import { FoodZone } from '../models/zone.model.js';
+import { FoodTerritory } from '../models/territory.model.js';
+import '../../delivery/models/deliveryPartner.model.js'; // registered for the rider populate in the daily sales report
 import { StoreProductPrice } from '../../franchise/models/storeProductPrice.model.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 
@@ -15,10 +17,19 @@ import { ValidationError } from '../../../../core/auth/errors.js';
 const CANCELLED = ['cancelled_by_user', 'cancelled_by_store', 'cancelled_by_admin'];
 const IST = '+05:30';
 const money = (n) => Math.round((Number(n) || 0) * 100) / 100;
-const rupees = (n) => `₹${money(n).toFixed(2)}`;
 const isId = (v) => mongoose.Types.ObjectId.isValid(String(v || '')) && /^[a-f0-9]{24}$/i.test(String(v));
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** Paid, or paid on delivery / from the wallet: an order that is a real sale. */
+/** ?page= & ?pageSize= (or the older ?limit=) -> a clamped page of an in-memory list. */
+function pageOf(rows, query, fallback = 25) {
+  const pageSize = Math.min(Math.max(parseInt(query.pageSize || query.limit, 10) || fallback, 1), 5000);
+  const pages = Math.max(1, Math.ceil(rows.length / pageSize));
+  const page = Math.min(Math.max(parseInt(query.page, 10) || 1, 1), pages);
+  return { rows: rows.slice((page - 1) * pageSize, page * pageSize), page, pageSize, pages };
+}
+
+/** Most orders one report reads (totals are worked out over all of them; the table shows the newest rows). */
+const REPORT_CAP = 20000;
 const SALE_PAYMENT = { $or: [{ 'payment.method': { $in: ['cash', 'wallet', 'razorpay_qr'] } }, { 'payment.status': { $in: ['paid', 'authorized', 'captured', 'settled', 'refunded'] } }] };
 
 /** A "Today" / "This Week" / "This Month" / "This Year" label -> a createdAt filter (Jharkhand's report filters). */
@@ -41,6 +52,13 @@ function rangeFromLabel(label) {
 
 /** fromDate / toDate (ISO), or a time label -> a createdAt filter, or null for all time. */
 function dateRange(query) {
+  const day = /^\d{4}-\d{2}-\d{2}$/;
+  if (day.test(String(query.from || '')) || day.test(String(query.to || ''))) {
+    const from = day.test(String(query.from || '')) ? new Date(`${query.from}T00:00:00.000${IST}`) : null;
+    const to = day.test(String(query.to || '')) ? new Date(`${query.to}T23:59:59.999${IST}`) : null;
+    if (from && to && from > to) throw new ValidationError('The from date is after the to date');
+    return { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) };
+  }
   if (!query.fromDate || !query.toDate) return rangeFromLabel(query.time);
   const from = new Date(query.fromDate);
   const to = new Date(query.toDate);
@@ -48,22 +66,43 @@ function dateRange(query) {
   return { $gte: from, $lte: to };
 }
 
+/**
+ * Where every store is: its zone and area. A store is placed by its area (territory), and the area belongs to a zone; a
+ * zone saved on the store itself wins when there is one.
+ */
+async function placesOfStores() {
+  const [stores, territories, zones] = await Promise.all([
+    FoodStore.find({}).select('storeName zoneId territoryId').sort({ storeName: 1 }).lean(),
+    FoodTerritory.find({}).select('name zoneId').lean(),
+    FoodZone.find({}).select('name zoneName').sort({ name: 1 }).lean(),
+  ]);
+  const zoneName = new Map(zones.map((z) => [String(z._id), z.name || z.zoneName || 'Zone']));
+  const area = new Map(territories.map((t) => [String(t._id), t]));
+  const places = new Map();
+  for (const store of stores) {
+    const territory = area.get(String(store.territoryId || ''));
+    const zoneId = String(store.zoneId || territory?.zoneId || '');
+    places.set(String(store._id), { zoneId, zoneName: zoneName.get(zoneId) || '', area: territory?.name || '' });
+  }
+  return { stores, zones, places };
+}
+
 /** The stores a zone / store filter selects, or null for every store. */
 async function storeIdsFor({ zone, store }) {
   if (isId(store)) return [new mongoose.Types.ObjectId(String(store))];
-  if (isId(zone)) return (await FoodStore.find({ zoneId: new mongoose.Types.ObjectId(String(zone)) }).select('_id').lean()).map((s) => s._id);
+  if (isId(zone)) {
+    const { stores, places } = await placesOfStores();
+    return stores.filter((s) => places.get(String(s._id))?.zoneId === String(zone)).map((s) => s._id);
+  }
   return null;
 }
 
 /** Zone and store choices for a report's filters. */
 async function filterOptions() {
-  const [zones, stores] = await Promise.all([
-    FoodZone.find({}).select('name zoneName').sort({ name: 1 }).lean(),
-    FoodStore.find({}).select('storeName zoneId').sort({ storeName: 1 }).lean(),
-  ]);
+  const { stores, zones, places } = await placesOfStores();
   return {
     zones: zones.map((z) => ({ id: String(z._id), name: z.name || z.zoneName || 'Zone' })),
-    stores: stores.map((s) => ({ id: String(s._id), name: s.storeName || 'Store', zoneId: s.zoneId ? String(s.zoneId) : '' })),
+    stores: stores.map((s) => ({ id: String(s._id), name: s.storeName || 'Store', zoneId: places.get(String(s._id))?.zoneId || '' })),
   };
 }
 
@@ -81,7 +120,11 @@ const splitOf = (order, tx) => {
   const total = Number(p.total) || 0;
   const riderShare = tx?.amounts?.riderShare ?? (Number(order.riderEarning) || 0);
   const storeShare = tx?.amounts?.storeShare ?? Math.max(0, (Number(p.subtotal) || 0) + (Number(p.packagingFee) || 0) + (Number(p.handlingFee) || 0) - (Number(p.storeCommission) || 0) - (Number(p.discount) || 0));
-  const adminShare = tx?.amounts?.platformNetProfit ?? (Number(order.platformProfit) || Math.max(0, total - storeShare - riderShare));
+  // What is left of what the customer paid. It is negative when the platform funded a coupon (the store still gets its
+  // full share), and it is what keeps the three shares adding up to the amount paid.
+  const left = total - storeShare - riderShare;
+  const recorded = tx?.amounts?.platformNetProfit ?? (Number(order.platformProfit) || null);
+  const adminShare = recorded !== null && recorded !== undefined && Math.abs(storeShare + riderShare + recorded - total) < 0.01 ? recorded : left;
   return { storeShare: money(storeShare), riderShare: money(riderShare), adminShare: money(adminShare) };
 };
 
@@ -245,6 +288,9 @@ export async function getDailySalesReport(dateRaw) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /** Every order's money (from the order and its ledger row), with completed / refunded totals and who earned what. */
+const TX_BUCKETS = ['delivered', 'cancelled', 'refunded', 'pending'];
+const TX_BUCKET = { delivered: 'delivered', cancelled: 'cancelled', refunded: 'refunded' };
+
 export async function getTransactionReport(query = {}) {
   const match = {};
   const created = dateRange(query);
@@ -259,10 +305,10 @@ export async function getTransactionReport(query = {}) {
   }
 
   const orders = await FoodOrder.find({ ...match, $and: and })
-    .select('order_id storeId customerName pricing payment orderStatus riderEarning platformProfit createdAt')
+    .select('order_id storeId customerName customerPhone pricing payment orderStatus riderEarning platformProfit createdAt')
     .populate('storeId', 'storeName')
     .sort({ createdAt: -1 })
-    .limit(Math.min(Math.max(parseInt(query.limit, 10) || 1000, 1), 5000))
+    .limit(REPORT_CAP)
     .lean();
   const ledger = await ledgerFor(orders.map((o) => o._id));
 
@@ -288,7 +334,7 @@ export async function getTransactionReport(query = {}) {
       id: order._id,
       orderId: order.order_id || String(order._id),
       store: order.storeId?.storeName || 'N/A',
-      customerName: order.customerName || 'Customer',
+      customerName: order.customerName || order.customerPhone || 'Customer',
       totalItemAmount: money(p.subtotal),
       couponDiscount: money(p.discount),
       vatTax: money(p.tax),
@@ -297,11 +343,19 @@ export async function getTransactionReport(query = {}) {
       orderAmount: total,
       status: refunded ? 'refunded' : cancelled ? 'cancelled' : delivered ? 'delivered' : (tx?.status || order.payment?.status || order.orderStatus),
       orderStatus: order.orderStatus,
+      paymentMethod: order.payment?.method || '',
+      createdAt: order.createdAt,
     };
   });
   for (const key of Object.keys(summary)) summary[key] = money(summary[key]);
 
-  return { transactions, summary, filters: await filterOptions() };
+  // The cards and counts cover every matching order; ?status= and the page only narrow the table
+  const statusCounts = { all: transactions.length, delivered: 0, cancelled: 0, refunded: 0, pending: 0 };
+  for (const t of transactions) statusCounts[TX_BUCKET[t.status] || 'pending'] += 1;
+  const wanted = String(query.status || '').toLowerCase();
+  const shown = TX_BUCKETS.includes(wanted) ? transactions.filter((t) => (TX_BUCKET[t.status] || 'pending') === wanted) : transactions;
+  const paged = pageOf(shown, query);
+  return { transactions: paged.rows, total: shown.length, page: paged.page, pageSize: paged.pageSize, pages: paged.pages, summary, statusCounts, filters: await filterOptions() };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -310,26 +364,24 @@ export async function getTransactionReport(query = {}) {
 
 /** Per store: menu items it sells, delivered orders and their value, discounts, commission, tax, and ratings. */
 export async function getStoreReport(query = {}) {
-  const limit = Math.min(Math.max(parseInt(query.limit, 10) || 1000, 1), 5000);
-  const page = Math.max(parseInt(query.page, 10) || 1, 1);
-  const skip = (page - 1) * limit;
-
   const storeFilter = {};
-  const status = String(query.all || '').trim().toLowerCase();
+  const status = String(query.all || query.status || '').trim().toLowerCase();
   if (status === 'active') Object.assign(storeFilter, { approvalStatus: 'Approved', isActive: { $ne: false } });
   else if (status === 'inactive') storeFilter.$or = [{ approvalStatus: { $ne: 'Approved' } }, { isActive: false }];
-  if (isId(query.zone)) storeFilter.zoneId = new mongoose.Types.ObjectId(String(query.zone));
+  if (isId(query.store)) storeFilter._id = new mongoose.Types.ObjectId(String(query.store));
+  const zoneStoreIds = isId(query.zone) ? await storeIdsFor({ zone: query.zone }) : null;
+  if (zoneStoreIds) storeFilter._id = storeFilter._id ? { $in: zoneStoreIds.filter((id) => String(id) === String(storeFilter._id)) } : { $in: zoneStoreIds };
   if (String(query.search || '').trim()) {
     const regex = { $regex: escapeRegex(String(query.search).trim()), $options: 'i' };
     storeFilter.$and = [{ $or: [{ storeName: regex }, { city: regex }, { code: regex }] }];
   }
 
-  const [stores, total] = await Promise.all([
-    FoodStore.find(storeFilter).sort({ createdAt: -1 }).skip(skip).limit(limit).select('storeName code city approvalStatus isActive zoneId').populate('zoneId', 'name zoneName').lean(),
-    FoodStore.countDocuments(storeFilter),
-  ]);
+  const stores = await FoodStore.find(storeFilter).sort({ storeName: 1 }).limit(REPORT_CAP).select('storeName code city approvalStatus isActive').lean();
+  const { places } = await placesOfStores();
+  const filters = await filterOptions();
+  const empty = { totalOrders: 0, totalAmount: 0, totalDiscount: 0, totalCommission: 0, totalTax: 0, averageRating: 0, activeStores: 0 };
   const storeIds = stores.map((s) => s._id);
-  if (!storeIds.length) return { stores: [], total, page, limit, filters: await filterOptions() };
+  if (!storeIds.length) return { stores: [], total: 0, page: 1, pageSize: 25, pages: 1, summary: empty, filters };
 
   const orderMatch = { storeId: { $in: storeIds }, orderStatus: 'delivered', ...SALE_PAYMENT };
   const created = dateRange(query);
@@ -353,64 +405,143 @@ export async function getStoreReport(query = {}) {
         },
       },
     ]),
+    // ratings given in the same period (by the date the order was placed)
     FoodOrder.aggregate([
-      { $match: { storeId: { $in: storeIds }, 'ratings.store.rating': { $gte: 1 } } },
+      { $match: { storeId: { $in: storeIds }, 'ratings.store.rating': { $gte: 1 }, ...(created ? { createdAt: created } : {}) } },
       { $group: { _id: '$storeId', avg: { $avg: '$ratings.store.rating' }, n: { $sum: 1 } } },
     ]),
   ]);
   const menuOf = new Map(menu.map((m) => [String(m._id), m.n]));
-  const salesOf = new Map(sales.map((s) => [String(s._id), s]));
+  const salesOf = new Map(sales.map((x) => [String(x._id), x]));
   const ratingOf = new Map(ratings.map((r) => [String(r._id), r]));
 
-  return {
-    stores: stores.map((store, index) => {
-      const key = String(store._id);
-      const s = salesOf.get(key) || {};
-      const r = ratingOf.get(key);
-      return {
-        _id: store._id,
-        sl: skip + index + 1,
-        storeName: store.storeName || '',
-        code: store.code || '',
-        city: store.city || '',
-        totalFood: menuOf.get(key) || 0,
-        totalOrder: s.orders || 0,
-        // formatted like Jharkhand's report (the page and its exports show these strings)
-        totalOrderAmount: rupees(s.amount),
-        totalDiscountGiven: rupees(s.discount),
-        totalAdminCommission: rupees(s.commission),
-        totalVATTAX: rupees(s.tax),
-        averageRatings: r ? Math.round(r.avg * 10) / 10 : 0,
-        reviews: r?.n || 0,
-        status: store.approvalStatus === 'Approved' && store.isActive !== false ? 'active' : String(store.approvalStatus || 'pending').toLowerCase(),
-        zoneName: store.zoneId?.name || store.zoneId?.zoneName || '',
-      };
-    }),
-    total,
-    page,
-    limit,
-    filters: await filterOptions(),
+  let rows = stores.map((store) => {
+    const key = String(store._id);
+    const x = salesOf.get(key) || {};
+    const r = ratingOf.get(key);
+    return {
+      _id: store._id,
+      storeName: store.storeName || '',
+      code: store.code || '',
+      city: store.city || '',
+      zoneName: places.get(key)?.zoneName || '',
+      area: places.get(key)?.area || '',
+      zoneId: places.get(key)?.zoneId || '',
+      status: store.approvalStatus === 'Approved' && store.isActive !== false ? 'active' : String(store.approvalStatus || 'pending').toLowerCase(),
+      totalFood: menuOf.get(key) || 0,
+      totalOrder: x.orders || 0,
+      totalOrderAmount: money(x.amount),
+      totalDiscountGiven: money(x.discount),
+      totalAdminCommission: money(x.commission),
+      totalVATTAX: money(x.tax),
+      averageRatings: r ? Math.round(r.avg * 10) / 10 : 0,
+      reviews: r?.n || 0,
+    };
+  });
+  const sort = String(query.sort || 'amount');
+  const by = { amount: (a, b) => b.totalOrderAmount - a.totalOrderAmount, orders: (a, b) => b.totalOrder - a.totalOrder, rating: (a, b) => b.averageRatings - a.averageRatings, name: (a, b) => a.storeName.localeCompare(b.storeName) };
+  rows = rows.sort(by[sort] || by.amount).map((row, i) => ({ ...row, sl: i + 1 }));
+
+  const rated = rows.filter((r) => r.reviews > 0);
+  const summary = {
+    totalOrders: rows.reduce((n, r) => n + r.totalOrder, 0),
+    totalAmount: money(rows.reduce((n, r) => n + r.totalOrderAmount, 0)),
+    totalDiscount: money(rows.reduce((n, r) => n + r.totalDiscountGiven, 0)),
+    totalCommission: money(rows.reduce((n, r) => n + r.totalAdminCommission, 0)),
+    totalTax: money(rows.reduce((n, r) => n + r.totalVATTAX, 0)),
+    averageRating: rated.length ? Math.round((rated.reduce((n, r) => n + r.averageRatings * r.reviews, 0) / rated.reduce((n, r) => n + r.reviews, 0)) * 10) / 10 : 0,
+    activeStores: rows.filter((r) => r.status === 'active').length,
   };
+  const paged = pageOf(rows, query);
+  return { stores: paged.rows, total: rows.length, page: paged.page, pageSize: paged.pageSize, pages: paged.pages, summary, filters };
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Order Report
+// Tax Report
 // ---------------------------------------------------------------------------------------------------------------
 
-/** The order report's status buckets (the page's status cards). */
-const displayStatusOf = (order) => {
-  if (order.payment?.status === 'refunded' || order.payment?.refund?.status === 'processed') return 'Refunded';
-  if (order.payment?.status === 'failed') return 'Payment Failed';
-  const s = order.orderStatus;
-  if (CANCELLED.includes(s)) return 'Canceled';
-  if (s === 'delivered') return 'Delivered';
-  if (['picked_up', 'reached_drop'].includes(s)) return 'Food On The Way';
-  if (['preparing', 'ready_for_pickup', 'reached_pickup'].includes(s)) return order.kitchen?.acceptedAt && s === 'preparing' && !order.kitchen?.stage ? 'Accepted' : 'Processing';
-  if (order.scheduledAt && new Date(order.scheduledAt) > new Date()) return 'Scheduled';
-  return 'Pending';
+const taxMatch = (query, extra = {}) => {
+  const match = { orderStatus: 'delivered', ...SALE_PAYMENT, ...extra };
+  const created = dateRange(query);
+  if (created) match.createdAt = created;
+  return match;
 };
 
-/** Orders in the period, mapped to the report's rows; filter choices come from the orders themselves. */
+/** Tax collected on delivered orders, per store, with the order value and the average tax rate. */
+export async function getTaxReport(query = {}) {
+  const match = taxMatch(query);
+  const storeIds = await storeIdsFor(query);
+  if (storeIds) match.storeId = { $in: storeIds };
+  const rows = await FoodOrder.aggregate([
+    { $match: match },
+    { $group: { _id: '$storeId', orders: { $sum: 1 }, itemTotal: { $sum: { $ifNull: ['$pricing.subtotal', 0] } }, tax: { $sum: { $ifNull: ['$pricing.tax', 0] } }, total: { $sum: { $ifNull: ['$pricing.total', 0] } } } },
+  ]);
+  const names = new Map((await FoodStore.find({ _id: { $in: rows.map((r) => r._id) } }).select('storeName city').lean()).map((st) => [String(st._id), st]));
+  let reports = rows.map((r) => ({
+    id: r._id,
+    incomeSource: names.get(String(r._id))?.storeName || 'Unknown store',
+    city: names.get(String(r._id))?.city || '',
+    orderCount: r.orders,
+    itemTotal: money(r.itemTotal),
+    totalTax: money(r.tax),
+    totalIncome: money(r.total),
+    taxRate: r.itemTotal > 0 ? Math.round((r.tax / r.itemTotal) * 1000) / 10 : 0,
+  }));
+  const term = String(query.search || '').trim().toLowerCase();
+  if (term) reports = reports.filter((r) => r.incomeSource.toLowerCase().includes(term) || r.city.toLowerCase().includes(term));
+  reports.sort((a, b) => b.totalTax - a.totalTax);
+  const stats = {
+    stores: reports.length,
+    orders: reports.reduce((n, r) => n + r.orderCount, 0),
+    itemTotal: money(reports.reduce((n, r) => n + r.itemTotal, 0)),
+    totalTax: money(reports.reduce((n, r) => n + r.totalTax, 0)),
+    totalIncome: money(reports.reduce((n, r) => n + r.totalIncome, 0)),
+  };
+  const paged = pageOf(reports.map((r, i) => ({ ...r, sl: i + 1 })), query);
+  return { reports: paged.rows, total: reports.length, page: paged.page, pageSize: paged.pageSize, pages: paged.pages, stats, filters: await filterOptions() };
+}
+
+/** One store's delivered orders and the tax on each, for the same period. */
+export async function getTaxReportDetail(storeId, query = {}) {
+  if (!isId(storeId)) throw new ValidationError('Invalid store ID');
+  const orders = await FoodOrder.find(taxMatch(query, { storeId: new mongoose.Types.ObjectId(String(storeId)) }))
+    .select('order_id pricing createdAt')
+    .sort({ createdAt: -1 })
+    .limit(REPORT_CAP)
+    .lean();
+  const store = await FoodStore.findById(storeId).select('storeName').lean();
+  const rows = orders.map((o) => ({
+    id: o._id,
+    orderId: o.order_id || String(o._id),
+    itemTotal: money(o.pricing?.subtotal),
+    taxAmount: money(o.pricing?.tax),
+    totalAmount: money(o.pricing?.total),
+    date: o.createdAt,
+  }));
+  return {
+    storeName: store?.storeName || 'Unknown store',
+    totalTax: money(rows.reduce((n, r) => n + r.taxAmount, 0)),
+    totalAmount: money(rows.reduce((n, r) => n + r.totalAmount, 0)),
+    orders: rows,
+  };
+}
+
+/** The order report's status buckets (the page's status cards), named as in the All Orders page. */
+export const ORDER_STATUS_LABELS = ['Scheduled', 'Placed', 'Confirmed', 'Preparing', 'Ready', 'Out For Delivery', 'Delivered', 'Cancelled', 'Payment Failed', 'Refunded'];
+const displayStatusOf = (order) => {
+  if (order.payment?.status === 'refunded' || order.payment?.refund?.status === 'processed') return 'Refunded';
+  const s = order.orderStatus;
+  if (CANCELLED.includes(s)) return 'Cancelled';
+  if (order.payment?.status === 'failed') return 'Payment Failed';
+  if (s === 'delivered') return 'Delivered';
+  if (['picked_up', 'reached_drop'].includes(s)) return 'Out For Delivery';
+  if (['ready_for_pickup', 'reached_pickup'].includes(s)) return 'Ready';
+  if (s === 'preparing') return 'Preparing';
+  if (s === 'confirmed') return order.scheduledAt && new Date(order.scheduledAt) > new Date() ? 'Scheduled' : 'Confirmed';
+  return order.scheduledAt && new Date(order.scheduledAt) > new Date() ? 'Scheduled' : 'Placed';
+};
+
+/** Orders in the period (any date range, store, zone, customer, status or search), with counts and money for all of them. */
 export async function getOrderReport(query = {}) {
   const match = {};
   const created = dateRange(query);
@@ -420,25 +551,28 @@ export async function getOrderReport(query = {}) {
   if (isId(query.customer)) match.userId = new mongoose.Types.ObjectId(String(query.customer));
 
   const orders = await FoodOrder.find(match)
-    .select('order_id storeId userId customerName zoneId pricing payment orderStatus kitchen.acceptedAt kitchen.stage scheduledAt createdAt')
-    .populate('storeId', 'storeName zoneId')
+    .select('order_id storeId userId customerName customerPhone pricing payment orderStatus scheduledAt createdAt')
+    .populate('storeId', 'storeName')
     .sort({ createdAt: -1 })
-    .limit(Math.min(Math.max(parseInt(query.limit, 10) || 5000, 1), 10000))
+    .limit(REPORT_CAP)
     .lean();
 
+  const { places } = await placesOfStores();
   const customers = new Map();
-  const rows = orders.map((order) => {
+  let rows = orders.map((order) => {
     const p = order.pricing || {};
     const customerId = order.userId ? String(order.userId) : '';
-    if (customerId && !customers.has(customerId)) customers.set(customerId, order.customerName || 'Customer');
+    const customerName = order.customerName || order.customerPhone || 'Customer';
+    if (customerId && !customers.has(customerId)) customers.set(customerId, customerName);
     return {
       id: order._id,
       orderId: order.order_id || String(order._id),
       storeId: order.storeId?._id ? String(order.storeId._id) : '',
       store: order.storeId?.storeName || '',
       customerId,
-      customerName: order.customerName || 'Customer',
-      zoneId: String(order.zoneId || order.storeId?.zoneId || ''),
+      customerName,
+      zoneId: places.get(String(order.storeId?._id || ''))?.zoneId || '',
+      paymentMethod: order.payment?.method || '',
       totalItemAmount: money(p.subtotal),
       couponDiscount: money(p.discount),
       vatTax: money(p.tax),
@@ -450,12 +584,35 @@ export async function getOrderReport(query = {}) {
     };
   });
 
+  const term = String(query.search || '').trim().toLowerCase();
+  if (term) rows = rows.filter((r) => [r.orderId, r.store, r.customerName].some((v) => String(v || '').toLowerCase().includes(term)));
+  if (isId(query.zone)) rows = rows.filter((r) => r.zoneId === String(query.zone));
+
+  // Counts and money cover everything the filters above select; ?status= and the page only narrow the table
+  const statusCounts = Object.fromEntries(ORDER_STATUS_LABELS.map((label) => [label, 0]));
+  let deliveredAmount = 0;
+  let grossAmount = 0;
+  for (const r of rows) {
+    statusCounts[r.orderStatus] += 1;
+    if (r.orderStatus === 'Delivered') deliveredAmount += r.totalAmount;
+    if (!['Cancelled', 'Payment Failed', 'Refunded'].includes(r.orderStatus)) grossAmount += r.totalAmount;
+  }
+  const wanted = ORDER_STATUS_LABELS.find((label) => label.toLowerCase() === String(query.status || '').trim().toLowerCase());
+  const shown = wanted ? rows.filter((r) => r.orderStatus === wanted) : rows;
+  const paged = pageOf(shown, query);
+
   const options = await filterOptions();
   return {
-    orders: rows,
+    orders: paged.rows,
+    total: shown.length,
+    page: paged.page,
+    pageSize: paged.pageSize,
+    pages: paged.pages,
+    statusCounts,
+    summary: { orders: rows.length, deliveredAmount: money(deliveredAmount), grossAmount: money(grossAmount) },
     filters: {
       ...options,
-      customers: [...customers.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+      customers: [...customers.entries()].map(([id, name]) => ({ id, name })).sort((x, y) => x.name.localeCompare(y.name)),
     },
   };
 }

@@ -140,15 +140,16 @@ html:not(.dark)
   font-weight: 400;
 }
 
-/* Keep the room left for icons (search icon on the left, chevron on the right) and fixed heights */
-.jr-admin :is(input, select, textarea)[class*="pl-"] {
+/* Keep the room left for icons (search icon on the left, chevron on the right) and fixed heights. (The attribute is
+   repeated so these beat the padding rule above; without that, text is cut off inside fixed-height fields.) */
+.jr-admin :is(input, select, textarea)[class*="pl-"][class*="pl-"][class*="pl-"] {
   padding-left: revert-layer;
 }
-.jr-admin :is(input, select, textarea)[class*="pr-"] {
+.jr-admin :is(input, select, textarea)[class*="pr-"][class*="pr-"][class*="pr-"] {
   padding-right: revert-layer;
 }
-.jr-admin :is(input, select)[class*=" h-"],
-.jr-admin :is(input, select)[class^="h-"] {
+.jr-admin :is(input, select)[class*=" h-"][class*=" h-"][class*=" h-"],
+.jr-admin :is(input, select)[class^="h-"][class^="h-"][class^="h-"] {
   padding-top: revert-layer;
   padding-bottom: revert-layer;
 }
@@ -233,4 +234,21 @@ html:not(.dark) .jr-admin thead {
 }
 html:not(.dark) .jr-admin tbody tr {
   border-color: #f1f5f9; /* slate-100 */
+}
+
+/* ---- Super admin: a still page ----------------------------------------------------------------- */
+
+/* The window can't be bounced or dragged past its edges by the trackpad (the top bar and sidebar stay put) */
+html:has(.superadmin-theme),
+html:has(.superadmin-theme) body {
+  overscroll-behavior: none;
+}
+/* Nothing can push the page sideways (wide tables scroll inside their own box) */
+.superadmin-theme .jr-admin {
+  overflow-x: clip;
+}
+/* The page area already sits below the 64px top bar, so a full-height page must not add those 64px again */
+.superadmin-theme .jr-admin > .min-h-screen {
+  min-height: calc(100vh - 4rem);
+  min-height: calc(100dvh - 4rem);
 }

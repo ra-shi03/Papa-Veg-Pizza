@@ -12,7 +12,7 @@ import { FoodStoreDelayAlertSettings } from '../models/storeDelayAlertSettings.m
 // runs without the job queue, so a sweep once a minute (sweepStoreDelayAlerts, started in server.js) does the same.
 
 const ADMIN_LINK = '/food/superadmin/orders';
-const UNACCEPTED = ['created', 'confirmed']; // placed, the store has not started it
+const UNACCEPTED = ['created']; // placed and not yet accepted (accepting moves it to confirmed; bulk orders start confirmed)
 const SCHEDULED_LEAD_MS = 15 * 60 * 1000; // a scheduled order is due for acceptance 15 minutes before its slot
 
 const normalizeDevicePlatform = (value) => {
@@ -127,12 +127,18 @@ export async function testStoreDelayAlertDevice(deviceId, delaySeconds = 0) {
   if (!device || !device.isActive) throw new ValidationError('Active device not found.');
   const safeDelaySeconds = Math.min(10, Math.max(0, Math.trunc(Number(delaySeconds) || 0)));
   if (safeDelaySeconds > 0) await new Promise((resolve) => setTimeout(resolve, safeDelaySeconds * 1000));
-  const response = await sendPushNotification([device.token], {
-    title: 'Store delay alert test',
-    body: `Test notification sent to ${device.name}.`,
-    dataOnly: false,
-    data: { type: 'store_delay_alert_test', link: '/food/superadmin/system/store-delay-alerts' },
-  });
+  let response;
+  try {
+    response = await sendPushNotification([device.token], {
+      title: 'Store delay alert test',
+      body: `Test notification sent to ${device.name}.`,
+      dataOnly: false,
+      data: { type: 'store_delay_alert_test', link: '/food/superadmin/system/store-delay-alerts' },
+    });
+  } catch (error) {
+    logger.warn(`Store delay alert test failed: ${error.message}`);
+    throw new ValidationError('Push notifications are not set up on the server (Firebase service account).');
+  }
   if (!response.successCount) throw new ValidationError(response.results?.[0]?.error || 'Test notification could not be delivered.');
   return response;
 }
@@ -180,13 +186,25 @@ export async function sweepStoreDelayAlerts() {
     const claimed = await FoodOrder.updateOne({ _id: order._id, storeDelayAlertAt: null }, { $set: { storeDelayAlertAt: new Date() } });
     if (!claimed.modifiedCount) continue; // another process reported it
     const name = storeName.get(String(order.storeId)) || 'A store';
-    const response = await sendPushNotification(devices.map((device) => device.token), {
-      title: 'Store is not responding',
-      body: `${name} has not accepted order #${order.order_id || order._id} within ${settings.delayMinutes} minutes.`,
-      dataOnly: false,
-      data: { type: 'store_response_delay', orderId: String(order._id), storeId: String(order.storeId || ''), link: ADMIN_LINK },
-    });
+    let response;
+    try {
+      response = await sendPushNotification(devices.map((device) => device.token), {
+        title: 'Store is not responding',
+        body: `${name} has not accepted order #${order.order_id || order._id} within ${settings.delayMinutes} minutes.`,
+        dataOnly: false,
+        data: { type: 'store_response_delay', orderId: String(order._id), storeId: String(order.storeId || ''), link: ADMIN_LINK },
+      });
+    } catch (error) {
+      // Firebase unreachable / not set up: free the order so the next sweep tries again instead of losing the alert
+      await FoodOrder.updateOne({ _id: order._id }, { $set: { storeDelayAlertAt: null } });
+      logger.error(`Store delay alert for ${order.order_id || order._id} not sent: ${error.message}`);
+      continue;
+    }
     (response.results || []).filter((r) => !r.ok && r.remove).forEach((r) => invalidTokens.add(r.token));
+    if (!response.successCount) {
+      await FoodOrder.updateOne({ _id: order._id }, { $set: { storeDelayAlertAt: null } });
+      continue;
+    }
     alerted += 1;
   }
 
@@ -202,4 +220,45 @@ export async function sweepStoreDelayAlerts() {
     logger.warn(`Store delay alerts: ${invalidTokens.size} device token(s) rejected and switched off`);
   }
   return { alerted };
+}
+
+/**
+ * What the page shows besides the settings: orders waiting for a store right now (and for how long), and the orders
+ * admins were already alerted about. Read only.
+ */
+export async function getStoreDelayAlertActivity() {
+  const settings = await getSettingsDocument();
+  const delayMs = Math.max(1, Number(settings.delayMinutes || 5)) * 60 * 1000;
+  const now = Date.now();
+  const select = 'order_id storeId createdAt scheduledAt orderStatus storeDelayAlertAt pricing.total';
+  const [waitingRows, alertedRows] = await Promise.all([
+    FoodOrder.find({
+      orderStatus: { $in: UNACCEPTED },
+      'kitchen.acceptedAt': null,
+      createdAt: { $gte: new Date(now - 24 * 60 * 60 * 1000) },
+      $or: [{ 'payment.method': { $in: ['cash', 'wallet', 'razorpay_qr'] } }, { 'payment.status': { $in: ['paid', 'authorized'] } }],
+    }).select(select).sort({ createdAt: 1 }).limit(50).lean(),
+    FoodOrder.find({ storeDelayAlertAt: { $ne: null } }).select(`${select} kitchen.acceptedAt`).sort({ storeDelayAlertAt: -1 }).limit(20).lean(),
+  ]);
+  const ids = [...new Set([...waitingRows, ...alertedRows].map((o) => String(o.storeId || '')).filter(Boolean))];
+  const stores = await FoodStore.find({ _id: { $in: ids } }).select('storeName').lean();
+  const storeName = new Map(stores.map((s) => [String(s._id), s.storeName]));
+  const shape = (o) => ({
+    id: String(o._id),
+    orderId: o.order_id || String(o._id),
+    store: storeName.get(String(o.storeId)) || 'Store',
+    total: Number(o.pricing?.total || 0),
+    status: o.orderStatus,
+    placedAt: o.createdAt,
+    alertedAt: o.storeDelayAlertAt || null,
+    accepted: Boolean(o.kitchen?.acceptedAt),
+  });
+  return {
+    delayMinutes: Number(settings.delayMinutes || 5),
+    waiting: waitingRows.map((o) => {
+      const waitedMs = now - responseWindowStart(o);
+      return { ...shape(o), waitedMinutes: Math.max(0, Math.floor(waitedMs / 60000)), overdue: waitedMs >= delayMs };
+    }),
+    alerted: alertedRows.map(shape),
+  };
 }

@@ -210,14 +210,8 @@ export default function UserRouter() {
           <Route path="account/coupons" element={<Coupons />} />
           <Route path="account/coupons/all" element={<Coupons />} />
           <Route path="profile/coupons" element={<Coupons />} />
-          <Route
-            path="profile/about"
-            element={
-              <ProtectedRoute requiredRole="user" loginPath="/user/auth/login">
-                <About />
-              </ProtectedRoute>
-            }
-          />
+          {/* About Us is public, like the policy pages: guests see it from the account menu too */}
+          <Route path="profile/about" element={<About />} />
 
           <Route
             path="profile/report-safety-emergency"
@@ -256,6 +250,9 @@ export default function UserRouter() {
           {/* Public Legal Policies (stay public) */}
           <Route path="account/terms" element={<Terms />} />
           <Route path="account/privacy" element={<Privacy />} />
+          {/* the sign-in page, footer and About page link to these */}
+          <Route path="profile/terms" element={<Terms />} />
+          <Route path="profile/privacy" element={<Privacy />} />
           <Route path="account/faqs" element={<FAQ />} />
           <Route path="account/nutrition" element={<Nutrition />} />
           <Route path="profile/refund" element={<Refund />} />

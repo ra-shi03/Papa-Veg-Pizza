@@ -107,7 +107,7 @@ const toMarkdownish = (raw) =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'");
 
-function splitSections(content) {
+function splitSections(content, introTitle = "Terms & Conditions") {
   const lines = toMarkdownish(String(content || "").trim()).split(/\r?\n/);
   const sections = [];
   let current = null;
@@ -124,7 +124,7 @@ function splitSections(content) {
       continue;
     }
     if (!current) {
-      current = { title: "Terms & Conditions", items: [] };
+      current = { title: introTitle, items: [] };
       sections.push(current);
     }
     current.items.push(trimmed.replace(/^[-*•▪]\s+/, ""));
@@ -133,6 +133,11 @@ function splitSections(content) {
 }
 
 export const DEFAULT_TERMS_SECTIONS = splitSections(DEFAULT_TERMS_TEXT);
+
+/** Any other policy (privacy ...): the same accordion sections, and none when nothing is published. */
+export function parseLegalSections(content, introTitle = "Overview") {
+  return content && typeof content === "string" && content.trim() ? splitSections(content, introTitle) : [];
+}
 
 /**
  * Parses raw text or HTML from backend into structured accordion sections

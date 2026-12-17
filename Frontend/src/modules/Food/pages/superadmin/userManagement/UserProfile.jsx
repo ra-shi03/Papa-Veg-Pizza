@@ -60,7 +60,7 @@ export default function UserProfile() {
 
   return (
     <div className="p-4 lg:p-6 space-y-4 max-w-7xl mx-auto">
-      <button onClick={() => navigate("/food/superadmin/customers/list")} className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"><ArrowLeft size={13} />Customers</button>
+      <button onClick={() => navigate("/food/superadmin/customers")} className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer"><ArrowLeft size={13} />Customers</button>
       {loading && <p className="text-xs text-zinc-400 inline-flex items-center gap-2"><Loader2 size={13} className="animate-spin" />Loading...</p>}
       {!loading && !customer && <p className="text-xs text-zinc-400 font-semibold">Pick a customer from the list.</p>}
       {customer && (

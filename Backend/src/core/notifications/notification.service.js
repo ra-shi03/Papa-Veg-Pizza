@@ -29,8 +29,10 @@ const ensureObjectId = (value, fieldName) => {
 };
 
 export const resolveNotificationOwnerFromRequest = (user = {}) => {
-    const ownerType = normalizeOwnerType(user?.role);
-    const ownerId = user?.userId || user?._id || null;
+    // A store manager reads the notices sent to their store (a broadcast to "Stores" is saved against the store)
+    const isStoreManager = String(user?.role || '').trim().replace(/-/g, '_').toUpperCase() === 'STORE_MANAGER';
+    const ownerType = isStoreManager ? 'STORE' : normalizeOwnerType(user?.role);
+    const ownerId = isStoreManager ? user?.storeId || null : user?.userId || user?._id || null;
 
     if (!ownerType || !ownerId) {
         throw new ValidationError('Authenticated notification owner not found');

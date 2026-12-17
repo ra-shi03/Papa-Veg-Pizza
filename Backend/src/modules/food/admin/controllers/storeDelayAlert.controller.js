@@ -32,3 +32,8 @@ export async function testDevice(req, res, next) {
   try { return sendResponse(res, 200, 'Test notification sent', await service.testStoreDelayAlertDevice(req.params.deviceId, req.body?.delaySeconds)); }
   catch (error) { next(error); }
 }
+
+export async function activity(req, res, next) {
+  try { return sendResponse(res, 200, 'Store delay alert activity fetched', await service.getStoreDelayAlertActivity()); }
+  catch (error) { next(error); }
+}

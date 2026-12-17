@@ -844,295 +844,175 @@ function formatTimeAgo(date) {
     return Math.floor(seconds) + ' seconds ago';
 }
 
-
-
-
-export async function getTaxReport(query = {}) {
-    const { fromDate, toDate, search } = query;
-    const match = {
-        orderStatus: 'delivered' // Typically tax is reported on delivered/completed orders
-    };
-
-    if (fromDate && toDate) {
-        match.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
-    }
-
-    if (search) {
-        // Search by order ID if provided (the readable id is order_id)
-        match.order_id = { $regex: String(search).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
-    }
-
-    // Aggregate tax by income source (Stores, Delivery, Platform)
-    // For now, we'll group by Store as the primary income source
-    const taxData = await FoodOrder.aggregate([
-        { $match: match },
-        {
-            $group: {
-                _id: '$storeId',
-                totalIncome: { $sum: { $ifNull: ['$pricing.total', 0] } },
-                totalTax: { $sum: { $ifNull: ['$pricing.tax', 0] } },
-                orderCount: { $sum: 1 }
-            }
-        },
-        {
-            $lookup: {
-                from: 'food_stores',
-                localField: '_id',
-                foreignField: '_id',
-                as: 'store'
-            }
-        },
-        { $unwind: { path: '$store', preserveNullAndEmptyArrays: true } },
-        {
-            $project: {
-                incomeSource: { $ifNull: ['$store.storeName', 'Unknown Store'] },
-                totalIncome: 1,
-                totalTax: 1,
-                orderCount: 1
-            }
-        },
-        { $sort: { totalTax: -1 } }
-    ]);
-
-    const stats = {
-        totalIncome: 0,
-        totalTax: 0
-    };
-
-    const reports = taxData.map((item, index) => {
-        stats.totalIncome += item.totalIncome;
-        stats.totalTax += item.totalTax;
-        return {
-            sl: index + 1,
-            id: item._id,
-            incomeSource: item.incomeSource,
-            totalIncome: `\u20B9${item.totalIncome.toFixed(2)}`,
-            totalTax: `\u20B9${item.totalTax.toFixed(2)}`,
-            orderCount: item.orderCount
-        };
-    });
-
-    return {
-        reports,
-        stats: {
-            totalIncome: `\u20B9${stats.totalIncome.toFixed(2)}`,
-            totalTax: `\u20B9${stats.totalTax.toFixed(2)}`
-        }
-    };
-}
-
-export async function getTaxReportDetail(storeId, query = {}) {
-    if (!storeId || !mongoose.Types.ObjectId.isValid(storeId)) {
-        throw new ValidationError('Invalid store ID');
-    }
-
-    const { fromDate, toDate } = query;
-    const match = {
-        storeId: new mongoose.Types.ObjectId(storeId),
-        orderStatus: 'delivered'
-    };
-
-    if (fromDate && toDate) {
-        match.createdAt = { $gte: new Date(fromDate), $lte: new Date(toDate) };
-    }
-
-    const orders = await FoodOrder.find(match)
-        .select('order_id pricing createdAt orderStatus')
-        .sort({ createdAt: -1 })
-        .lean();
-
-    const store = await FoodStore.findById(storeId).select('storeName').lean();
-
-    return {
-        storeName: store?.storeName || 'Unknown Store',
-        orders: orders.map(o => ({
-            id: o._id,
-            orderId: o.order_id || String(o._id),
-            totalAmount: `\u20B9${(o.pricing?.total || 0).toFixed(2)}`,
-            taxAmount: `\u20B9${(o.pricing?.tax || 0).toFixed(2)}`,
-            date: o.createdAt
-        }))
-    };
-}
-
 // ----- Customers / Users (admin) -----
 // Customers a caller may see: everyone for a super admin (storeIds null), otherwise only customers
 // who have ordered from one of the given stores (the caller's franchise).
 const customerIdsForStores = async (storeIds) =>
     storeIds === null ? null : FoodOrder.distinct('userId', { storeId: { $in: storeIds }, userId: { $ne: null } });
 
+// A customer here is a real account: it signed in with OTP (customer role, lastLoginAt set, not deleted).
+// The account holds only the mobile number; the name, email and photo are on its profile.
+const signedInCustomers = async () => {
+    const role = await Role.findOne({ code: 'CUSTOMER' }).select('_id').lean();
+    return { primaryRole: role?._id ?? null, lastLoginAt: { $ne: null }, isDeleted: { $ne: true } };
+};
+
+// Dates picked in the panel are Indian calendar days, whatever the server's own time zone is.
+const istDay = (value) => {
+    const start = new Date(`${String(value || '').slice(0, 10)}T00:00:00+05:30`);
+    return Number.isNaN(start.getTime()) ? null : { $gte: start, $lt: new Date(start.getTime() + 86400000) };
+};
+
+const customerPipeline = (match, storeIds) => [
+    { $match: match },
+    { $lookup: { from: Profile.collection.name, localField: '_id', foreignField: 'userId', as: 'profile' } },
+    {
+        $lookup: {
+            from: FoodOrder.collection.name,
+            let: { uid: '$_id' },
+            pipeline: [
+                { $match: { $expr: { $eq: ['$userId', '$$uid'] }, ...(storeIds ? { storeId: { $in: storeIds.map((s) => new mongoose.Types.ObjectId(String(s))) } } : {}) } },
+                { $project: { _id: 0, createdAt: 1, orderStatus: 1, total: { $ifNull: ['$pricing.total', 0] } } }
+            ],
+            as: 'orders'
+        }
+    },
+    {
+        $addFields: {
+            profile: { $arrayElemAt: ['$profile', 0] },
+            totalOrder: { $size: '$orders' },
+            lastOrderAt: { $max: '$orders.createdAt' },
+            // money actually spent: delivered orders only
+            totalOrderAmount: { $sum: { $map: { input: '$orders', as: 'o', in: { $cond: [{ $eq: ['$$o.orderStatus', 'delivered'] }, '$$o.total', 0] } } } },
+            isActiveNow: { $and: [{ $ne: ['$isActive', false] }, { $ne: ['$isBlocked', true] }] }
+        }
+    },
+    {
+        $addFields: {
+            fullName: { $trim: { input: { $concat: [{ $ifNull: ['$profile.firstName', ''] }, ' ', { $ifNull: ['$profile.lastName', ''] }] } } },
+            contactEmail: { $ifNull: ['$profile.email', { $ifNull: ['$email', ''] }] }
+        }
+    }
+];
+
+const toCustomerRow = (u) => ({
+    id: u._id,
+    _id: u._id,
+    name: u.fullName || '',
+    email: u.contactEmail || '',
+    phone: u.mobile || '',
+    profileImage: String(u.profile?.profilePhoto || '').replace(/^`+|`+$/g, '').trim(),
+    countryCode: '+91',
+    status: u.isActiveNow,
+    isActive: u.isActiveNow,
+    isVerified: u.mobileVerified === true,
+    totalOrder: u.totalOrder,
+    totalOrders: u.totalOrder,
+    totalOrderAmount: u.totalOrderAmount,
+    lastOrderAt: u.lastOrderAt || null,
+    lastLoginAt: u.lastLoginAt || null,
+    joiningDate: u.createdAt,
+    createdAt: u.createdAt,
+    updatedAt: u.updatedAt
+});
+
+const CUSTOMER_SORTS = {
+    newest: { createdAt: -1 },
+    oldest: { createdAt: 1 },
+    'name-asc': { unnamed: 1, sortName: 1, createdAt: -1 },
+    'name-desc': { unnamed: 1, sortName: -1, createdAt: -1 },
+    orders: { totalOrder: -1, createdAt: -1 },
+    spent: { totalOrderAmount: -1, createdAt: -1 },
+    'recent-order': { lastOrderAt: -1, createdAt: -1 }
+};
+
 export async function getCustomers(query = {}, { storeIds = null } = {}) {
     const limit = Math.min(Math.max(parseInt(query.limit, 10) || 50, 1), 1000);
     const page = Math.max(parseInt(query.page, 10) || 1, 1);
-    const skip = (page - 1) * limit;
 
-    // Customer accounts are identified by their primary role (User has no `role` field).
-    const customerRole = await Role.findOne({ code: 'CUSTOMER' }).select('_id').lean();
-    const filter = { primaryRole: customerRole?._id ?? null };
+    const scope = await signedInCustomers();
     const allowedIds = await customerIdsForStores(storeIds);
-    if (allowedIds) filter._id = { $in: allowedIds };
+    if (allowedIds) scope._id = { $in: allowedIds };
 
-    if (query.status) {
-        if (String(query.status) === 'active') filter.isActive = true;
-        if (String(query.status) === 'inactive') filter.isActive = false;
+    const filters = [];
+    if (query.status === 'active') filters.push({ isActiveNow: true });
+    if (query.status === 'inactive') filters.push({ isActiveNow: false });
+    if (query.orders === 'ordered') filters.push({ totalOrder: { $gt: 0 } });
+    if (query.orders === 'never') filters.push({ totalOrder: 0 });
+    const joined = query.joiningDate && istDay(query.joiningDate);
+    if (joined) filters.push({ createdAt: joined });
+    const ordered = query.orderDate && istDay(query.orderDate);
+    if (ordered) filters.push({ orders: { $elemMatch: { createdAt: ordered } } });
+    const search = String(query.search || '').trim().slice(0, 80);
+    if (search) {
+        const term = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+        filters.push({ $or: [{ fullName: term }, { contactEmail: term }, { mobile: term }] });
     }
 
-    if (query.joiningDate && String(query.joiningDate).trim()) {
-        const d = new Date(String(query.joiningDate));
-        if (!Number.isNaN(d.getTime())) {
-            const start = new Date(d);
-            start.setHours(0, 0, 0, 0);
-            const end = new Date(d);
-            end.setHours(23, 59, 59, 999);
-            filter.createdAt = { $gte: start, $lte: end };
+    const monthStart = new Date(`${new Date(Date.now() + 19800000).toISOString().slice(0, 7)}-01T00:00:00+05:30`);
+    const count = (when) => ({ $sum: { $cond: [when, 1, 0] } });
+
+    const [result] = await FoodUser.aggregate([
+        ...customerPipeline(scope, storeIds),
+        {
+            $facet: {
+                rows: [
+                    ...(filters.length ? [{ $match: { $and: filters } }] : []),
+                    { $addFields: { sortName: { $toLower: '$fullName' }, unnamed: { $eq: ['$fullName', ''] } } },
+                    { $sort: { ...(CUSTOMER_SORTS[query.sortBy] || CUSTOMER_SORTS.newest), _id: 1 } },
+                    { $skip: (page - 1) * limit },
+                    { $limit: limit }
+                ],
+                matched: [...(filters.length ? [{ $match: { $and: filters } }] : []), { $count: 'n' }],
+                // figures for all of the caller's customers, whatever is filtered
+                summary: [{
+                    $group: {
+                        _id: null,
+                        total: { $sum: 1 },
+                        active: count('$isActiveNow'),
+                        ordered: count({ $gt: ['$totalOrder', 0] }),
+                        newThisMonth: count({ $gte: ['$createdAt', monthStart] })
+                    }
+                }]
+            }
         }
-    }
-
-    if (query.search && String(query.search).trim()) {
-        const raw = String(query.search).trim().slice(0, 80);
-        const term = raw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        filter.$or = [
-            { name: { $regex: term, $options: 'i' } },
-            { email: { $regex: term, $options: 'i' } },
-            { phone: { $regex: term, $options: 'i' } }
-        ];
-    }
-
-    const sort = {};
-    const sortBy = String(query.sortBy || '').trim();
-    if (sortBy === 'name-asc') sort.name = 1;
-    else if (sortBy === 'name-desc') sort.name = -1;
-    else sort.createdAt = -1;
-
-    const [docs, total] = await Promise.all([
-        FoodUser.find(filter)
-            .sort(sort)
-            .skip(skip)
-            .limit(limit)
-            .select('name email phone countryCode isVerified isActive createdAt profileImage')
-            .lean(),
-        FoodUser.countDocuments(filter)
     ]);
 
-    const sanitizeUrl = (s) => {
-        if (!s) return '';
-        const str = String(s).trim();
-        return str.replace(/^`+|`+$/g, '').trim();
+    const { total: all = 0, active = 0, ordered: withOrders = 0, newThisMonth = 0 } = result.summary[0] || {};
+    return {
+        customers: result.rows.map(toCustomerRow),
+        total: result.matched[0]?.n || 0,
+        page,
+        limit,
+        summary: { total: all, active, suspended: all - active, ordered: withOrders, newThisMonth }
     };
-
-    const userIds = docs.map((u) => u._id).filter(Boolean);
-    const orderStats = userIds.length > 0
-        ? await FoodOrder.aggregate([
-            { $match: { userId: { $in: userIds }, ...(storeIds ? { storeId: { $in: storeIds } } : {}) } },
-            {
-                $group: {
-                    _id: '$userId',
-                    totalOrder: { $sum: 1 },
-                    totalOrderAmount: { $sum: { $ifNull: ['$pricing.total', 0] } },
-                    orderDates: { $push: '$createdAt' }
-                }
-            }
-        ])
-        : [];
-
-    const orderStatsMap = new Map(
-        orderStats.map((x) => [
-            String(x._id),
-            {
-                totalOrder: Number(x.totalOrder || 0),
-                totalOrderAmount: Number(x.totalOrderAmount || 0),
-                ordersList: (x.orderDates || []).slice(-200).map((date) => ({ date }))
-            }
-        ])
-    );
-
-    let customers = docs.map((u) => {
-        const stats = orderStatsMap.get(String(u._id)) || { totalOrder: 0, totalOrderAmount: 0 };
-        return ({
-            id: u._id,
-            _id: u._id,
-            name: u.name || 'Unnamed',
-            email: u.email || '',
-            phone: u.phone || '',
-            profileImage: sanitizeUrl(u.profileImage || ''),
-            countryCode: u.countryCode || '+91',
-            status: u.isActive !== false,
-            isActive: u.isActive !== false,
-            isVerified: u.isVerified === true,
-            totalOrder: stats.totalOrder,
-            totalOrderAmount: stats.totalOrderAmount,
-            joiningDate: u.createdAt,
-            ordersList: stats.ordersList || [],   // for the "ordered on" filter
-            createdAt: u.createdAt
-        });
-    });
-
-    const chooseFirst = parseInt(query.chooseFirst, 10);
-    if (Number.isFinite(chooseFirst) && chooseFirst > 0) {
-        customers = customers.slice(0, chooseFirst);
-    }
-
-    return { customers, total, page, limit };
 }
 
 export async function getCustomerById(id, { storeIds = null } = {}) {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
-    const customerRole = await Role.findOne({ code: 'CUSTOMER' }).select('_id').lean();
     // Only customer accounts, and for a franchise admin only customers of its stores
-    const exists = await FoodUser.exists({ _id: id, primaryRole: customerRole?._id ?? null });
-    if (!exists) return null;
     if (storeIds && !(await FoodOrder.exists({ userId: id, storeId: { $in: storeIds } }))) return null;
-    const u = await FoodUser.findById(id).select('-__v').lean();
-    if (!u) return null;
-    const customerObjectId = new mongoose.Types.ObjectId(id);
-    const orderStats = await FoodOrder.aggregate([
-        { $match: { userId: customerObjectId, ...(storeIds ? { storeId: { $in: storeIds } } : {}) } },
-        {
-            $group: {
-                _id: '$userId',
-                totalOrders: { $sum: 1 },
-                totalOrderAmount: { $sum: { $ifNull: ['$pricing.total', 0] } }
-            }
-        }
-    ]);
-    const stats = orderStats?.[0] || {};
-    const sanitizeUrl = (s) => {
-        if (!s) return '';
-        const str = String(s).trim();
-        return str.replace(/^`+|`+$/g, '').trim();
-    };
-    return {
-        id: u._id,
-        _id: u._id,
-        name: u.name || 'Unnamed',
-        email: u.email || '',
-        phone: u.phone || '',
-        profileImage: sanitizeUrl(u.profileImage || ''),
-        countryCode: u.countryCode || '+91',
-        status: u.isActive !== false,
-        isActive: u.isActive !== false,
-        isVerified: u.isVerified === true,
-        totalOrders: Number(stats.totalOrders || 0),
-        totalOrder: Number(stats.totalOrders || 0),
-        totalOrderAmount: Number(stats.totalOrderAmount || 0),
-        joiningDate: u.createdAt,
-        createdAt: u.createdAt,
-        updatedAt: u.updatedAt
-    };
+    const match = { ...(await signedInCustomers()), _id: new mongoose.Types.ObjectId(id) };
+    const [u] = await FoodUser.aggregate(customerPipeline(match, storeIds));
+    return u ? toCustomerRow(u) : null;
 }
 
+// Block or unblock a customer. Never touches staff, admin or rider accounts.
 export async function updateCustomerStatus(id, isActive) {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
-    const updatedDoc = await FoodUser.findByIdAndUpdate(
-        id,
-        { $set: { isActive: Boolean(isActive) } },
+    if (typeof isActive !== 'boolean') throw new ValidationError('isActive must be true or false');
+    const { primaryRole } = await signedInCustomers();
+    const updatedDoc = await FoodUser.findOneAndUpdate(
+        { _id: id, primaryRole },
+        { $set: { isActive, ...(isActive ? { isBlocked: false } : {}) } },
         { new: true }
     );
     if (!updatedDoc) return null;
     const updated = updatedDoc.toObject();
-    if (updated.isActive === false) {
-        await FoodRefreshToken.deleteMany({ userId: updated._id });
-    }
+    delete updated.password;
+    delete updated.fcmTokens;
+    delete updated.fcmTokenMobile;
+    if (!isActive) await FoodRefreshToken.deleteMany({ userId: updated._id });
     return updated;
 }
 
@@ -1898,13 +1778,50 @@ export async function upsertDeliveryEmergencyHelp(body = {}) {
     };
 }
 
+/** Customers who sign in by mobile OTP may have no name yet: show the name on the order, else their mobile number. */
+const reviewerName = (doc) => doc.userId?.name || doc.customerName || doc.userId?.mobile || doc.userId?.phone || 'Customer';
+
+/** Average and 1-5 star counts over every rating of one kind (not just the page that is shown). */
+async function ratingSummary(path, scope = {}) {
+    const [row] = await FoodOrder.aggregate([
+        { $match: { [`ratings.${path}.rating`]: { $exists: true, $ne: null }, ...scope } },
+        { $group: { _id: null, count: { $sum: 1 }, sum: { $sum: `$ratings.${path}.rating` }, ...Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`s${n}`, { $sum: { $cond: [{ $eq: [`$ratings.${path}.rating`, n] }, 1, 0] } }])) } }
+    ]);
+    const count = row?.count || 0;
+    return { count, average: count ? Math.round((row.sum / count) * 10) / 10 : 0, stars: { 5: row?.s5 || 0, 4: row?.s4 || 0, 3: row?.s3 || 0, 2: row?.s2 || 0, 1: row?.s1 || 0 } };
+}
+
+/** ?franchiseId= and ?storeId= narrow the ratings; a value that is not an id matches nothing. */
+function reviewScope(query = {}) {
+    const scope = {};
+    for (const key of ['franchiseId', 'storeId']) {
+        const value = String(query[key] || '').trim();
+        if (!value) continue;
+        scope[key] = mongoose.Types.ObjectId.isValid(value) ? new mongoose.Types.ObjectId(value) : null;
+    }
+    return scope;
+}
+
+/** Every franchise and store, for the two drop-downs on the Feedback & Reviews page. */
+async function reviewFilterOptions() {
+    const stores = await FoodStore.find().select('storeName franchiseId').populate('franchiseId', 'name').sort({ storeName: 1 }).lean();
+    const franchises = new Map();
+    for (const store of stores) if (store.franchiseId?._id) franchises.set(String(store.franchiseId._id), store.franchiseId.name || 'Franchise');
+    return {
+        franchises: [...franchises].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name)),
+        stores: stores.map((store) => ({ id: String(store._id), name: store.storeName || 'Store', franchiseId: store.franchiseId?._id ? String(store.franchiseId._id) : '' })),
+    };
+}
+
 export async function getStoreReviews(query = {}) {
     const limit = Math.min(Math.max(parseInt(query.limit, 10) || 50, 1), 1000);
     const page = Math.max(parseInt(query.page, 10) || 1, 1);
     const skip = (page - 1) * limit;
 
+    const scope = reviewScope(query);
     const filter = {
-        'ratings.store.rating': { $exists: true, $ne: null }
+        'ratings.store.rating': { $exists: true, $ne: null },
+        ...scope
     };
 
     if (query.search && String(query.search).trim()) {
@@ -1927,31 +1844,36 @@ export async function getStoreReviews(query = {}) {
         ];
     }
 
-    const [docs, total] = await Promise.all([
+    const [docs, total, summary, filters] = await Promise.all([
         FoodOrder.find(filter)
-            .sort({ createdAt: -1 })
+            .sort({ 'ratings.store.ratedAt': -1, createdAt: -1 })
             .skip(skip)
             .limit(limit)
-            .populate('userId', 'name email phone')
+            .populate('userId', 'name email phone mobile')
             .populate('storeId', 'storeName')
-            .select('orderId userId storeId ratings.store createdAt')
+            .populate('franchiseId', 'name')
+            .select('orderId userId storeId franchiseId ratings.store createdAt customerName')
             .lean(),
-        FoodOrder.countDocuments(filter)
+        FoodOrder.countDocuments(filter),
+        ratingSummary('store', scope),
+        reviewFilterOptions()
     ]);
 
     const reviews = docs.map((doc, index) => ({
         sl: skip + index + 1,
         orderId: doc.orderId,
         store: doc.storeId?.storeName || 'Unknown',
+        franchise: doc.franchiseId?.name || 'Unknown',
+        franchiseId: doc.franchiseId?._id || '',
         storeId: doc.storeId?._id || 'N/A',
-        customer: doc.userId?.name || 'Unknown',
+        customer: reviewerName(doc),
         customerId: doc.userId?._id || 'N/A',
         review: doc.ratings?.store?.comment || '',
         rating: doc.ratings?.store?.rating || 0,
-        submittedAt: doc.createdAt
+        submittedAt: doc.ratings?.store?.ratedAt || doc.createdAt
     }));
 
-    return { reviews, total, page, limit };
+    return { reviews, total, page, limit, summary, filters };
 }
 
 export async function getStoreById(id) {
@@ -4148,8 +4070,10 @@ export async function getDeliverymanReviews(query = {}) {
     const page = Math.max(parseInt(query.page, 10) || 1, 1);
     const skip = (page - 1) * limit;
 
+    const scope = reviewScope(query);
     const filter = {
-        'ratings.deliveryPartner.rating': { $exists: true, $ne: null }
+        'ratings.deliveryPartner.rating': { $exists: true, $ne: null },
+        ...scope
     };
 
     if (query.search && String(query.search).trim()) {
@@ -4180,16 +4104,20 @@ export async function getDeliverymanReviews(query = {}) {
         ];
     }
 
-    const [docs, total] = await Promise.all([
+    const [docs, total, summary, filters] = await Promise.all([
         FoodOrder.find(filter)
-            .sort({ createdAt: -1 })
+            .sort({ 'ratings.deliveryPartner.ratedAt': -1, createdAt: -1 })
             .skip(skip)
             .limit(limit)
-            .populate('userId', 'name email phone')
+            .populate('userId', 'name email phone mobile')
             .populate('dispatch.deliveryPartnerId', 'name phone')
-            .select('orderId userId dispatch.deliveryPartnerId ratings.deliveryPartner createdAt deliveryState.deliveredAt')
+            .populate('storeId', 'storeName')
+            .populate('franchiseId', 'name')
+            .select('orderId userId storeId franchiseId dispatch.deliveryPartnerId ratings.deliveryPartner createdAt customerName deliveryState.deliveredAt')
             .lean(),
-        FoodOrder.countDocuments(filter)
+        FoodOrder.countDocuments(filter),
+        ratingSummary('deliveryPartner', scope),
+        reviewFilterOptions()
     ]);
 
     const reviews = docs.map((doc, index) => ({
@@ -4197,17 +4125,19 @@ export async function getDeliverymanReviews(query = {}) {
         orderId: doc.orderId,
         deliveryman: doc.dispatch?.deliveryPartnerId?.name || 'Unknown',
         deliverymanId: doc.dispatch?.deliveryPartnerId?._id || 'N/A',
+        store: doc.storeId?.storeName || 'Unknown',
+        franchise: doc.franchiseId?.name || 'Unknown',
         deliverymanPhone: doc.dispatch?.deliveryPartnerId?.phone || 'N/A',
-        customer: doc.userId?.name || 'Unknown',
+        customer: reviewerName(doc),
         customerId: doc.userId?._id || 'N/A',
-        customerPhone: doc.userId?.phone || 'N/A',
+        customerPhone: doc.userId?.phone || doc.userId?.mobile || 'N/A',
         review: doc.ratings?.deliveryPartner?.comment || '',
         rating: doc.ratings?.deliveryPartner?.rating || 0,
-        submittedAt: doc.createdAt,
+        submittedAt: doc.ratings?.deliveryPartner?.ratedAt || doc.createdAt,
         deliveredAt: doc.deliveryState?.deliveredAt
     }));
 
-    return { reviews, total, page, limit };
+    return { reviews, total, page, limit, summary, filters };
 }
 
 export async function approveDeliveryPartner(id) {

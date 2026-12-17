@@ -3,13 +3,13 @@ import { Routes, Route, Navigate, Outlet, useLocation } from "react-router-dom"
 import { useSystemTheme } from "@/shared/utils/themeSync"
 import ProtectedRoute from "@food/components/ProtectedRoute"
 import Sidebar from "../layouts/Sidebar"
+import AutoRefresh from "../layouts/AutoRefresh"
 import "@food/styles/admin-jr.css" // Jharkhand Rasoi admin look for every Super Admin page
 import Navbar from "../layouts/Navbar"
 
 // Lazy load components for optimal bundle splitting
 const SuperAdminDashboard = lazy(() => import("../Dashboard/SuperAdminDashboard"))
 const CustomerAnalysis = lazy(() => import("../userManagement/CustomerAnalysis"))
-const CustomerList = lazy(() => import("../userManagement/CustomerList"))
 const UserProfile = lazy(() => import("../userManagement/UserProfile"))
 const FranchiseStores = lazy(() => import("../franchiseManagement/FranchiseStores"))
 const FranchiseApprovals = lazy(() => import("../franchiseManagement/FranchiseApprovals"))
@@ -39,8 +39,7 @@ const Settings = lazy(() => import("../settings/Settings"))
 const AppConfiguration = lazy(() => import("../settings/AppConfiguration"))
 const PaymentGateways = lazy(() => import("../settings/PaymentGateways"))
 const FeesAndCharges = lazy(() => import("../settings/FeesAndCharges"))
-const ContentManagement = lazy(() => import("../settings/ContentManagement"))
-const SupportRequests = lazy(() => import("../support/SupportRequests"))
+const Faqs = lazy(() => import("../settings/Faqs"))
 const FeedbackAndReview = lazy(() => import("../support/FeedbackAndReview"))
 const CustomerComplaints = lazy(() => import("../../franchise-admin/customers/CustomerComplaints"))
 const WelcomePage = lazy(() => import("../user-app/WelcomePage"))
@@ -59,7 +58,6 @@ const TransactionReport = lazy(() => import("../reports/TransactionReport"))
 const RegularOrderReport = lazy(() => import("../reports/RegularOrderReport"))
 const TaxReport = lazy(() => import("../reports/TaxReport"))
 const StoreReport = lazy(() => import("../reports/StoreReport"))
-const FeedbackExperienceReport = lazy(() => import("../reports/FeedbackExperienceReport"))
 // Developer (ported from the Jharkhand Rasoi admin)
 const EnvManagements = lazy(() => import("../developer/EnvManagements"))
 const ImageSetting = lazy(() => import("../developer/ImageSetting"))
@@ -68,7 +66,6 @@ const PaymentReconciliation = lazy(() => import("../developer/PaymentReconciliat
 // System Settings (ported from the Jharkhand Rasoi admin)
 const NotificationBroadcast = lazy(() => import("../system/NotificationBroadcast"))
 const StoreDelayAlerts = lazy(() => import("../system/StoreDelayAlerts"))
-const ToggleManagement = lazy(() => import("../system/ToggleManagement"))
 const BusinessSetup = lazy(() => import("../system/BusinessSetup"))
 const ThemeSettings = lazy(() => import("../system/ThemeSettings"))
 // Pages & Social Media (ported from the Jharkhand Rasoi admin)
@@ -96,7 +93,9 @@ function SuperAdminLayout() {
       />
       {/* Left padding on desktop = the sidebar's width (320px, 80px collapsed) */}
       <div className="jr-admin pt-16 min-h-screen lg:pl-[var(--panel-sidebar-w,320px)]">
-        <Outlet />
+        <AutoRefresh>
+          <Outlet />
+        </AutoRefresh>
       </div>
     </div>
   )
@@ -137,14 +136,14 @@ export default function SuperAdminRouter() {
             <Route path="/reports/orders" element={<RegularOrderReport />} />
             <Route path="/reports/tax" element={<TaxReport />} />
             <Route path="/reports/stores" element={<StoreReport />} />
-            <Route path="/reports/feedback-experience" element={<FeedbackExperienceReport />} />
+            <Route path="/reports/feedback-experience" element={<Navigate to="/food/superadmin/feedback-reviews" replace />} />
             <Route path="/developer/env" element={<EnvManagements />} />
             <Route path="/developer/image-setting" element={<ImageSetting />} />
             <Route path="/developer/settings" element={<DeveloperSettings />} />
             <Route path="/developer/payment-reconciliation" element={<PaymentReconciliation />} />
             <Route path="/system/broadcast-notification" element={<NotificationBroadcast />} />
             <Route path="/system/store-delay-alerts" element={<StoreDelayAlerts />} />
-            <Route path="/system/toggle-management" element={<ToggleManagement />} />
+            <Route path="/system/toggle-management" element={<Navigate to="/food/superadmin/app-configuration" replace />} />
             <Route path="/system/business-setup" element={<BusinessSetup />} />
             <Route path="/system/theme-settings" element={<ThemeSettings />} />
             <Route path="/pages-social-media/about" element={<AboutUs />} />
@@ -154,7 +153,7 @@ export default function SuperAdminRouter() {
             <Route path="/pages-social-media/shipping" element={<ShippingPolicy />} />
             <Route path="/pages-social-media/cancellation" element={<CancellationPolicy />} />
             <Route path="/customers" element={<CustomerAnalysis />} />
-            <Route path="/customers/list" element={<CustomerList />} />
+            <Route path="/customers/list" element={<Navigate to="/food/superadmin/customers" replace />} />
             <Route path="/customers/profile/:id" element={<UserProfile />} />
             <Route path="/customers/profile" element={<UserProfile />} />
             <Route path="/franchise-stores" element={<FranchiseStores />} />
@@ -185,8 +184,10 @@ export default function SuperAdminRouter() {
             <Route path="/app-configuration" element={<AppConfiguration />} />
             <Route path="/fees-and-charges" element={<FeesAndCharges />} />
             <Route path="/payment-gateways" element={<PaymentGateways />} />
-            <Route path="/content-management" element={<ContentManagement />} />
-            <Route path="/support-requests" element={<SupportRequests />} />
+            <Route path="/pages-social-media/faqs" element={<Faqs />} />
+            <Route path="/faqs" element={<Navigate to="/food/superadmin/pages-social-media/faqs" replace />} />
+            <Route path="/content-management" element={<Navigate to="/food/superadmin/pages-social-media/faqs" replace />} />
+            <Route path="/support-requests" element={<Navigate to="/food/superadmin/customer-complaints" replace />} />
             <Route path="/customer-complaints" element={<CustomerComplaints />} />
             <Route path="/feedback-reviews" element={<FeedbackAndReview />} />
             <Route path="/user-app/welcome-page" element={<WelcomePage />} />

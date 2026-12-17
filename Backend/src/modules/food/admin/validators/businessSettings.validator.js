@@ -22,17 +22,42 @@ const color = (label) => z.string().trim().regex(/^#[0-9a-fA-F]{3,8}$/, `${label
 const storeId = z.string().regex(/^[a-f0-9]{24}$/i, 'Choose a store from the list');
 
 /** Theme Settings: the apps that can have their own colours / font / logo, and the fonts on offer (loaded in index.html). */
-export const APP_THEME_KEYS = ['user_app', 'delivery_app', 'admin_app'];
+export const APP_THEME_KEYS = ['user_app', 'delivery_app', 'super_admin_app', 'franchise_admin_app', 'store_manager_app'];
 export const THEME_FONTS = ["'Poppins', sans-serif", "'Inter', sans-serif", "'Outfit', sans-serif", 'system-ui, sans-serif'];
 
 const trainDelivery = z.object({
     defaultStoreId: z.union([storeId, z.literal(''), z.null()]).optional(),
+    defaultStoreIds: z.array(storeId).max(500, 'Too many stores').optional(),
+    defaultAllStores: z.boolean().optional(),
     stations: z.array(z.object({
         name: text('Station name', 80).refine((v) => v.length >= 2, 'Enter the station name'),
         code: text('Station code', 8).transform((v) => v.toUpperCase()).refine((v) => /^[A-Z0-9]{2,8}$/.test(v), 'Station code must be 2-8 letters or digits'),
         storeId,
     })).max(500, 'Too many stations').optional(),
 }).refine((v) => new Set((v.stations || []).map((s) => s.code)).size === (v.stations || []).length, 'Each station code can appear only once');
+
+const num = (label, min, max, { int = true } = {}) => {
+    const base = z.number({ invalid_type_error: `${label} must be a number` })
+        .min(min, `${label} must be at least ${min}`).max(max, `${label} must be at most ${max}`);
+    return int ? base.int(`${label} must be a whole number`) : base;
+};
+
+/** Super admin > Settings tabs; each tab sends only its own fields. */
+const platform = z.object({
+    currency: z.enum(['INR', 'USD', 'EUR']),
+    currencySymbol: text('Currency symbol', 4).refine((v) => v.length >= 1, 'Enter the currency symbol'),
+    language: z.enum(['English (IN)', 'Hindi', 'English (US)']),
+    timezone: z.enum(['Asia/Kolkata', 'UTC']),
+    dateFormat: z.enum(['DD/MM/YYYY', 'YYYY-MM-DD']),
+    numberFormat: z.enum(['IN', 'US']),
+    minimumOrderAmount: num('Minimum order amount', 0, 100000, { int: false }),
+    maxDeliveryRadiusKm: num('Delivery radius', 0, 500, { int: false }),
+    refundWindowHours: num('Refund window', 0, 720),
+    invoicePrefix: text('Invoice prefix', 20),
+    invoiceNumberFormat: z.enum(['YEAR-SEQ', 'SIMPLE-SEQ']),
+    invoiceFooter: text('Invoice footer', 200),
+    invoiceTerms: text('Invoice terms', 1000),
+}).partial();
 
 const schema = z.object({
     companyName: text('Business name', 80).refine((v) => v.length >= 2, 'Business name must be at least 2 characters'),
@@ -48,7 +73,7 @@ const schema = z.object({
     whatsappNumber: phone('WhatsApp number'),
     address: text('Address', 250),
     state: text('State', 50),
-    pincode: text('Pincode', 10).refine((v) => !v || /^\d{4,10}$/.test(v), 'Pincode must be 4-10 digits'),
+    pincode: text('Pincode', 10).refine((v) => !v || /^\d{6}$/.test(v), 'Pincode must be 6 digits'),
     region: text('Region', 50),
     gstin: text('GSTIN', 15).transform((v) => v.toUpperCase()).refine((v) => !v || GSTIN.test(v), 'GSTIN is not valid'),
     faqContactText: text('FAQ contact text', 500),
@@ -73,6 +98,7 @@ const schema = z.object({
         }).partial()
     ),
     trainDelivery,
+    platform,
 }).partial();
 
 /** The toggles Toggle Management can change (PATCH /business-settings/toggles accepts only these). */

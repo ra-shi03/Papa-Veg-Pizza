@@ -10,7 +10,7 @@ import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model
 import { FoodZone } from '../../admin/models/zone.model.js';
 import { FoodFeeSettings } from '../../admin/models/feeSettings.model.js';
 import { ValidationError, ForbiddenError, NotFoundError } from '../../../../core/auth/errors.js';
-import { isMaintenanceMode, getBusinessInfo } from '../../admin/services/businessSettings.service.js';
+import { isMaintenanceMode, getBusinessInfo, getPlatformRules } from '../../admin/services/businessSettings.service.js';
 import { assertMethodAllowed, isPickupMethod } from '../../settings/services/orderMethods.service.js';
 import { buildPaginationOptions, buildPaginatedResult } from '../../../../utils/helpers.js';
 import { FoodCoupon } from '../../settings/models/foodCoupon.model.js';
@@ -43,6 +43,7 @@ import * as deliveryService from './order-delivery.service.js';
 import * as paymentService from './order-payment.service.js';
 import { spendOfferClaims, releaseOfferClaims } from './order-offer.service.js';
 import { getOrderableStore, resolveTrainStore } from './order-store.service.js';
+import { getAppFlags } from '../../settings/services/appConfig.service.js';
 import {
   enqueueOrderEvent,
   haversineKm,
@@ -205,6 +206,19 @@ export async function createOrder(userId, dto) {
   }
   const priced = await buildOrderPricing(userId, { ...dto, orderMethod, deliveryAddress: dto.address });
   dto = { ...dto, items: priced.items };
+
+  // Settings > Order Settings: minimum order value, and how far a home delivery may go (0 = no limit)
+  const rules = await getPlatformRules();
+  if (rules.minimumOrderAmount && priced.pricing.subtotal < rules.minimumOrderAmount) {
+    throw new ValidationError(`The minimum order amount is ₹${rules.minimumOrderAmount}. Please add more items.`);
+  }
+  const from = store.location?.coordinates;
+  const to = dto.address?.location?.coordinates;
+  if (rules.maxDeliveryRadiusKm && !pickup && !trainStore && from?.length === 2 && to?.length === 2) {
+    if (haversineKm(from[1], from[0], to[1], to[0]) > rules.maxDeliveryRadiusKm) {
+      throw new ValidationError(`This address is outside our delivery area (more than ${rules.maxDeliveryRadiusKm} km from the store).`);
+    }
+  }
 
 
   const settings = await getDispatchSettings();
@@ -1149,6 +1163,8 @@ export async function cancelOrder(orderId, userId, reason, refundDestination = "
 }
 
 export async function submitOrderRatings(orderId, userId, dto) {
+  // App Configuration > Customer features > Customer reviews
+  if ((await getAppFlags()).reviewsEnabled === false) throw new ValidationError("Ratings are switched off right now.");
   const identity = buildOrderIdentityFilter(orderId);
   if (!identity) throw new ValidationError("Order id required");
 

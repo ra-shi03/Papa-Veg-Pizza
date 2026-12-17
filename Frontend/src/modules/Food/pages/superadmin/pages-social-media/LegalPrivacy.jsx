@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import api from "@food/api";
-import { Textarea } from "@food/components/ui/textarea";
+import LegalContentEditor from "@food/components/LegalContentEditor";
 import { legalHtmlToPlainText, plainTextToLegalHtml } from "@food/utils/legalContentFormat";
 
 export default function PrivacyPolicy() {
@@ -158,14 +158,12 @@ export default function PrivacyPolicy() {
                 </div>
 
                 {viewMode === "edit" ? (
-                  <div className="relative group">
-                    <Textarea
-                      value={privacyData.content}
-                      onChange={(e) => setPrivacyData((prev) => ({ ...prev, content: e.target.value }))}
-                      placeholder={`Enter privacy policy for ${activeRole} here...`}
-                      className="min-h-[500px] w-full text-sm text-slate-700 leading-relaxed resize-none border-slate-200 group-focus-within:border-[var(--primary)] transition-colors bg-slate-50/30"
-                    />
-                  </div>
+                  <LegalContentEditor
+                    key={activeRole}
+                    value={privacyData.content}
+                    onChange={(content) => setPrivacyData((prev) => ({ ...prev, content }))}
+                    placeholder={`Enter the text for ${activeRole} here...`}
+                  />
                 ) : (
                   <div className="min-h-[500px] w-full bg-white">
                     <div

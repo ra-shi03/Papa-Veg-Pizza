@@ -84,17 +84,28 @@ export default function Navbar({ onToggleSidebar, role }) {
         { icon: Users, label: "Staff", path: `${SO}/staff/list` },
       ]}
       loadAlerts={async () => {
-        const res = await apiClient.get("/store/dashboard/inventory-alerts")
+        // Notices the super admin sent to stores (Broadcast Notification) come first, then low-stock alerts
+        const [stock, inbox] = await Promise.allSettled([
+          apiClient.get("/store/dashboard/inventory-alerts"),
+          apiClient.get("/food/notifications/inbox", { params: { page: 1, limit: 10 }, contextModule: "admin" }),
+        ])
+        const notices = (inbox.status === "fulfilled" ? inbox.value?.data?.data?.items || [] : [])
+          .filter((n) => Date.now() - new Date(n.createdAt).getTime() < 3 * 24 * 3600 * 1000) // a notice stays in the bell for 3 days
+          .map((n) => ({ id: `n-${n._id}`, title: n.title, detail: n.message, tag: "notice", critical: false }))
+        const res = stock.status === "fulfilled" ? stock.value : null
         const list = res?.data?.data?.lowStock || res?.data?.lowStock || []
-        return list.map((a) => ({
-          id: a.ingredientId,
-          title: `Low stock: ${a.ingredient}`,
-          detail: `${a.availableQty} ${a.unit} left (reorder at ${a.reorderLevel})`,
-          tag: a.severity || "alert",
-          critical: String(a.severity).toLowerCase() === "critical",
-        }))
+        return [
+          ...notices,
+          ...list.map((a) => ({
+            id: a.ingredientId,
+            title: `Low stock: ${a.ingredient}`,
+            detail: `${a.availableQty} ${a.unit} left (reorder at ${a.reorderLevel})`,
+            tag: a.severity || "alert",
+            critical: String(a.severity).toLowerCase() === "critical",
+          })),
+        ]
       }}
-      alertsSubtitle="Low-stock alerts for this store"
+      alertsSubtitle="Notices from head office and low-stock alerts"
       alertsPath={`${SO}/inventory/low-stock`}
       user={userData}
       menuItems={[

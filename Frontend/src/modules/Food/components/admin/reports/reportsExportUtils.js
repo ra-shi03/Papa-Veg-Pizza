@@ -131,7 +131,7 @@ export const exportReportsToJSON = (data, filename = "report") => {
 }
 
 // Specific export functions for Transaction Report
-export const exportTransactionReportToCSV = (transactions, filename = "transaction_report") => {
+export const exportTransactionReportToCSV = (transactions, filename = "transaction_report", symbol = "\u20B9") => {
   const headers = ["SI", "Order ID", "Store", "Customer Name", "Total Item Amount", "Coupon Discount", "VAT/Tax", "Delivery Charge", "Platform Fee", "Order Amount"]
   const rows = transactions.map((transaction, index) => [
     index + 1,
@@ -162,7 +162,7 @@ export const exportTransactionReportToCSV = (transactions, filename = "transacti
   document.body.removeChild(link)
 }
 
-export const exportTransactionReportToExcel = (transactions, filename = "transaction_report") => {
+export const exportTransactionReportToExcel = (transactions, filename = "transaction_report", symbol = "\u20B9") => {
   const headers = ["SI", "Order ID", "Store", "Customer Name", "Total Item Amount", "Coupon Discount", "VAT/Tax", "Delivery Charge", "Platform Fee", "Order Amount"]
   
   let htmlContent = `
@@ -184,12 +184,12 @@ export const exportTransactionReportToExcel = (transactions, filename = "transac
               <td>${transaction.orderId}</td>
               <td>${transaction.store}</td>
               <td>${transaction.customerName}</td>
-              <td>₹${transaction.totalItemAmount.toFixed(2)}</td>
-              <td>₹${transaction.couponDiscount.toFixed(2)}</td>
-              <td>₹${transaction.vatTax.toFixed(2)}</td>
-              <td>₹${transaction.deliveryCharge.toFixed(2)}</td>
-              <td>₹${Number(transaction.platformFee || 0).toFixed(2)}</td>
-              <td>₹${transaction.orderAmount.toFixed(2)}</td>
+              <td>${symbol}${transaction.totalItemAmount.toFixed(2)}</td>
+              <td>${symbol}${transaction.couponDiscount.toFixed(2)}</td>
+              <td>${symbol}${transaction.vatTax.toFixed(2)}</td>
+              <td>${symbol}${transaction.deliveryCharge.toFixed(2)}</td>
+              <td>${symbol}${Number(transaction.platformFee || 0).toFixed(2)}</td>
+              <td>${symbol}${transaction.orderAmount.toFixed(2)}</td>
             </tr>
           `).join("")}
         </tbody>
@@ -209,7 +209,7 @@ export const exportTransactionReportToExcel = (transactions, filename = "transac
   document.body.removeChild(link)
 }
 
-export const exportTransactionReportToPDF = (transactions, filename = "transaction_report") => {
+export const exportTransactionReportToPDF = (transactions, filename = "transaction_report", symbol = "\u20B9") => {
   const headers = ["SI", "Order ID", "Store", "Customer Name", "Total Item Amount", "Coupon Discount", "VAT/Tax", "Delivery Charge", "Platform Fee", "Order Amount"]
   
   let htmlContent = `
@@ -242,12 +242,12 @@ export const exportTransactionReportToPDF = (transactions, filename = "transacti
               <td>${transaction.orderId}</td>
               <td>${transaction.store}</td>
               <td>${transaction.customerName}</td>
-              <td>₹${transaction.totalItemAmount.toFixed(2)}</td>
-              <td>₹${transaction.couponDiscount.toFixed(2)}</td>
-              <td>₹${transaction.vatTax.toFixed(2)}</td>
-              <td>₹${transaction.deliveryCharge.toFixed(2)}</td>
-              <td>₹${Number(transaction.platformFee || 0).toFixed(2)}</td>
-              <td>₹${transaction.orderAmount.toFixed(2)}</td>
+              <td>${symbol}${transaction.totalItemAmount.toFixed(2)}</td>
+              <td>${symbol}${transaction.couponDiscount.toFixed(2)}</td>
+              <td>${symbol}${transaction.vatTax.toFixed(2)}</td>
+              <td>${symbol}${transaction.deliveryCharge.toFixed(2)}</td>
+              <td>${symbol}${Number(transaction.platformFee || 0).toFixed(2)}</td>
+              <td>${symbol}${transaction.orderAmount.toFixed(2)}</td>
             </tr>
           `).join("")}
         </tbody>
@@ -266,7 +266,7 @@ export const exportTransactionReportToPDF = (transactions, filename = "transacti
   }, 250)
 }
 
-export const exportTransactionReportToJSON = (transactions, filename = "transaction_report") => {
+export const exportTransactionReportToJSON = (transactions, filename = "transaction_report", symbol = "\u20B9") => {
   const jsonContent = JSON.stringify(transactions, null, 2)
   const blob = new Blob([jsonContent], { type: "application/json" })
   const link = document.createElement("a")

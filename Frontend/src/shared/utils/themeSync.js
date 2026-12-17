@@ -6,14 +6,16 @@ import { useEffect, useState } from "react";
  * For all other panels, the DB value stored in food_business_settings takes priority.
  */
 /**
- * Which app this page belongs to, for Theme Settings' per-app overrides: the admin panels (super admin, franchise,
- * store), the delivery app, or the customer app.
+ * Which app this page belongs to, for Theme Settings' per-app overrides: the Super Admin, Franchise Admin or Store
+ * Manager panel, the delivery app, or the customer app.
  */
 export const currentAppKey = () => {
   if (typeof window === "undefined") return "user_app";
   const { pathname = "", hash = "" } = window.location;
   const path = hash.startsWith("#/") ? hash.slice(1) : pathname;
-  if (/^(\/food)?\/(superadmin|franchise-admin|store-operations?|store-manager|admin)(\/|$)/.test(path)) return "admin_app";
+  if (/^(\/food)?\/(superadmin|admin)(\/|$)/.test(path)) return "super_admin_app";
+  if (/^(\/food)?\/franchise-admin(\/|$)/.test(path)) return "franchise_admin_app";
+  if (/^(\/food)?\/(store-operations?|store-manager)(\/|$)/.test(path)) return "store_manager_app";
   if (/^(\/food)?\/delivery(\/|$)/.test(path)) return "delivery_app";
   return "user_app";
 };

@@ -254,7 +254,7 @@ router.put(['/v1/food/admin/bulk-orders/config', '/v1/admin/bulk-orders/config']
 
 router.use('/v1/food/admin', authMiddleware, requireRoles('ADMIN'), storeAdminRoutes);
 router.use('/v1/food/user', authMiddleware, requireRoles('USER'), userRoutes);
-router.use('/v1/food/notifications', authMiddleware, requireRoles('USER', 'STORE', 'DELIVERY_PARTNER'), notificationRoutes);
+router.use('/v1/food/notifications', authMiddleware, requireRoles('USER', 'STORE', 'STORE_MANAGER', 'DELIVERY_PARTNER'), notificationRoutes);
 router.use('/v1/food/orders', authMiddleware, requireRoles('USER'), orderUserRoutes);
 router.use('/v1/food/payments', authMiddleware, paymentRoutes);
 router.use('/v1/payments/webhook', webhookRoutes);
@@ -268,7 +268,7 @@ router.get('/v1/admin/queues', authMiddleware, requireSuperAdmin, getQueuesContr
 router.get(['/v1/food/app-config/public', '/v1/app-config/public'], appConfigController.getAppConfigPublic);
 router.get(['/v1/food/admin/app-config', '/v1/admin/app-config'], authMiddleware, requireSuperAdmin, appConfigController.getAppConfigAdmin);
 router.put(['/v1/food/admin/app-config', '/v1/admin/app-config'], authMiddleware, requireSuperAdmin, appConfigController.updateAppConfigAdmin);
-router.patch(['/v1/food/admin/app-config/feature', '/v1/admin/app-config/feature'], authMiddleware, requireSuperAdmin, appConfigController.updateFeatureToggleAdmin);
+router.get(['/v1/food/admin/app-config/system', '/v1/admin/app-config/system'], authMiddleware, requireSuperAdmin, appConfigController.getSystemInfoAdmin);
 
 // Public CMS Pages (About, Terms, Privacy, Refund, Shipping, Cancellation)
 router.get(['/v1/food/pages/:key', '/v1/pages/:key', '/food/pages/:key', '/pages/:key'], getPublicPageController);

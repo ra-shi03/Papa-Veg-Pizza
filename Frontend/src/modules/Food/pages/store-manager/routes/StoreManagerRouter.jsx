@@ -40,6 +40,8 @@ import Reviews from "../customers/Reviews"
 import Profile from "../profile/Profile"
 import MyTasks from "../myTasks/MyTasks"
 import MyAttendance from "../attendance/MyAttendance"
+import StoreTerms from "../policies/StoreTerms"
+import StorePrivacy from "../policies/StorePrivacy"
 import LeaveRequests from "../staffManagement/LeaveRequests"
 import PetPoojaSettings from "../integrations/PetPoojaSettings"
 
@@ -431,6 +433,24 @@ export default function StoreManagerRouter() {
             element={
               <RoleProtectedRoute allowedRoles={["store_manager"]}>
                 <MyAttendance />
+              </RoleProtectedRoute>
+            }
+          />
+
+          {/* Terms and privacy (published by the super admin) */}
+          <Route
+            path="terms"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <StoreTerms />
+              </RoleProtectedRoute>
+            }
+          />
+          <Route
+            path="privacy"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <StorePrivacy />
               </RoleProtectedRoute>
             }
           />

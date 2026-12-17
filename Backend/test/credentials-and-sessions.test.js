@@ -38,6 +38,23 @@ describe('User model', () => {
     });
 });
 
+describe('account lock', () => {
+    test('locks at "Failed logins before lock" (LOGIN_FAIL_MAX), not at a fixed number', async () => {
+        const { config } = await import('../src/config/env.js');
+        const before = config.loginFailMax;
+        config.loginFailMax = 7;
+        try {
+            const u = await fx.models.User.create({ email: 'lock@example.invalid', mobile: '9200000004', password: PASSWORD, loginType: 'PASSWORD' });
+            for (let i = 0; i < 6; i += 1) await u.incrementFailedLogin();
+            assert.ok(!u.isLocked(), 'six wrong passwords are below the limit');
+            await u.incrementFailedLogin();
+            assert.ok(u.isLocked());
+        } finally {
+            config.loginFailMax = before;
+        }
+    });
+});
+
 describe('franchise create / update passwords', () => {
     const body = (extra = {}) => ({ name: 'Pw Owner', email: `pw${Date.now()}@example.invalid`, phone: `43${String(Date.now()).slice(-8)}`, franchiseName: 'TEST Pw', franchiseCode: `PW${Date.now()}`, city: 'X', state: 'Y', pincode: '110001', address: 'a', ...extra });
     test('a 7-character password is rejected (400) and nothing is created', async () => {

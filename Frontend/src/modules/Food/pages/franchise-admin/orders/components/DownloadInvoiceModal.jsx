@@ -2,8 +2,10 @@ import React, { useRef } from "react";
 import { X, Printer, Download, Receipt, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { format } from "date-fns";
+import { useInvoiceSettings } from "@food/utils/useInvoiceSettings";
 
 export default function DownloadInvoiceModal({ isOpen, onClose, order }) {
+  const invoice = useInvoiceSettings(isOpen);
   const invoiceRef = useRef(null);
 
   if (!isOpen || !order) return null;
@@ -54,9 +56,9 @@ export default function DownloadInvoiceModal({ isOpen, onClose, order }) {
     
     const content = `
 ========================================================================
-                      PAPA VEG PIZZA TAX INVOICE
+                      ${invoice.companyName.toUpperCase()} TAX INVOICE
 ========================================================================
-Invoice Number: INV-${order.orderNumber.split("-")[1]}
+Invoice Number: ${invoice.number(order.orderNumber, order.placedAt)}
 Order Number  : ${order.orderNumber}
 Date/Time     : ${formatTime(order.placedAt)}
 Store Location: ${order.store.name}
@@ -78,7 +80,8 @@ Coupon Discount Applied (${order.couponApplied || "None"}): -₹${order.pricing.
 GRAND TOTAL   : ₹${order.pricing.total.toFixed(2)}
 Payment Status: ${order.paymentStatus} (Via ${order.paymentMethod})
 ========================================================================
-               Thank you for supporting Papa Veg Pizza!
+${invoice.footer}
+${invoice.terms}
 ========================================================================
 `;
 
@@ -125,13 +128,13 @@ Payment Status: ${order.paymentStatus} (Via ${order.paymentMethod})
             {/* Header table */}
             <div className="header-table flex justify-between items-start border-b-2 border-[var(--primary)] pb-4 mb-4">
               <div>
-                <h1 className="text-lg font-black text-[var(--primary)] tracking-tight">PAPA VEG PIZZA</h1>
-                <p className="text-[10px] text-zinc-500 font-bold mt-0.5">Corporate Tax ID: GSTIN-07AAAAA1111A1Z1</p>
+                <h1 className="text-lg font-black text-[var(--primary)] tracking-tight uppercase">{invoice.companyName}</h1>
+                <p className="text-[10px] text-zinc-500 font-bold mt-0.5">{invoice.taxIds}</p>
                 <p className="text-[10px] text-zinc-500 font-medium">{order.store.name}</p>
               </div>
               <div className="text-right">
                 <h2 className="text-sm font-black text-zinc-850 uppercase tracking-wide">Tax Invoice</h2>
-                <p className="font-bold text-zinc-700">INV-{order.orderNumber.split("-")[1]}</p>
+                <p className="font-bold text-zinc-700">{invoice.number(order.orderNumber, order.placedAt)}</p>
                 <p className="text-[10px] text-zinc-400 font-semibold">{formatTime(order.placedAt)}</p>
               </div>
             </div>
@@ -210,7 +213,8 @@ Payment Status: ${order.paymentStatus} (Via ${order.paymentMethod})
             {/* Footer terms */}
             <div className="footer-note text-center text-zinc-450 border-t border-zinc-100 pt-4 mt-6">
               <p>This is a computer-generated tax invoice. No signature is required.</p>
-              <p className="mt-1 font-bold">Thank you for ordering with Papa Veg Pizza!</p>
+              <p className="mt-1 font-bold">{invoice.footer}</p>
+              {invoice.terms && <p className="mt-1">{invoice.terms}</p>}
             </div>
           </div>
         </div>

@@ -304,6 +304,20 @@ export const storeOperationsSidebarMenu = [
   },
   {
     type: "link",
+    label: "Terms & Conditions",
+    path: "/store-operations/terms",
+    icon: "Scale",
+    allowedRoles: ["store_manager"]
+  },
+  {
+    type: "link",
+    label: "Privacy Policy",
+    path: "/store-operations/privacy",
+    icon: "Lock",
+    allowedRoles: ["store_manager"]
+  },
+  {
+    type: "link",
     label: "Profile",
     path: "/store-operations/profile",
     icon: "User",

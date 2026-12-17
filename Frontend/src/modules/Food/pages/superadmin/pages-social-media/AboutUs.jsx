@@ -1,8 +1,9 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useRef } from "react"
 import { toast } from "sonner"
 import api, { adminAPI } from "@food/api"
+import { adminClient } from "@food/api/axios"
 import { API_ENDPOINTS } from "@food/api/config"
-import { Heart, Users, Shield, Clock, Star, Award, Plus, X, GripVertical } from "lucide-react"
+import { Heart, Users, Shield, Clock, Star, Award, Plus, X, GripVertical, Upload, Loader2 } from "lucide-react"
 import { Button } from "@food/components/ui/button"
 import { Input } from "@food/components/ui/input"
 import { Textarea } from "@food/components/ui/textarea"
@@ -44,6 +45,30 @@ const colorOptions = [
 ]
 
 export default function AboutUs() {
+  const logoInputRef = useRef(null)
+  const [uploadingLogo, setUploadingLogo] = useState(false)
+
+  const handleLogoUpload = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    if (file.size > 2 * 1024 * 1024) return toast.error('Logo must be 2 MB or smaller')
+    const form = new FormData()
+    form.append('file', file)
+    form.append('folder', 'app-logos')
+    setUploadingLogo(true)
+    try {
+      const res = await adminClient.post('/uploads/image', form, { headers: { 'Content-Type': 'multipart/form-data' } })
+      const url = res.data?.data?.url
+      if (!url) throw new Error('No URL returned')
+      setAboutData(prev => ({ ...prev, logo: url }))
+      toast.success('Logo uploaded. Click Save to apply it.')
+    } catch (error) {
+      toast.error(error?.response?.data?.message || 'Failed to upload the logo')
+    } finally {
+      setUploadingLogo(false)
+    }
+  }
   const companyName = useCompanyName()
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -229,14 +254,27 @@ export default function AboutUs() {
               />
             </div>
             <div>
-              <Label htmlFor="logo">Logo URL</Label>
-              <Input
-                id="logo"
-                value={aboutData.logo}
-                onChange={(e) => setAboutData(prev => ({ ...prev, logo: e.target.value }))}
-                placeholder="https://example.com/brandlogo.png"
-                className="mt-1"
-              />
+              <Label>Logo</Label>
+              <div className="mt-1 flex items-center gap-4">
+                <div className="h-20 w-20 shrink-0 rounded-lg border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden">
+                  {aboutData.logo ? <img src={aboutData.logo} alt="Logo" className="h-full w-full object-contain" /> : <Upload className="h-5 w-5 text-slate-400" />}
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" size="sm" variant="outline" disabled={uploadingLogo} onClick={() => logoInputRef.current?.click()}>
+                      {uploadingLogo ? <Loader2 className="h-4 w-4 mr-1.5 animate-spin" /> : <Upload className="h-4 w-4 mr-1.5" />}
+                      {aboutData.logo ? 'Change logo' : 'Upload logo'}
+                    </Button>
+                    {aboutData.logo && (
+                      <Button type="button" size="sm" variant="ghost" className="text-red-600" onClick={() => setAboutData(prev => ({ ...prev, logo: '' }))}>
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                  <p className="text-xs text-slate-500">PNG, JPG or WEBP, up to 2 MB. Leave empty to use the company logo from Business Setup. Click Save to apply.</p>
+                </div>
+                <input ref={logoInputRef} type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={handleLogoUpload} />
+              </div>
             </div>
           </CardContent>
         </Card>

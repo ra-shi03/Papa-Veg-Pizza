@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Info, Upload, Save, Loader2, MonitorSmartphone, Truck, LayoutDashboard, Palette, RotateCcw } from "lucide-react";
+import { Info, Upload, Save, Loader2, MonitorSmartphone, Truck, ShieldCheck, Building2, Store, Palette, RotateCcw } from "lucide-react";
 import { toast } from "sonner";
 import { adminAPI } from "@food/api";
 import { adminClient } from "@food/api/axios";
@@ -14,7 +14,9 @@ const apps = [
   { id: BRAND, label: "Brand (all apps)", icon: Palette },
   { id: "user_app", label: "Customer App", icon: MonitorSmartphone },
   { id: "delivery_app", label: "Delivery App", icon: Truck },
-  { id: "admin_app", label: "Admin Panels", icon: LayoutDashboard },
+  { id: "super_admin_app", label: "Super Admin Panel", icon: ShieldCheck },
+  { id: "franchise_admin_app", label: "Franchise Admin Panel", icon: Building2 },
+  { id: "store_manager_app", label: "Store Manager Panel", icon: Store },
 ];
 
 // Only fonts the apps load (index.html); the server accepts only these
@@ -28,6 +30,7 @@ const fontOptions = [
 
 const HEX = /^#[0-9a-fA-F]{3,8}$/;
 const EMPTY_APP = { primaryColor: "", secondaryColor: "", fontFamily: "", logoUrl: "" };
+const APP_IDS = apps.filter((a) => a.id !== BRAND).map((a) => a.id);
 
 /** A colour swatch plus its hex text box. (Top level, so typing in it does not remount it and lose focus.) */
 function ColorInput({ label, value, fallback, placeholder, onChange }) {
@@ -53,7 +56,7 @@ export default function ThemeSettings() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [brand, setBrand] = useState({ primaryColor: "#a43c12", secondaryColor: "#ff7f50", themeMode: "light" });
-  const [configs, setConfigs] = useState({ user_app: EMPTY_APP, delivery_app: EMPTY_APP, admin_app: EMPTY_APP });
+  const [configs, setConfigs] = useState(Object.fromEntries(APP_IDS.map((id) => [id, EMPTY_APP])));
 
   const applySaved = (saved) => {
     if (!saved) return;
@@ -63,11 +66,7 @@ export default function ThemeSettings() {
       themeMode: saved.themeMode || "light",
     });
     const themes = saved.appThemes || {};
-    setConfigs({
-      user_app: { ...EMPTY_APP, ...(themes.user_app || {}) },
-      delivery_app: { ...EMPTY_APP, ...(themes.delivery_app || {}) },
-      admin_app: { ...EMPTY_APP, ...(themes.admin_app || {}) },
-    });
+    setConfigs(Object.fromEntries(APP_IDS.map((id) => [id, { ...EMPTY_APP, ...(themes[id] || {}) }])));
   };
 
   useEffect(() => {
@@ -268,7 +267,7 @@ export default function ThemeSettings() {
               ) : (
                 <div className="space-y-3 text-sm text-slate-600">
                   <h3 className="text-lg font-semibold text-slate-700">Where these apply</h3>
-                  <p>The brand colours are used by every app that has no colours of its own: the customer app, the delivery app, and the Super Admin, Franchise and Store panels.</p>
+                  <p>The brand colours are used by every app that has no colours of its own: the customer app, the delivery app, and the Super Admin, Franchise Admin and Store Manager panels.</p>
                   <p>The appearance sets the default; each person can still switch light / dark for themselves.</p>
                 </div>
               )}

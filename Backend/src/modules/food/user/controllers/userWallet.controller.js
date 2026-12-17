@@ -200,7 +200,7 @@ export const quitRewardsController = async (req, res, next) => {
 export const requestRefundController = async (req, res, next) => {
     try {
         const { orderId, reason, destination, amount } = req.body || {};
-        const refund = await requestRefund({ userId: req.user?.userId, orderId, reason, destination, amount });
+        const refund = await requestRefund({ userId: req.user?.userId, orderId, reason, destination, amount, enforceWindow: true });
         return sendResponse(res, 201, 'Refund request submitted', { refund });
     } catch (error) {
         next(error);

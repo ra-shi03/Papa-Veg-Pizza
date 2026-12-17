@@ -276,6 +276,22 @@ describe('saving the mapping: clear errors', () => {
         assert.match(msg(def), /default train store: .* is not approved yet/);
         await fx.models.FoodStore.updateOne({ _id: A.storeId }, { $set: { approvalStatus: 'Approved' } });
     });
+    test('several default stores, or all stores, can be chosen; unlisted stations go to the first that is open', async () => {
+        const many = await save({ defaultStoreIds: [A.storeId, B.storeId], stations: [] });
+        assert.equal(many.status, 200, JSON.stringify(many.body));
+        assert.deepEqual(many.body.data.trainDelivery.defaultStoreIds.map(String), [A.storeId, B.storeId]);
+        const { resolveTrainStore } = await import('../src/modules/food/orders/services/order-store.service.js');
+        const served = async () => String((await resolveTrainStore('XYZ')).store._id);
+        assert.equal(await served(), A.storeId);
+        await closeStore(A.storeId);
+        assert.equal(await served(), B.storeId);
+        const all = await save({ defaultAllStores: true, defaultStoreIds: [A.storeId], stations: [] });
+        assert.deepEqual(all.body.data.trainDelivery.defaultStoreIds, []);
+        assert.equal(await served(), B.storeId);
+        await StoreHours.deleteOne({ storeId: A.storeId });
+        await save({ defaultStoreIds: [], stations: [] });
+        await assert.rejects(() => resolveTrainStore('XYZ'), /not available/);
+    });
     test('a switched-off store is refused', async () => {
         await fx.models.FoodStore.updateOne({ _id: A.storeId }, { $set: { isActive: false } });
         assert.match(msg(await save({ stations: [{ name: 'Bhopal Jn', code: 'BPL', storeId: A.storeId }] })), /switched off/);

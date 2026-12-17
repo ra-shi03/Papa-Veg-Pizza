@@ -26,7 +26,6 @@ import {
   Settings,
   Search,
   FileText,
-  LifeBuoy,
   Star,
   Bike,
   ShieldAlert,
@@ -41,12 +40,12 @@ import {
   X,
   Bell,
   BellRing,
-  ToggleLeft,
   Palette,
   KeyRound,
   Image as ImageIcon,
   Code,
   ListChecks,
+  HelpCircle,
 } from "lucide-react"
 
 const BASE = "/food/superadmin"
@@ -112,7 +111,6 @@ const menu = [
       { label: "App Configuration", icon: Settings, path: "/app-configuration" },
       { label: "Fees & Charges", icon: CreditCard, path: "/fees-and-charges" },
       { label: "Payment Gateways", icon: CreditCard, path: "/payment-gateways" },
-      { label: "Content Management", icon: FileText, path: "/content-management" },
     ],
   },
   {
@@ -120,7 +118,6 @@ const menu = [
     label: "Support",
     items: [
       { label: "Customer Complaints", icon: ShieldAlert, path: "/customer-complaints" },
-      { label: "Support Requests", icon: LifeBuoy, path: "/support-requests" },
       { label: "Feedback & Reviews", icon: Star, path: "/feedback-reviews" },
     ],
   },
@@ -156,7 +153,6 @@ const menu = [
       { label: "Order Report", icon: ClipboardList, path: "/reports/orders" },
       { label: "Tax Report", icon: Receipt, path: "/reports/tax" },
       { label: "Store Report", icon: Store, path: "/reports/stores" },
-      { label: "Customer Feedback", icon: Star, path: "/reports/feedback-experience" },
     ],
   },
   {
@@ -165,7 +161,6 @@ const menu = [
     items: [
       { label: "Broadcast Notification", icon: Bell, path: "/system/broadcast-notification" },
       { label: "Store Delay Alerts", icon: BellRing, path: "/system/store-delay-alerts" },
-      { label: "Toggle Management", icon: ToggleLeft, path: "/system/toggle-management" },
       { label: "Business Setup", icon: Settings, path: "/system/business-setup" },
       { label: "Theme Settings", icon: Palette, path: "/system/theme-settings" },
     ],
@@ -180,6 +175,7 @@ const menu = [
       { label: "Refund Policy", icon: Receipt, path: "/pages-social-media/refund" },
       { label: "Shipping Policy", icon: Truck, path: "/pages-social-media/shipping" },
       { label: "Cancellation Policy", icon: X, path: "/pages-social-media/cancellation" },
+      { label: "FAQs", icon: HelpCircle, path: "/pages-social-media/faqs" },
     ],
   },
   {

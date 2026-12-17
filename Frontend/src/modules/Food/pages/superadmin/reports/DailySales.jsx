@@ -25,13 +25,8 @@ import {
   Timer
 } from "lucide-react";
 import { adminAPI } from "@/services/api";
+import { useCurrency } from "@food/utils/useCurrency";
 import { toast } from "sonner";
-
-const INR = (amount) =>
-  `₹${Number(amount || 0).toLocaleString("en-IN", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2
-  })}`;
 
 function formatDuration(minutes) {
   if (minutes === null || minutes === undefined || Number.isNaN(Number(minutes))) return "--";
@@ -62,6 +57,7 @@ function getYesterdayStr() {
 }
 
 export default function DailySales() {
+  const { money: INR } = useCurrency(); // the currency chosen in Settings > Localization
   const navigate = useNavigate();
   const [selectedDate, setSelectedDate] = useState(getTodayStr());
   const [activeTab, setActiveTab] = useState("food"); // "food" | "riders" | "stores"

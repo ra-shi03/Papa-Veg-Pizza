@@ -202,7 +202,8 @@ describe('train orders', () => {
     test('the franchise navbar shows the signed-in user\'s own email, or none', () => {
         const nav = read('pages/franchise-admin/layout/Navbar.jsx');
         assert.ok(!/shubham/i.test(nav));
-        assert.match(nav, /\{\(franchiseData\?\.email \|\| adminData\?\.email\) && \(/);
+        // passed to the shared top bar with nothing to fall back on
+        assert.match(nav, /email: franchiseData\?\.email \|\| adminData\?\.email,\n/);
     });
 });
 

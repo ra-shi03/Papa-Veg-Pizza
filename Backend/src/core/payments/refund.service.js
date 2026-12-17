@@ -1,3 +1,4 @@
+import { getPlatformRules } from '../../modules/food/admin/services/businessSettings.service.js';
 import mongoose from 'mongoose';
 import { Refund } from './models/refund.model.js';
 import { Payment } from './models/payment.model.js';
@@ -139,7 +140,7 @@ function formatRefund(refund) {
  * Customer refund request. Creates a PENDING record only — no money moves until a trusted
  * admin approval (approveRefund). Ownership is enforced from the authenticated userId.
  */
-export async function requestRefund({ userId, orderId, reason = '', destination = 'wallet', amount }) {
+export async function requestRefund({ userId, orderId, reason = '', destination = 'wallet', amount, enforceWindow = false }) {
     const identity = buildOrderIdentityFilter(orderId);
     if (!identity) throw new ValidationError('orderId is required');
     if (!mongoose.isValidObjectId(String(userId || ''))) throw new ValidationError('User not found');
@@ -154,6 +155,15 @@ export async function requestRefund({ userId, orderId, reason = '', destination 
     const status = String(order.orderStatus || '');
     if (status !== 'delivered' && !status.startsWith('cancelled')) {
         throw new ValidationError('A refund can be requested once the order is delivered or cancelled');
+    }
+
+    // Settings > Order Settings: how long after delivery / cancellation a customer may still ask (0 = no limit)
+    if (enforceWindow) {
+        const { refundWindowHours } = await getPlatformRules();
+        const endedAt = order.deliveryState?.deliveredAt || order.updatedAt;
+        if (refundWindowHours && endedAt && Date.now() - new Date(endedAt).getTime() > refundWindowHours * 3600 * 1000) {
+            throw new ValidationError(`Refunds can only be requested within ${refundWindowHours} hours of the order.`);
+        }
     }
 
     const wantsSource = String(destination || '').toLowerCase() === 'source';

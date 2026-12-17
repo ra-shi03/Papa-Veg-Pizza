@@ -6,7 +6,8 @@ export const errText = (e) => e?.response?.data?.message || e?.response?.data?.e
 /** A server customer in the shape the customer screens draw. */
 export const toCustomer = (c) => ({
   id: String(c._id || c.id),
-  name: c.name || "Unnamed",
+  name: c.name || c.phone || "Customer",
+  hasName: !!c.name,
   email: c.email || "",
   phone: c.phone || "",
   avatar: c.profileImage || "",
@@ -15,6 +16,7 @@ export const toCustomer = (c) => ({
   spent: Number(c.totalOrderAmount) || 0,
   memberSince: c.createdAt ? new Date(c.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-",
   joiningDate: c.createdAt || null,
+  lastOrderAt: c.lastOrderAt || null,
   ordersList: c.ordersList || [],
 })
 

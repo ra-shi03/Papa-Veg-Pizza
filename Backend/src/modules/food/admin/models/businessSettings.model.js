@@ -32,6 +32,10 @@ const businessSettingsSchema = new mongoose.Schema(
         faqContactText: { type: String, default: '', trim: true },
         // Train delivery: which store serves each station (never public). No store here means no train delivery.
         trainDelivery: {
+            // Stores for stations not listed: every store, or the chosen ones (the first that can take the order gets it).
+            // defaultStoreId is the first chosen one; records saved before several could be chosen only have that.
+            defaultAllStores: { type: Boolean, default: false },
+            defaultStoreIds: { type: [{ type: mongoose.Schema.Types.ObjectId, ref: 'FoodStore' }], default: [] },
             defaultStoreId: { type: mongoose.Schema.Types.ObjectId, ref: 'FoodStore', default: null },
             stations: {
                 type: [{
@@ -43,6 +47,24 @@ const businessSettingsSchema = new mongoose.Schema(
                 default: [],
             },
         },
+        // Super admin > Settings tabs. Enforced by the server: minimumOrderAmount and maxDeliveryRadiusKm (order
+        // placement), refundWindowHours (customer refund requests); the invoice fields are printed on invoices. The rest is only stored. 0 = no limit / server default.
+        platform: {
+            currency: { type: String, default: 'INR' },
+            currencySymbol: { type: String, default: '₹' },
+            language: { type: String, default: 'English (IN)' },
+            timezone: { type: String, default: 'Asia/Kolkata' },
+            dateFormat: { type: String, default: 'DD/MM/YYYY' },
+            numberFormat: { type: String, default: 'IN' },
+            minimumOrderAmount: { type: Number, default: 0, min: 0 },
+            maxDeliveryRadiusKm: { type: Number, default: 0, min: 0 },
+            refundWindowHours: { type: Number, default: 0, min: 0 },
+            invoicePrefix: { type: String, default: 'PVP-', trim: true },
+            invoiceNumberFormat: { type: String, default: 'YEAR-SEQ' },
+            invoiceFooter: { type: String, default: 'Thank you for choosing Papa Veg Pizza! Visit again.', trim: true },
+            invoiceTerms: { type: String, default: '', trim: true },
+        },
+        updatedByName: { type: String, default: '' },
         // Theme / branding colors set by Superadmin — applied across all panels
         primaryColor: { type: String, default: '#a43c12' },
         secondaryColor: { type: String, default: '#ff7f50' },

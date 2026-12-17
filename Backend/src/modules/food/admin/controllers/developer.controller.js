@@ -84,12 +84,12 @@ const OPERATIONAL = [
 
 const CONFIRM_PHRASE = 'DELETE OPERATIONAL DATA';
 
-const groups = () => OPERATIONAL.map((g) => ({ ...g, Model: mongoose.models[g.model] })).filter((g) => g.Model);
+const groups = () => OPERATIONAL.map((g) => ({ ...g, collection: mongoose.models[g.model] })).filter((g) => g.collection);
 
 // GET /food/admin/operational-data: how many records each group holds
 export const operationalCounts = wrap('Operational data counted', async () => {
   const list = groups();
-  const counts = await Promise.all(list.map(({ Model }) => Model.countDocuments()));
+  const counts = await Promise.all(list.map(({ collection }) => collection.countDocuments()));
   return {
     groups: list.map((g, i) => ({ key: g.key, label: g.label, count: counts[i] })),
     total: counts.reduce((sum, n) => sum + n, 0),
@@ -104,8 +104,8 @@ export const clearOperationalData = async (req, res, next) => {
       return res.status(400).json({ success: false, message: `Type "${CONFIRM_PHRASE}" to confirm` });
     }
     const deleted = {};
-    for (const { key, Model } of groups()) {
-      const result = await Model.deleteMany({});
+    for (const { key, collection } of groups()) {
+      const result = await collection.deleteMany({});
       deleted[key] = result.deletedCount || 0;
     }
     return sendResponse(res, 200, 'Operational data cleared', {

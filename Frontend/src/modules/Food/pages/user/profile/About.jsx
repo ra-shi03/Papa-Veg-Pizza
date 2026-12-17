@@ -1,337 +1,199 @@
 import { Link } from "react-router-dom"
 import { useState, useEffect } from "react"
-import { ArrowLeft, ArrowRight, Heart, Users, Shield, Clock, Star, Award, FileText, Lock, Loader2, Receipt, Truck, XCircle } from "lucide-react"
+import { ArrowLeft, ArrowRight, Heart, Users, Shield, Clock, Star, Award, FileText, Lock, Receipt, Truck, XCircle, Phone, Mail, MessageCircle, Headphones, Leaf, Globe } from "lucide-react"
 import { motion } from "framer-motion"
 import AnimatedPage from "@food/components/user/AnimatedPage"
-import { Button } from "@food/components/ui/button"
-import { Card, CardContent } from "@food/components/ui/card"
-import quickSpicyLogo from "@food/assets/quicky-spicy-logo.png"
 import api from "@food/api"
 import { API_ENDPOINTS } from "@food/api/config"
 import { useCompanyName } from "@food/hooks/useCompanyName"
 import { getCachedSettings, loadBusinessSettings } from "@food/utils/businessSettings"
 
-const debugLog = (...args) => {}
-const debugWarn = (...args) => {}
-const debugError = (...args) => {}
+// About Us: everything here comes from the super admin panel (Pages & Social Media > About Us for the text and
+// feature cards, Business Setup for the logo and the contact details), so nothing on this page is hard coded.
 
+const iconMap = { Heart, Users, Shield, Clock, Star, Award }
 
-// Icon mapping
-const iconMap = {
-  Heart,
-  Users,
-  Shield,
-  Clock,
-  Star,
-  Award
+const LEGAL_LINKS = [
+  { to: "/user/profile/terms", label: "Terms and Conditions", hint: "Rules for using the app", icon: FileText },
+  { to: "/user/profile/privacy", label: "Privacy Policy", hint: "How we protect your data", icon: Lock },
+  { to: "/user/profile/refund", label: "Refund Policy", hint: "When and how you get money back", icon: Receipt },
+  { to: "/user/profile/shipping", label: "Shipping Policy", hint: "Delivery areas, time and charges", icon: Truck },
+  { to: "/user/profile/cancellation", label: "Cancellation Policy", hint: "Cancelling an order", icon: XCircle },
+]
+
+const digitsOnly = (v) => String(v || "").replace(/\D/g, "")
+const fadeUp = (delay = 0) => ({ initial: { opacity: 0, y: 16 }, animate: { opacity: 1, y: 0 }, transition: { delay, duration: 0.4 } })
+
+function Skeleton() {
+  return (
+    <div className="animate-pulse space-y-5">
+      <div className="h-64 rounded-3xl bg-gray-200 dark:bg-gray-800" />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {[0, 1, 2, 3].map((i) => <div key={i} className="h-28 rounded-2xl bg-gray-200 dark:bg-gray-800" />)}
+      </div>
+      <div className="h-40 rounded-2xl bg-gray-200 dark:bg-gray-800" />
+    </div>
+  )
 }
 
 export default function About() {
   const companyName = useCompanyName()
   const [loading, setLoading] = useState(true)
-  const [logoUrl, setLogoUrl] = useState(null)
-  const [aboutData, setAboutData] = useState({
-    appName: '',
-    version: '',
-    description: '',
-    logo: '',
-    features: [],
-    stats: []
-  })
+  const [failed, setFailed] = useState(false)
+  const [logoBroken, setLogoBroken] = useState(false)
+  const [settings, setSettings] = useState(() => getCachedSettings() || {})
+  const [aboutData, setAboutData] = useState({ appName: "", version: "", description: "", logo: "", features: [], stats: [] })
 
   useEffect(() => {
-    fetchAboutData()
-    loadLogo()
-
-    // Listen for business settings updates
-    const handleSettingsUpdate = () => {
-      const cached = getCachedSettings()
-      if (cached?.logo?.url) {
-        setLogoUrl(cached.logo.url)
-      }
-    }
-    window.addEventListener('businessSettingsUpdated', handleSettingsUpdate)
-    return () => window.removeEventListener('businessSettingsUpdated', handleSettingsUpdate)
+    let alive = true
+    api.get(API_ENDPOINTS.ADMIN.ABOUT_PUBLIC)
+      .then((res) => { if (alive && res?.data?.success) setAboutData((prev) => ({ ...prev, ...(res.data.data || {}) })) })
+      .catch(() => alive && setFailed(true))
+      .finally(() => alive && setLoading(false))
+    loadBusinessSettings().then((s) => alive && s && setSettings(s)).catch(() => {})
+    const onUpdate = () => setSettings(getCachedSettings() || {})
+    window.addEventListener("businessSettingsUpdated", onUpdate)
+    return () => { alive = false; window.removeEventListener("businessSettingsUpdated", onUpdate) }
   }, [])
 
-  const loadLogo = async () => {
-    const cached = getCachedSettings()
-    if (cached?.logo?.url) {
-      setLogoUrl(cached.logo.url)
-    } else {
-      const settings = await loadBusinessSettings()
-      if (settings?.logo?.url) {
-        setLogoUrl(settings.logo.url)
-      }
-    }
-  }
+  const name = aboutData.appName || companyName || "About"
+  // The logo uploaded on the About page first, then the company logo from Business Setup
+  const logo = aboutData.logo || settings?.logo?.url || ""
+  const features = Array.isArray(aboutData.features) ? [...aboutData.features].sort((a, b) => (a.order ?? 0) - (b.order ?? 0)) : []
+  const stats = Array.isArray(aboutData.stats) ? aboutData.stats.filter((s) => s && (s.value || s.label)) : []
 
-  const fetchAboutData = async () => {
-    try {
-      setLoading(true)
-      const response = await api.get(API_ENDPOINTS.ADMIN.ABOUT_PUBLIC)
-      if (response.data.success) {
-        setAboutData(response.data.data || {})
-      }
-    } catch (error) {
-      debugError('Error fetching about data:', error)
-    } finally {
-      setLoading(false)
-    }
-  }
+  const contacts = [
+    settings.supportPhone && { icon: Phone, label: "Call us", value: settings.supportPhone, href: `tel:${String(settings.supportPhone).replace(/[^\d+]/g, "")}` },
+    settings.supportEmail && { icon: Mail, label: "Email us", value: settings.supportEmail, href: `mailto:${settings.supportEmail}` },
+    settings.whatsappNumber && { icon: MessageCircle, label: "WhatsApp", value: settings.whatsappNumber, href: `https://wa.me/${digitsOnly(settings.whatsappNumber)}` },
+    settings.website && { icon: Globe, label: "Website", value: settings.website.replace(/^https?:\/\//, ""), href: settings.website },
+  ].filter(Boolean)
 
-  if (loading) {
-    return (
-      <AnimatedPage className="min-h-screen bg-gradient-to-b from-gray-50 to-white dark:from-[#0a0a0a] dark:to-[#1a1a1a]">
-        <div className="max-w-4xl mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-8 flex items-center justify-center min-h-[60vh]">
-          <div className="text-center">
-            <Loader2 className="h-8 w-8 animate-spin text-gray-600 dark:text-gray-400 mx-auto mb-4" />
-            <p className="text-gray-600 dark:text-gray-400">Loading...</p>
-          </div>
-        </div>
-      </AnimatedPage>
-    )
-  }
+  const card = "bg-white dark:bg-[#1a1a1a] rounded-2xl border border-gray-100 dark:border-gray-800 shadow-sm"
 
   return (
     <AnimatedPage className="min-h-screen bg-gradient-to-b from-gray-50 to-white dark:from-[#0a0a0a] dark:to-[#1a1a1a]">
-      <div className="max-w-4xl mx-auto px-4 md:px-6 lg:px-8 py-6 md:py-8">
-        {/* Header */}
-        <div className="flex items-center gap-3 md:gap-4 mb-6 md:mb-8">
-          <Link to="/user/account/profile-details">
-            <Button variant="ghost" size="icon" className="h-9 w-9 md:h-10 md:w-10 p-0 hover:bg-gray-100 dark:hover:bg-gray-800">
-              <ArrowLeft className="h-5 w-5 md:h-6 md:w-6 text-gray-900 dark:text-white" />
-            </Button>
+      <div className="max-w-4xl mx-auto px-4 md:px-6 lg:px-8 py-5 md:py-8 pb-12">
+        <div className="flex items-center gap-3 mb-5">
+          <Link to="/user/account/profile-details" aria-label="Back" className="h-10 w-10 rounded-full bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 flex items-center justify-center shadow-sm active:scale-95 transition">
+            <ArrowLeft className="h-5 w-5 text-gray-900 dark:text-white" />
           </Link>
-          <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold text-gray-900 dark:text-white">About</h1>
+          <h1 className="text-2xl md:text-3xl font-bold text-gray-900 dark:text-white">About Us</h1>
         </div>
 
-        {/* App Info Card */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-        >
-          <Card className="bg-white dark:bg-[#1a1a1a] rounded-2xl shadow-lg border-0 dark:border-gray-800 mb-6 overflow-hidden">
-            <div className="bg-gradient-to-br from-orange-50 to-amber-50 dark:from-orange-900/20 dark:to-amber-900/20 p-8 md:p-10 text-center">
-              <motion.div
-                initial={{ scale: 0.8, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ delay: 0.2, duration: 0.5 }}
-                className="flex justify-center mb-6"
-              >
-                <div className="relative">
-                  <div className="absolute inset-0 bg-[#7e3866] rounded-full blur-2xl opacity-30 animate-pulse" />
-                  <div className="relative bg-white dark:bg-gray-800 rounded-full p-4 md:p-6 shadow-xl">
-                    <img
-                      src={logoUrl || quickSpicyLogo}
-                      alt={`${aboutData.appName} Logo`}
-                      className="h-16 w-16 md:h-20 md:w-20 object-contain rounded-full"
-                      onError={(e) => {
-                        if (e.target.src !== quickSpicyLogo) {
-                          e.target.src = quickSpicyLogo
-                        }
-                      }}
-                    />
-                  </div>
+        {loading ? (
+          <Skeleton />
+        ) : (
+          <div className="space-y-5">
+            {/* Hero */}
+            <motion.div {...fadeUp(0)} className="relative overflow-hidden rounded-3xl text-white shadow-lg" style={{ background: "linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 65%, #000))" }}>
+              <div className="absolute -right-16 -top-16 h-56 w-56 rounded-full bg-white/10" />
+              <div className="absolute -left-10 -bottom-20 h-52 w-52 rounded-full bg-white/5" />
+              <div className="relative px-6 py-8 md:py-10 flex flex-col items-center text-center">
+                <div className="h-24 w-24 md:h-28 md:w-28 rounded-full bg-white shadow-xl flex items-center justify-center overflow-hidden">
+                  {logo && !logoBroken ? (
+                    <img src={logo} alt={`${name} logo`} className="h-full w-full object-contain p-2" onError={() => setLogoBroken(true)} />
+                  ) : (
+                    <span className="text-4xl font-extrabold text-[var(--primary)]">{String(name).trim().charAt(0).toUpperCase() || "P"}</span>
+                  )}
                 </div>
-              </motion.div>
-
-              <motion.h2
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.3, duration: 0.5 }}
-                className="text-3xl md:text-4xl lg:text-5xl font-bold text-gray-900 dark:text-white mb-2"
-              >
-                {aboutData.appName || companyName || "About"}
-              </motion.h2>
-
-              <motion.p
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.4, duration: 0.5 }}
-                className="text-gray-600 dark:text-gray-400 text-sm md:text-base mb-4"
-              >
-                {aboutData.version ? `Version ${aboutData.version}` : " "}
-              </motion.p>
-
-              <motion.p
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: 0.5, duration: 0.5 }}
-                className="text-gray-700 dark:text-gray-300 leading-relaxed text-base md:text-lg max-w-2xl mx-auto"
-              >
-                {aboutData.description
-                  ? aboutData.description
-                  : "This page will appear once the admin adds About content."}
-              </motion.p>
-            </div>
-          </Card>
-        </motion.div>
-
-        {/* Features Grid */}
-        {aboutData.features && aboutData.features.length > 0 && (
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.7, duration: 0.5 }}
-            className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6 mb-6"
-          >
-            {aboutData.features.map((feature, index) => {
-              const IconComponent = iconMap[feature.icon] || Heart
-              return (
-                <motion.div
-                  key={index}
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  transition={{ delay: 0.8 + index * 0.1, duration: 0.3 }}
-                  whileHover={{ scale: 1.02 }}
-                  whileTap={{ scale: 0.98 }}
-                >
-                  <Card className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-md border-0 dark:border-gray-800 hover:shadow-xl transition-shadow duration-300 h-full">
-                    <CardContent className="p-5 md:p-6">
-                      <div className="flex items-start gap-4">
-                        <div className={`${feature.bgColor} rounded-xl p-3 flex-shrink-0`}>
-                          <IconComponent className={`h-6 w-6 md:h-7 md:w-7 ${feature.color}`} />
-                        </div>
-                        <div className="flex-1">
-                          <h3 className="text-lg md:text-xl font-semibold text-gray-900 dark:text-white mb-2">
-                            {feature.title}
-                          </h3>
-                          <p className="text-sm md:text-base text-gray-600 dark:text-gray-400 leading-relaxed">
-                            {feature.description}
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </motion.div>
-              )
-            })}
-          </motion.div>
-        )}
-
-        {/* Legal Links */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.2, duration: 0.5 }}
-        >
-          <Card className="bg-white dark:bg-[#1a1a1a] rounded-xl shadow-md border-0 dark:border-gray-800">
-            <CardContent className="p-5 md:p-6">
-              <h3 className="text-lg md:text-xl font-semibold text-gray-900 dark:text-white mb-4 flex items-center gap-2">
-                <FileText className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                Legal Information
-              </h3>
-              <div className="space-y-3">
-                <Link
-                  to="/user/profile/terms"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group"
-                >
-                  <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-2 group-hover:bg-gray-200 dark:group-hover:bg-gray-700 transition-colors">
-                    <FileText className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-base font-medium text-gray-900 dark:text-white group-hover:text-[#7e3866] dark:group-hover:text-[#7e3866] transition-colors">
-                      Terms and Conditions
-                    </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-500">
-                      Read our terms and conditions
-                    </div>
-                  </div>
-                  <ArrowRight className="h-5 w-5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors" />
-                </Link>
-
-                <Link
-                  to="/user/profile/privacy"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group"
-                >
-                  <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-2 group-hover:bg-gray-200 dark:group-hover:bg-gray-700 transition-colors">
-                    <Lock className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-base font-medium text-gray-900 dark:text-white group-hover:text-[#7e3866] dark:group-hover:text-[#7e3866] transition-colors">
-                      Privacy Policy
-                    </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-500">
-                      Learn how we protect your data
-                    </div>
-                  </div>
-                  <ArrowRight className="h-5 w-5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors" />
-                </Link>
-
-                <Link
-                  to="/user/profile/refund"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group"
-                >
-                  <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-2 group-hover:bg-gray-200 dark:group-hover:bg-gray-700 transition-colors">
-                    <Receipt className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-base font-medium text-gray-900 dark:text-white group-hover:text-[#7e3866] dark:group-hover:text-[#7e3866] transition-colors">
-                      Refund Policy
-                    </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-500">
-                      Read our refund terms and conditions
-                    </div>
-                  </div>
-                  <ArrowRight className="h-5 w-5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors" />
-                </Link>
-
-                <Link
-                  to="/user/profile/shipping"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group"
-                >
-                  <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-2 group-hover:bg-gray-200 dark:group-hover:bg-gray-700 transition-colors">
-                    <Truck className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-base font-medium text-gray-900 dark:text-white group-hover:text-[#7e3866] dark:group-hover:text-[#7e3866] transition-colors">
-                      Shipping Policy
-                    </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-500">
-                      Learn about our shipping terms
-                    </div>
-                  </div>
-                  <ArrowRight className="h-5 w-5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors" />
-                </Link>
-
-                <Link
-                  to="/user/profile/cancellation"
-                  className="flex items-center gap-3 p-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group"
-                >
-                  <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-2 group-hover:bg-gray-200 dark:group-hover:bg-gray-700 transition-colors">
-                    <XCircle className="h-5 w-5 text-gray-600 dark:text-gray-400" />
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-base font-medium text-gray-900 dark:text-white group-hover:text-[#7e3866] dark:group-hover:text-[#7e3866] transition-colors">
-                      Cancellation Policy
-                    </div>
-                    <div className="text-sm text-gray-500 dark:text-gray-500">
-                      Read our cancellation terms and conditions
-                    </div>
-                  </div>
-                  <ArrowRight className="h-5 w-5 text-gray-400 group-hover:text-gray-600 dark:group-hover:text-gray-300 transition-colors" />
-                </Link>
+                <h2 className="mt-4 text-3xl md:text-4xl font-extrabold tracking-tight">{name}</h2>
+                <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold backdrop-blur">
+                  <Leaf className="h-3.5 w-3.5" /> 100% Vegetarian
+                  {aboutData.version ? <span className="opacity-70">· v{aboutData.version}</span> : null}
+                </span>
+                {aboutData.description ? (
+                  <p className="mt-4 max-w-2xl text-sm md:text-base leading-relaxed text-white/90">{aboutData.description}</p>
+                ) : (
+                  <p className="mt-4 max-w-2xl text-sm text-white/80">{failed ? "We could not load this page. Please check your connection and try again." : "Our story will appear here soon."}</p>
+                )}
               </div>
-            </CardContent>
-          </Card>
-        </motion.div>
+            </motion.div>
 
-        {/* Footer Note */}
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 1.4, duration: 0.5 }}
-          className="text-center mt-8 mb-4"
-        >
-          <p className="text-sm text-gray-500 dark:text-gray-500">
-            � {new Date().getFullYear()} {companyName}. All rights reserved.
-          </p>
-        </motion.div>
+            {/* Stats */}
+            {stats.length > 0 && (
+              <motion.div {...fadeUp(0.1)} className={`${card} grid divide-x divide-gray-100 dark:divide-gray-800 py-4`} style={{ gridTemplateColumns: `repeat(${Math.min(stats.length, 4)}, minmax(0, 1fr))` }}>
+                {stats.slice(0, 4).map((s, i) => (
+                  <div key={i} className="text-center px-2">
+                    <div className="text-xl md:text-2xl font-extrabold text-[var(--primary)]">{s.value}</div>
+                    <div className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{s.label}</div>
+                  </div>
+                ))}
+              </motion.div>
+            )}
+
+            {/* Features */}
+            {features.length > 0 && (
+              <div>
+                <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-3">Why {name}</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 md:gap-4">
+                  {features.map((feature, index) => {
+                    const Icon = iconMap[feature.icon] || Heart
+                    return (
+                      <motion.div key={index} {...fadeUp(0.15 + index * 0.06)} className={`${card} p-4 md:p-5 flex items-start gap-4`}>
+                        <div className={`${feature.bgColor || "bg-orange-100"} rounded-xl p-3 shrink-0`}>
+                          <Icon className={`h-6 w-6 ${feature.color || "text-orange-600"}`} />
+                        </div>
+                        <div className="min-w-0">
+                          <h4 className="text-base font-semibold text-gray-900 dark:text-white">{feature.title}</h4>
+                          <p className="mt-1 text-sm leading-relaxed text-gray-600 dark:text-gray-400">{feature.description}</p>
+                        </div>
+                      </motion.div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Contact */}
+            <motion.div {...fadeUp(0.3)} className={`${card} p-5`}>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="rounded-xl bg-[var(--primary)]/10 p-2.5"><Headphones className="h-5 w-5 text-[var(--primary)]" /></div>
+                <div>
+                  <h3 className="text-base font-bold text-gray-900 dark:text-white">Need help or have a question?</h3>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{settings.supportHours || "We are happy to help"}</p>
+                </div>
+              </div>
+              {contacts.length > 0 && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {contacts.map(({ icon: Icon, label, value, href }) => (
+                    <a key={label} href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer"
+                      className="flex items-center gap-3 rounded-xl border border-gray-200 dark:border-gray-700 p-3 hover:border-[var(--primary)] hover:bg-[var(--primary)]/5 transition-colors">
+                      <Icon className="h-5 w-5 text-[var(--primary)] shrink-0" />
+                      <div className="min-w-0">
+                        <div className="text-xs text-gray-500 dark:text-gray-400">{label}</div>
+                        <div className="text-sm font-semibold text-gray-900 dark:text-white truncate">{value}</div>
+                      </div>
+                    </a>
+                  ))}
+                </div>
+              )}
+              <Link to="/user/help" className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-[var(--primary)] py-3 text-sm font-semibold text-white active:scale-[0.99] transition">
+                Open Help and Support <ArrowRight className="h-4 w-4" />
+              </Link>
+            </motion.div>
+
+            {/* Policies */}
+            <motion.div {...fadeUp(0.35)} className={`${card} p-2`}>
+              <h3 className="px-3 pt-3 pb-1 text-base font-bold text-gray-900 dark:text-white">Legal information</h3>
+              {LEGAL_LINKS.map(({ to, label, hint, icon: Icon }) => (
+                <Link key={to} to={to} className="flex items-center gap-3 rounded-xl p-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition-colors group">
+                  <div className="rounded-lg bg-gray-100 dark:bg-gray-800 p-2 group-hover:bg-[var(--primary)]/10 transition-colors">
+                    <Icon className="h-5 w-5 text-gray-600 dark:text-gray-400 group-hover:text-[var(--primary)]" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm font-semibold text-gray-900 dark:text-white">{label}</div>
+                    <div className="text-xs text-gray-500">{hint}</div>
+                  </div>
+                  <ArrowRight className="h-4 w-4 text-gray-400 group-hover:text-[var(--primary)] transition-colors" />
+                </Link>
+              ))}
+            </motion.div>
+
+            <p className="text-center text-xs text-gray-500 pt-2">&copy; {new Date().getFullYear()} {companyName}. All rights reserved.</p>
+          </div>
+        )}
       </div>
     </AnimatedPage>
   )
 }
-
-

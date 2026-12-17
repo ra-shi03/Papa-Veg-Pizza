@@ -46,8 +46,21 @@ export const toPublicBusinessInfo = (doc) => ({
     storeRegistration: doc?.storeRegistration !== false,
     deliveryRegistration: doc?.deliveryRegistration !== false,
     fssai: real(doc?.fssai),
-    // Theme Settings: per app colours / font / logo ({ user_app, delivery_app, admin_app })
+    // Theme Settings: per app colours / font / logo ({ user_app, delivery_app, super_admin_app, franchise_admin_app, store_manager_app })
     appThemes: doc?.appThemes instanceof Map ? Object.fromEntries(doc.appThemes) : (doc?.appThemes || {}),
+    // Settings > Localization: how the panels write money
+    currency: {
+        code: doc?.platform?.currency || 'INR',
+        symbol: doc?.platform?.currencySymbol || '₹',
+        numberFormat: doc?.platform?.numberFormat || 'IN',
+    },
+    // Settings > Invoice Settings: what invoices are printed with
+    invoice: {
+        prefix: doc?.platform?.invoicePrefix ?? 'PVP-',
+        numberFormat: doc?.platform?.invoiceNumberFormat || 'YEAR-SEQ',
+        footer: doc?.platform?.invoiceFooter ?? '',
+        terms: doc?.platform?.invoiceTerms ?? '',
+    },
 });
 
 const REGISTRATION = {
@@ -67,7 +80,26 @@ export const isMaintenanceMode = async () => Boolean((await getBusinessInfo()).m
 
 let cached = null;
 let cachedStations = null;
-export const clearBusinessInfoCache = () => { cached = null; cachedStations = null; };
+let cachedRules = null;
+export const clearBusinessInfoCache = () => { cached = null; cachedStations = null; cachedRules = null; };
+
+/** The Settings-tab rules the server enforces (see the model). 0 = no limit / server default. */
+export async function getPlatformRules() {
+    if (cachedRules && Date.now() - cachedRules.at < PUBLIC_CACHE_MS) return cachedRules.rules;
+    const p = (await findBusinessSettings().select('platform').lean())?.platform || {};
+    const rules = {
+        minimumOrderAmount: Number(p.minimumOrderAmount) || 0,
+        maxDeliveryRadiusKm: Number(p.maxDeliveryRadiusKm) || 0,
+        refundWindowHours: Number(p.refundWindowHours) || 0,
+    };
+    cachedRules = { at: Date.now(), rules };
+    return rules;
+}
+
+/** The stores chosen for stations that are not listed (not used with "All stores"). */
+export const defaultTrainStoreIds = (trainDelivery) => (trainDelivery?.defaultStoreIds?.length
+    ? trainDelivery.defaultStoreIds
+    : [trainDelivery?.defaultStoreId].filter(Boolean));
 
 /**
  * GET /food/train/stations: the stations a customer can pick, as { name, code } only: no store ids, no audit fields.
@@ -77,17 +109,18 @@ export const clearBusinessInfoCache = () => { cached = null; cachedStations = nu
 export async function getTrainStations() {
   if (cachedStations && Date.now() - cachedStations.at < PUBLIC_CACHE_MS) return cachedStations.info;
   const settings = await FoodBusinessSettings.findOne().sort({ createdAt: 1 }).select('trainDelivery').lean();
-  const { stations = [], defaultStoreId = null } = settings?.trainDelivery || {};
-  const ids = [...stations.map((s) => s.storeId), defaultStoreId].filter(Boolean);
+  const { stations = [], defaultAllStores = false } = settings?.trainDelivery || {};
+  const defaultIds = defaultTrainStoreIds(settings?.trainDelivery);
+  const ids = [...stations.map((s) => s.storeId), ...defaultIds].filter(Boolean);
   // A station counts only when its store is approved and active AND the super admin's "Delivery on Train" order
   // method is on for that store (all stores, its franchise, or the store itself).
   const trainMethod = (await loadOrderMethods()).find((m) => m.id === 'train');
   const usable = new Set(
-    (await FoodStore.find({ _id: { $in: ids }, approvalStatus: 'Approved', isActive: { $ne: false } }).select('_id franchiseId').lean())
+    (await FoodStore.find({ ...(defaultAllStores ? {} : { _id: { $in: ids } }), approvalStatus: 'Approved', isActive: { $ne: false } }).select('_id franchiseId').lean())
       .filter((s) => methodAllowedAt(trainMethod, s))
       .map((s) => String(s._id)),
   );
-  const defaultAvailable = !!defaultStoreId && usable.has(String(defaultStoreId));
+  const defaultAvailable = defaultAllStores ? usable.size > 0 : defaultIds.some((id) => usable.has(String(id)));
   const listed = stations.filter((s) => usable.has(String(s.storeId))).map(({ name, code }) => ({ name, code }));
   const info = { available: listed.length > 0 || defaultAvailable, defaultAvailable, stations: listed };
   cachedStations = { at: Date.now(), info };

@@ -131,6 +131,11 @@
     "POST /api/v1/orders/track",
     "POST /api/v1/payments/webhook/razorpay",
     "POST /api/v1/pos/petpooja/callback/:key",
+    "POST /api/v1/pos/petpooja/hooks/:secret/get_store_status",
+    "POST /api/v1/pos/petpooja/hooks/:secret/item_stock",
+    "POST /api/v1/pos/petpooja/hooks/:secret/item_stock_off",
+    "POST /api/v1/pos/petpooja/hooks/:secret/pushmenu",
+    "POST /api/v1/pos/petpooja/hooks/:secret/update_store_status",
     "POST /api/v1/settings/cart-config/suggestions"
   ],
   "authOnlyRoutes": [

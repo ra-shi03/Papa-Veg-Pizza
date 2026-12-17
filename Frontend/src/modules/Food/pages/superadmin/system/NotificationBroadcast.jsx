@@ -181,6 +181,7 @@ export default function NotificationBroadcast() {
                     value={form.title}
                     onChange={(event) => setForm((prev) => ({ ...prev, title: event.target.value }))}
                     placeholder="Enter notification title"
+                    maxLength={100}
                     className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)]"
                   />
                 </label>
@@ -207,9 +208,11 @@ export default function NotificationBroadcast() {
                   value={form.message}
                   onChange={(event) => setForm((prev) => ({ ...prev, message: event.target.value }))}
                   placeholder="Enter notification message"
+                  maxLength={500}
                   rows={4}
                   className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-xs outline-none focus:border-[var(--primary)] focus:ring-1 focus:ring-[var(--primary)] resize-y"
                 />
+                <span className="mt-0.5 block text-right text-[10px] text-slate-400">{form.message.length}/500</span>
               </label>
 
 

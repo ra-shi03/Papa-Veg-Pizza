@@ -367,6 +367,12 @@ export default function ProfileDetails() {
     { key: "orders", label: "My Orders", icon: "receipt_long", onClick: () => go("/user/order-history") },
     { key: "complaints", label: "My Complaints", icon: "report", onClick: () => go("/user/complaints") },
     { key: "help", label: "Need Help", icon: "support_agent", onClick: () => go("/user/help") },
+    { key: "about", label: "About Us", icon: "info", onClick: () => go("/user/profile/about") },
+    { key: "privacy", label: "Privacy Policy", icon: "shield_lock", onClick: () => go("/user/account/privacy") },
+    { key: "refund", label: "Refund Policy", icon: "currency_rupee", onClick: () => go("/user/profile/refund") },
+    { key: "shipping", label: "Shipping Policy", icon: "local_shipping", onClick: () => go("/user/profile/shipping") },
+    { key: "cancellation", label: "Cancellation Policy", icon: "cancel", onClick: () => go("/user/profile/cancellation") },
+    { key: "shipping", label: "Shipping Policy", icon: "local_shipping", onClick: () => go("/user/profile/shipping") },
     { key: "delete", label: "Delete my account", icon: "person_remove", onClick: () => setShowDeleteModal(true), danger: true },
     { key: "logout", label: "Logout", icon: "power_settings_new", onClick: () => setShowLogoutModal(true), danger: true },
   ]
@@ -377,6 +383,12 @@ export default function ProfileDetails() {
     { key: "addresses", label: "My Addresses", icon: "location_on", onClick: () => go("/user/auth/login", { from: "/user/account/profile-details" }) },
     { key: "orders", label: "My Orders", icon: "receipt_long", onClick: () => go("/user/auth/login", { from: "/user/account/profile-details" }) },
     { key: "help", label: "Need Help", icon: "support_agent", onClick: () => go("/user/help") },
+    { key: "about", label: "About Us", icon: "info", onClick: () => go("/user/profile/about") },
+    { key: "privacy", label: "Privacy Policy", icon: "shield_lock", onClick: () => go("/user/account/privacy") },
+    { key: "refund", label: "Refund Policy", icon: "currency_rupee", onClick: () => go("/user/profile/refund") },
+    { key: "shipping", label: "Shipping Policy", icon: "local_shipping", onClick: () => go("/user/profile/shipping") },
+    { key: "cancellation", label: "Cancellation Policy", icon: "cancel", onClick: () => go("/user/profile/cancellation") },
+    { key: "shipping", label: "Shipping Policy", icon: "local_shipping", onClick: () => go("/user/profile/shipping") },
   ]
 
   const menuItems = isAuthenticated ? authenticatedMenuItems : unauthenticatedMenuItems

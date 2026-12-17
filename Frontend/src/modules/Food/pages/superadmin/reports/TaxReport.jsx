@@ -1,489 +1,162 @@
-import { useState, useEffect } from "react"
-import { Download, ChevronDown, FileText, DollarSign, Settings, FileSpreadsheet, Code, Loader2 } from "lucide-react"
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@food/components/ui/dropdown-menu"
+import { useCallback, useEffect, useMemo, useState } from "react"
+import { Loader2 } from "lucide-react"
+import { toast } from "sonner"
+import { adminAPI } from "@food/api"
+import { useCurrency } from "@food/utils/useCurrency"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@food/components/ui/dialog"
 import { exportReportsToCSV, exportReportsToExcel, exportReportsToPDF, exportReportsToJSON } from "@food/components/admin/reports/reportsExportUtils"
-import { adminAPI } from "@food/api"
-import { toast } from "sonner"
+import { FilterBar, Pager, ExportMenu, ReportHeader, Stat, rangeOf, describeRange, useDebounced, buttonClass } from "./reportKit"
 
-const debugLog = (...args) => {}
-const debugWarn = (...args) => {}
-const debugError = (...args) => {}
+const START = { preset: "month", from: "", to: "", zone: "", store: "" }
+const dateText = (v) => (v ? new Date(v).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "-")
 
-
+// Tax collected on delivered orders, per store, with each store's orders one click away.
 export default function TaxReport() {
-  const [filters, setFilters] = useState({
-    dateRangeType: "All Time",
-    calculateTax: "Percentage",
-    taxRate: "Select Tax Rate",
-  })
-  const [reports, setReports] = useState([])
-  const [stats, setStats] = useState({
-    totalIncome: "₹0.00",
-    totalTax: "₹0.00"
-  })
+  const { money } = useCurrency()
+  const [filters, setFilters] = useState(START)
+  const [searchText, setSearchText] = useState("")
+  const [page, setPage] = useState(1)
+  const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
-  const [selectedReport, setSelectedReport] = useState(null)
+  const [error, setError] = useState("")
+  const [open, setOpen] = useState(null) // { id, name }
+  const [detail, setDetail] = useState(null)
   const [detailLoading, setDetailLoading] = useState(false)
-  const [reportDetail, setReportDetail] = useState(null)
+  const search = useDebounced(searchText.trim())
+  const range = useMemo(() => rangeOf(filters.preset, filters), [filters])
+  const rangeBad = range.from && range.to && range.from > range.to
 
-  const fetchTaxReport = async () => {
+  const params = useCallback((extra = {}) => ({
+    from: range.from || undefined, to: range.to || undefined, zone: filters.zone || undefined, store: filters.store || undefined, search: search || undefined, ...extra,
+  }), [range, filters.zone, filters.store, search])
+
+  const load = useCallback(async () => {
+    if (rangeBad) return
+    setLoading(true)
     try {
-      setLoading(true)
-      
-      let fromDate = null
-      let toDate = null
-      const now = new Date()
-      
-      if (filters.dateRangeType === "Today") {
-        fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-        toDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-      } else if (filters.dateRangeType === "This Week") {
-        const dayOfWeek = now.getDay()
-        const diff = now.getDate() - dayOfWeek
-        fromDate = new Date(now.getFullYear(), now.getMonth(), diff)
-        toDate = new Date(now.getFullYear(), now.getMonth(), diff + 6, 23, 59, 59)
-      } else if (filters.dateRangeType === "This Month") {
-        fromDate = new Date(now.getFullYear(), now.getMonth(), 1)
-        toDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)
-      } else if (filters.dateRangeType === "This Year") {
-        fromDate = new Date(now.getFullYear(), 0, 1)
-        toDate = new Date(now.getFullYear(), 11, 31, 23, 59, 59)
-      }
-
-      const params = {
-        fromDate: fromDate ? fromDate.toISOString() : undefined,
-        toDate: toDate ? toDate.toISOString() : undefined,
-        limit: 1000
-      }
-
-      const response = await adminAPI.getTaxReport(params)
-
-      if (response?.data?.success && response.data.data) {
-        setReports(response.data.data.reports || [])
-        setStats(response.data.data.stats || {
-          totalIncome: "₹0.00",
-          totalTax: "₹0.00"
-        })
-      } else {
-        setReports([])
-        if (response?.data?.message) {
-          toast.error(response.data.message)
-        }
-      }
-    } catch (error) {
-      debugError("Error fetching tax report:", error)
-      toast.error("Failed to fetch tax report")
-      setReports([])
+      const res = await adminAPI.getTaxReport(params({ page, pageSize: 25 }))
+      setData(res?.data?.data || null)
+      setError("")
+    } catch (e) {
+      setError(e?.response?.data?.message || "Could not load the tax report.")
     } finally {
       setLoading(false)
     }
-  }
+  }, [params, page, rangeBad])
+  useEffect(() => { load() }, [load])
 
-  useEffect(() => {
-    fetchTaxReport()
-  }, [filters.dateRangeType])
+  const change = (patch) => { setFilters((f) => ({ ...f, ...patch })); setPage(1) }
+  const reset = () => { setFilters(START); setSearchText(""); setPage(1) }
 
-  const handleReset = () => {
-    setFilters({
-      dateRangeType: "All Time",
-      calculateTax: "Percentage",
-      taxRate: "Select Tax Rate",
-    })
-  }
-
-  const handleSubmit = () => {
-    fetchTaxReport()
-  }
-
-  const handleViewDetails = async (report) => {
-    setSelectedReport(report)
-    setDetailLoading(true)
+  const openStore = async (row) => {
+    setOpen({ id: row.id, name: row.incomeSource }); setDetail(null); setDetailLoading(true)
     try {
-      let fromDate = null
-      let toDate = null
-      const now = new Date()
-      
-      if (filters.dateRangeType === "Today") {
-        fromDate = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-        toDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59)
-      } else if (filters.dateRangeType === "This Week") {
-        const dayOfWeek = now.getDay()
-        const diff = now.getDate() - dayOfWeek
-        fromDate = new Date(now.getFullYear(), now.getMonth(), diff)
-        toDate = new Date(now.getFullYear(), now.getMonth(), diff + 6, 23, 59, 59)
-      } else if (filters.dateRangeType === "This Month") {
-        fromDate = new Date(now.getFullYear(), now.getMonth(), 1)
-        toDate = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)
-      } else if (filters.dateRangeType === "This Year") {
-        fromDate = new Date(now.getFullYear(), 0, 1)
-        toDate = new Date(now.getFullYear(), 11, 31, 23, 59, 59)
-      }
-
-      const params = {
-        fromDate: fromDate ? fromDate.toISOString() : undefined,
-        toDate: toDate ? toDate.toISOString() : undefined,
-      }
-
-      const response = await adminAPI.getTaxReportDetail(report.id, params)
-      if (response?.data?.success) {
-        setReportDetail(response.data.data)
-      } else {
-        toast.error(response?.data?.message || "Failed to fetch details")
-      }
-    } catch (error) {
-      debugError("Error fetching tax detail:", error)
-      toast.error("An error occurred while fetching details")
+      const res = await adminAPI.getTaxReportDetail(row.id, { from: range.from || undefined, to: range.to || undefined })
+      setDetail(res?.data?.data || null)
+    } catch {
+      toast.error("Could not load this store's orders.")
+      setOpen(null)
     } finally {
       setDetailLoading(false)
     }
   }
 
-  const handleExport = (format) => {
-    if (reports.length === 0) {
-      alert("No data to export")
-      return
-    }
-    const headers = [
-      { key: "sl", label: "SI" },
-      { key: "incomeSource", label: "Income Source" },
-      { key: "totalIncome", label: "Total Income" },
-      { key: "totalTax", label: "Total Tax" },
-    ]
-    switch (format) {
-      case "csv": exportReportsToCSV(reports, headers, "tax_report"); break
-      case "excel": exportReportsToExcel(reports, headers, "tax_report"); break
-      case "pdf": exportReportsToPDF(reports, headers, "tax_report", "Tax Report"); break
-      case "json": exportReportsToJSON(reports, "tax_report"); break
+  const exportAll = async (format) => {
+    try {
+      const res = await adminAPI.getTaxReport(params({ page: 1, pageSize: 5000 }))
+      const rows = res?.data?.data?.reports || []
+      if (!rows.length) return toast.info("Nothing to export for these filters.")
+      const headers = [
+        { key: "sl", label: "SL" }, { key: "incomeSource", label: "Store" }, { key: "city", label: "City" }, { key: "orderCount", label: "Orders" },
+        { key: "itemTotal", label: "Item Total" }, { key: "taxRate", label: "Tax Rate %" }, { key: "totalTax", label: "Tax Collected" }, { key: "totalIncome", label: "Order Value" },
+      ]
+      if (format === "csv") exportReportsToCSV(rows, headers, "tax_report")
+      else if (format === "excel") exportReportsToExcel(rows, headers, "tax_report")
+      else if (format === "pdf") exportReportsToPDF(rows, headers, "tax_report", "Tax Report")
+      else exportReportsToJSON(rows, "tax_report")
+    } catch {
+      toast.error("Could not export the report.")
     }
   }
 
-  if (loading) {
-    return (
-      <div className="p-4 lg:p-6 bg-slate-50 min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 text-blue-600 animate-spin" />
-          <p className="text-gray-600">Loading tax report...</p>
-        </div>
-      </div>
-    )
-  }
+  const stats = data?.stats || {}
+  const rows = data?.reports || []
 
   return (
-    <div className="p-4 lg:p-6 bg-slate-50 min-h-screen overflow-x-hidden">
-      <div className="w-full max-w-full">
-        {/* Page Header */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-          <h1 className="text-2xl font-bold text-slate-900">Generate Tax Report</h1>
-        </div>
+    <div className="mx-auto w-full max-w-7xl space-y-4 p-3 pb-12 md:p-4">
+      <ReportHeader title="Tax Report" subtitle={`Tax collected on delivered orders, store by store. ${describeRange(filters.preset, range)}.`} onRefresh={load} refreshing={loading}>
+        <ExportMenu onExport={exportAll} disabled={!rows.length} />
+      </ReportHeader>
 
-        {/* Admin Tax Report Section */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-6">
-          <h2 className="text-lg font-semibold text-slate-900 mb-2">Admin Tax Report</h2>
-          <p className="text-sm text-slate-600 mb-6">
-            To generate you tax report please select & input following field and submit for the result.
-          </p>
+      <FilterBar filters={filters} set={change} zones={data?.filters?.zones} stores={data?.filters?.stores}
+        search={searchText} onSearch={(v) => { setSearchText(v); setPage(1) }} searchPlaceholder="Search by store name or city" onReset={reset} busy={loading && !!data} />
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <div className="relative">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Date Range Type
-              </label>
-              <select
-                value={filters.dateRangeType}
-                onChange={(e) => setFilters(prev => ({ ...prev, dateRangeType: e.target.value }))}
-                className="w-full px-4 py-2.5 pr-8 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="All Time">All Time</option>
-                <option value="Today">Today</option>
-                <option value="This Week">This Week</option>
-                <option value="This Month">This Month</option>
-                <option value="This Year">This Year</option>
-              </select>
-              <ChevronDown className="absolute right-2 bottom-2.5 w-4 h-4 text-slate-500 pointer-events-none" />
-            </div>
-
-            <div className="relative">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Select How to calculate tax
-              </label>
-              <select
-                value={filters.calculateTax}
-                onChange={(e) => setFilters(prev => ({ ...prev, calculateTax: e.target.value }))}
-                className="w-full px-4 py-2.5 pr-8 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="Percentage">Percentage</option>
-                <option value="Fixed Amount">Fixed Amount</option>
-                <option value="Tiered">Tiered</option>
-              </select>
-              <ChevronDown className="absolute right-2 bottom-2.5 w-4 h-4 text-slate-500 pointer-events-none" />
-            </div>
-
-            <div className="relative">
-              <label className="block text-sm font-semibold text-slate-700 mb-2">
-                Select Tax Rates
-              </label>
-              <select
-                value={filters.taxRate}
-                onChange={(e) => setFilters(prev => ({ ...prev, taxRate: e.target.value }))}
-                className="w-full px-4 py-2.5 pr-8 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                <option value="Select Tax Rate">Select Tax Rate</option>
-                <option value="5%">5%</option>
-                <option value="10%">10%</option>
-                <option value="15%">15%</option>
-                <option value="18%">18%</option>
-                <option value="20%">20%</option>
-              </select>
-              <ChevronDown className="absolute right-2 bottom-2.5 w-4 h-4 text-slate-500 pointer-events-none" />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-end gap-3">
-            <button
-              onClick={handleReset}
-              className="px-6 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 transition-all"
-            >
-              Reset
-            </button>
-            <button
-              onClick={handleSubmit}
-              className="px-6 py-2.5 text-sm font-medium rounded-lg bg-blue-500 text-white hover:bg-blue-600 transition-all"
-            >
-              Submit
-            </button>
-          </div>
-        </div>
-
-        {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-          {/* Total Income Card */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-600 mb-1">Total Income</p>
-                <p className="text-2xl font-bold text-blue-600">{stats.totalIncome}</p>
-              </div>
-              <div className="w-14 h-14 rounded-lg bg-yellow-100 flex items-center justify-center">
-                <DollarSign className="w-8 h-8 text-yellow-600" />
-              </div>
-            </div>
-          </div>
-
-          {/* Total Tax Card */}
-          <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-slate-600 mb-1">Total Tax</p>
-                <p className="text-2xl font-bold text-red-600">{stats.totalTax}</p>
-              </div>
-              <div className="w-14 h-14 rounded-lg bg-pink-100 flex items-center justify-center">
-                <FileText className="w-8 h-8 text-purple-600" />
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Tax Report List Section */}
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-            <h2 className="text-xl font-bold text-slate-900">Tax Report List ({reports.length})</h2>
-
-            <div className="flex items-center gap-3">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="px-4 py-2.5 text-sm font-medium rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 flex items-center gap-2 transition-all">
-                    <Download className="w-4 h-4" />
-                    <span className="text-black font-bold">Export</span>
-                    <ChevronDown className="w-3 h-3" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-56 bg-white border border-slate-200 rounded-lg shadow-lg z-50 animate-in fade-in-0 zoom-in-95 duration-200 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95">
-                  <DropdownMenuLabel>Export Format</DropdownMenuLabel>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => handleExport("csv")} className="cursor-pointer">
-                    <FileText className="w-4 h-4 mr-2" />
-                    Export as CSV
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport("excel")} className="cursor-pointer">
-                    <FileSpreadsheet className="w-4 h-4 mr-2" />
-                    Export as Excel
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport("pdf")} className="cursor-pointer">
-                    <FileText className="w-4 h-4 mr-2" />
-                    Export as PDF
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport("json")} className="cursor-pointer">
-                    <Code className="w-4 h-4 mr-2" />
-                    Export as JSON
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-              <button 
-                onClick={() => setIsSettingsOpen(true)}
-                className="p-2.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 transition-all"
-              >
-                <Settings className="w-5 h-5" />
-              </button>
-            </div>
-          </div>
-
-          {/* Table */}
-          {reports.length === 0 ? (
-            <div className="py-20 text-center">
-              <div className="flex flex-col items-center justify-center">
-                <div className="w-20 h-20 rounded-lg bg-purple-100 flex items-center justify-center mb-4">
-                  <FileText className="w-12 h-12 text-purple-600" />
-                </div>
-                <p className="text-lg font-semibold text-slate-700 mb-2">No Tax Report Generated</p>
-                <p className="text-sm text-slate-500 max-w-md">
-                  To generate your tax report please select & input above field and submit for the result
-                </p>
-              </div>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full">
-                <thead className="bg-slate-50 border-b border-slate-200">
-                  <tr>
-                    <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                      SI
-                    </th>
-                    <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                      Income Source
-                    </th>
-                    <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                      Total Income
-                    </th>
-                    <th className="px-4 py-3 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                      Total Tax
-                    </th>
-                    <th className="px-4 py-3 text-center text-[10px] font-bold text-slate-700 uppercase tracking-wider">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className="bg-white divide-y divide-slate-100">
-                  {reports.map((report) => (
-                    <tr key={report.sl} className="hover:bg-slate-50 transition-colors">
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="text-sm font-medium text-slate-700">{report.sl}</span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="text-sm text-slate-700">{report.incomeSource}</span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="text-sm font-medium text-slate-900">{report.totalIncome}</span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="text-sm font-medium text-slate-900">{report.totalTax}</span>
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <button 
-                          onClick={() => handleViewDetails(report)}
-                          className="text-blue-600 hover:text-blue-800 text-sm font-medium"
-                        >
-                          View
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <Stat label="Tax collected" value={money(stats.totalTax)} tone="text-emerald-600" />
+        <Stat label="Order value" value={money(stats.totalIncome)} />
+        <Stat label="Item total" value={money(stats.itemTotal)} hint="before tax and fees" />
+        <Stat label="Delivered orders" value={stats.orders || 0} />
+        <Stat label="Stores" value={stats.stores || 0} />
       </div>
 
-      {/* Settings Dialog */}
-      <Dialog open={isSettingsOpen} onOpenChange={setIsSettingsOpen}>
-        <DialogContent className="max-w-md bg-white p-0 opacity-0 data-[state=open]:opacity-100 data-[state=closed]:opacity-0 transition-opacity duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0 data-[state=open]:scale-100 data-[state=closed]:scale-100">
-          <DialogHeader className="px-6 pt-6 pb-4">
-            <DialogTitle className="flex items-center gap-2">
-              <Settings className="w-5 h-5" />
-              Report Settings
-            </DialogTitle>
-          </DialogHeader>
-          <div className="px-6 pb-6">
-            <p className="text-sm text-slate-700">
-              Tax report settings and preferences will be available here.
-            </p>
-          </div>
-          <div className="px-6 pb-6 flex items-center justify-end">
-            <button
-              onClick={() => setIsSettingsOpen(false)}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-emerald-500 text-white hover:bg-emerald-600 transition-all shadow-md"
-            >
-              Close
-            </button>
-          </div>
-        </DialogContent>
-      </Dialog>
+      <div className="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm">
+        {error && <p className="p-4 text-sm font-semibold text-red-600">{error} <button type="button" onClick={load} className="underline">Try again</button></p>}
+        <div className={`overflow-x-auto ${loading && data ? "opacity-60" : ""}`}>
+          <table className="w-full text-left text-xs">
+            <thead className="bg-zinc-50 text-[10px] uppercase tracking-wider text-zinc-500">
+              <tr>{["Store", "Orders", "Item total", "Tax rate", "Tax collected", "Order value", ""].map((h) => <th key={h} className="whitespace-nowrap px-3 py-2.5 font-bold">{h}</th>)}</tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100 font-medium text-zinc-700">
+              {rows.map((r) => (
+                <tr key={String(r.id)} className="hover:bg-zinc-50">
+                  <td className="px-3 py-2.5"><p className="whitespace-nowrap font-bold text-slate-900">{r.incomeSource}</p>{r.city && <p className="text-[11px] text-zinc-500">{r.city}</p>}</td>
+                  <td className="px-3 py-2.5">{r.orderCount}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5">{money(r.itemTotal)}</td>
+                  <td className="px-3 py-2.5">{r.taxRate}%</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 font-bold text-emerald-700">{money(r.totalTax)}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 font-bold text-slate-900">{money(r.totalIncome)}</td>
+                  <td className="px-3 py-2.5 text-right"><button type="button" onClick={() => openStore(r)} className="text-xs font-bold text-[var(--primary)] hover:underline">View orders</button></td>
+                </tr>
+              ))}
+              {!rows.length && (
+                <tr><td colSpan={7} className="px-4 py-14 text-center text-sm font-semibold text-zinc-500">
+                  {loading ? "Loading..." : "No delivered orders for these filters."}
+                  {!loading && <button type="button" onClick={reset} className={`${buttonClass} mx-auto mt-3`}>Reset filters</button>}
+                </td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {data && <Pager page={data.page} pages={data.pages} total={data.total} pageSize={data.pageSize} onPage={setPage} />}
+      </div>
 
-      {/* View Details Dialog */}
-      <Dialog open={!!selectedReport} onOpenChange={(open) => { if (!open) setSelectedReport(null); }}>
-        <DialogContent className="max-w-2xl bg-white p-0 overflow-hidden">
-          <DialogHeader className="px-6 pt-6 pb-4 border-b border-slate-100">
-            <DialogTitle className="flex items-center justify-between">
-              <span className="flex items-center gap-2">
-                <FileText className="w-5 h-5 text-blue-600" />
-                Tax Details: {selectedReport?.incomeSource}
-              </span>
-            </DialogTitle>
-          </DialogHeader>
-          
-          <div className="p-6 max-h-[70vh] overflow-y-auto">
-            {detailLoading ? (
-              <div className="flex flex-col items-center justify-center py-12">
-                <Loader2 className="w-8 h-8 text-blue-600 animate-spin mb-4" />
-                <p className="text-slate-600">Fetching order details...</p>
+      <Dialog open={!!open} onOpenChange={(v) => !v && setOpen(null)}>
+        <DialogContent className="max-w-2xl bg-white">
+          <DialogHeader><DialogTitle>{open?.name} · {describeRange(filters.preset, range)}</DialogTitle></DialogHeader>
+          {detailLoading || !detail ? (
+            <div className="flex justify-center py-10"><Loader2 className="animate-spin text-zinc-400" /></div>
+          ) : (
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 gap-2 text-center text-xs font-semibold">
+                <div className="rounded-lg bg-zinc-50 p-2"><p className="text-zinc-500">Orders</p><p className="text-base font-bold">{detail.orders.length}</p></div>
+                <div className="rounded-lg bg-zinc-50 p-2"><p className="text-zinc-500">Tax collected</p><p className="text-base font-bold text-emerald-700">{money(detail.totalTax)}</p></div>
+                <div className="rounded-lg bg-zinc-50 p-2"><p className="text-zinc-500">Order value</p><p className="text-base font-bold">{money(detail.totalAmount)}</p></div>
               </div>
-            ) : reportDetail?.orders?.length > 0 ? (
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-slate-50 border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-2 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">Order ID</th>
-                      <th className="px-4 py-2 text-left text-[10px] font-bold text-slate-700 uppercase tracking-wider">Date</th>
-                      <th className="px-4 py-2 text-right text-[10px] font-bold text-slate-700 uppercase tracking-wider">Amount</th>
-                      <th className="px-4 py-2 text-right text-[10px] font-bold text-slate-700 uppercase tracking-wider">Tax</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {reportDetail.orders.map((order) => (
-                      <tr key={order.id} className="hover:bg-slate-50 transition-colors">
-                        <td className="px-4 py-3 text-sm font-medium text-slate-900">{order.orderId}</td>
-                        <td className="px-4 py-3 text-sm text-slate-600">{new Date(order.date).toLocaleDateString('en-IN')}</td>
-                        <td className="px-4 py-3 text-sm text-right text-slate-700">{order.totalAmount}</td>
-                        <td className="px-4 py-3 text-sm text-right font-semibold text-red-600">{order.taxAmount}</td>
-                      </tr>
+              <div className="max-h-80 overflow-y-auto rounded-lg border border-zinc-200">
+                <table className="w-full text-left text-xs">
+                  <thead className="sticky top-0 bg-zinc-50 text-[10px] uppercase tracking-wider text-zinc-500"><tr>{["Order", "Date", "Item total", "Tax", "Order value"].map((h) => <th key={h} className="px-3 py-2 font-bold">{h}</th>)}</tr></thead>
+                  <tbody className="divide-y divide-zinc-100 font-medium">
+                    {detail.orders.map((o) => (
+                      <tr key={String(o.id)}><td className="px-3 py-2 font-bold text-slate-900">{o.orderId}</td><td className="whitespace-nowrap px-3 py-2">{dateText(o.date)}</td><td className="px-3 py-2">{money(o.itemTotal)}</td><td className="px-3 py-2">{money(o.taxAmount)}</td><td className="px-3 py-2 font-bold">{money(o.totalAmount)}</td></tr>
                     ))}
+                    {!detail.orders.length && <tr><td colSpan={5} className="px-3 py-8 text-center text-zinc-500">No delivered orders in this period.</td></tr>}
                   </tbody>
                 </table>
               </div>
-            ) : (
-              <div className="text-center py-12">
-                <p className="text-slate-500">No detailed orders found for this period.</p>
-              </div>
-            )}
-          </div>
-
-          <div className="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-            <div className="text-sm">
-              <span className="text-slate-500">Total Tax: </span>
-              <span className="font-bold text-red-600">{selectedReport?.totalTax}</span>
             </div>
-            <button
-              onClick={() => setSelectedReport(null)}
-              className="px-4 py-2 text-sm font-medium rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 transition-all"
-            >
-              Close
-            </button>
-          </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>
   )
 }
-

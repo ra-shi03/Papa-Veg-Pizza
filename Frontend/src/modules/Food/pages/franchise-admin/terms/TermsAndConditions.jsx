@@ -29,12 +29,12 @@ export default function TermsAndConditions() {
   return (
     <div className="p-4 lg:p-6 max-w-4xl mx-auto">
       <div className="flex items-center gap-2 mb-4">
-        <Scale className="w-5 h-5 text-[#E53935]" />
+        <Scale className="w-5 h-5 text-[var(--primary)]" />
         <h1 className="text-lg font-bold text-zinc-900 dark:text-zinc-100">{title}</h1>
       </div>
       <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-5">
         {loading ? (
-          <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[#E53935]" /></div>
+          <div className="flex justify-center py-10"><Loader2 className="w-6 h-6 animate-spin text-[var(--primary)]" /></div>
         ) : (
           <div
             data-testid="franchise-terms"

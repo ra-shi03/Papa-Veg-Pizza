@@ -123,7 +123,7 @@ router.patch('/faqs/:id/toggle', authMiddleware, requireSuperAdmin, faqControlle
 router.get(['/app-config/public', '/app-configurations/public'], appConfigController.getAppConfigPublic);
 router.get(['/app-config', '/app-configurations'], authMiddleware, requireSuperAdmin, appConfigController.getAppConfigAdmin);
 router.put(['/app-config', '/app-configurations'], authMiddleware, requireSuperAdmin, appConfigController.updateAppConfigAdmin);
-router.patch(['/app-config/feature', '/app-configurations/feature'], authMiddleware, requireSuperAdmin, appConfigController.updateFeatureToggleAdmin);
+router.get(['/app-config/system', '/app-configurations/system'], authMiddleware, requireSuperAdmin, appConfigController.getSystemInfoAdmin);
 
 import { getCartConfig, updateCartConfig, getCartSuggestions, claimCartOffer } from '../controllers/cartConfig.controller.js';
 

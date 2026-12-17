@@ -35,7 +35,7 @@ export async function getPublicTrainStations(req, res, next) {
 async function checkTrainStores(trainDelivery) {
     const rows = [
         ...(trainDelivery.stations || []).map((s) => ({ label: `Station ${s.name}`, storeId: s.storeId })),
-        ...(trainDelivery.defaultStoreId ? [{ label: 'The default train store', storeId: trainDelivery.defaultStoreId }] : []),
+        ...trainDelivery.defaultStoreIds.map((storeId) => ({ label: 'The default train store', storeId })),
     ];
     const stores = await FoodStore.find({ _id: { $in: rows.map((r) => r.storeId) } }).select('storeName approvalStatus isActive').lean();
     const byId = new Map(stores.map((s) => [String(s._id), s]));
@@ -80,14 +80,20 @@ export async function updateBusinessSettings(req, res, next) {
         let warnings = [];
 
         if (fields.trainDelivery) {
-            fields.trainDelivery = { stations: fields.trainDelivery.stations || [], defaultStoreId: fields.trainDelivery.defaultStoreId || null };
+            const { stations = [], defaultAllStores = false, defaultStoreIds, defaultStoreId } = fields.trainDelivery;
+            // "All stores" keeps no list; a single defaultStoreId is still accepted
+            const ids = defaultAllStores ? [] : [...new Set(defaultStoreIds || (defaultStoreId ? [defaultStoreId] : []))];
+            fields.trainDelivery = { stations, defaultAllStores, defaultStoreIds: ids, defaultStoreId: ids[0] || null };
             warnings = await checkTrainStores(fields.trainDelivery);
         }
 
         const settings = (await findBusinessSettings()) || new FoodBusinessSettings();
         // Theme Settings saves one app at a time: merge it into the other apps' themes instead of replacing them all
-        const { appThemes, ...rest } = fields;
+        const { appThemes, platform, ...rest } = fields;
         settings.set(rest);
+        // Each Settings tab sends only its own fields
+        for (const [key, value] of Object.entries(platform || {})) settings.set(`platform.${key}`, value);
+        settings.updatedByName = req.user?.name || req.user?.email || 'Super Admin';
         if (appThemes) {
             if (!settings.appThemes) settings.appThemes = new Map();
             for (const [app, theme] of Object.entries(appThemes)) {

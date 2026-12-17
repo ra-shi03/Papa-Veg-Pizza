@@ -281,6 +281,8 @@ export const adminAPI = {
   /** System Settings > Store Delay Alerts */
   getStoreDelayAlertSettings: () =>
     adminClient.get("/food/admin/store-delay-alerts"),
+  getStoreDelayAlertActivity: () =>
+    adminClient.get("/food/admin/store-delay-alerts/activity"),
   updateStoreDelayAlertSettings: (body = {}) =>
     adminClient.patch("/food/admin/store-delay-alerts", body ?? {}),
   registerStoreDelayAlertDevice: (body = {}) =>

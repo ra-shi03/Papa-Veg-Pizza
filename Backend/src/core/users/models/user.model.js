@@ -133,10 +133,10 @@ userSchema.methods.isLocked = function() {
 };
 
 userSchema.methods.incrementFailedLogin = async function() {
-    const MAX_ATTEMPTS = 5;
     const LOCK_DURATION_MS = 30 * 60 * 1000; // 30 minutes
     this.failedLoginAttempts = (this.failedLoginAttempts || 0) + 1;
-    if (this.failedLoginAttempts >= MAX_ATTEMPTS) {
+    // LOGIN_FAIL_MAX (Developer > Env Managements, "Failed logins before lock"), the same number the sign-in limiter uses
+    if (this.failedLoginAttempts >= config.loginFailMax) {
         this.lockUntil = new Date(Date.now() + LOCK_DURATION_MS);
     }
     return this.save();
