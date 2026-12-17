@@ -72,11 +72,12 @@ export function AppRoutes() {
     }
   }, [location.pathname, location.search])
 
-  // Staff panels outside /food (super admin, franchise admin, store operations) register this browser for push
-  // the same way the /food apps do. Loaded on demand so the Firebase SDK stays out of the first bundle.
+  // Staff panels outside /food (super admin, franchise admin, store operations) and the delivery app register this
+  // browser for push the same way the /food apps do. The delivery app used to register only when its Profile tab was
+  // opened, so a rider who stayed on Home never got a token. Loaded on demand so the Firebase SDK stays out of the first bundle.
   useEffect(() => {
     const path = location.pathname || ''
-    if (!/^\/(superadmin|franchise-admin|store-operations)(\/|$)/.test(path)) return
+    if (!/^\/(superadmin|franchise-admin|store-operations|food\/delivery)(\/|$)/.test(path)) return
     import('@food/utils/firebaseMessaging')
       .then(({ registerWebPushForCurrentModule }) => registerWebPushForCurrentModule(path))
       .catch(() => {})
