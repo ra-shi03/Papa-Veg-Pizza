@@ -52,6 +52,10 @@ return {
         .map((p) => p.replace(/\D/g, '').slice(-10))
         .filter(Boolean),
 
+    // Truecaller login (customers): the app key from the Truecaller partner dashboard, and the name shown on their sheet
+    truecallerAppKey: process.env.TRUECALLER_APP_KEY,
+    truecallerAppName: process.env.TRUECALLER_APP_NAME,
+
     // SMS India Hub
     smsIndiaHubUsername: process.env.SMS_INDIA_HUB_USERNAME,
     smsApiKey: process.env.SMS_INDIA_HUB_API_KEY,

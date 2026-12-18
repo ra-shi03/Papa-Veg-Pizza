@@ -42,6 +42,9 @@ const EDITABLE = [
   { key: 'FORGOT_OTP_MAX', group: 'Rate limits', label: 'Password-reset OTPs', ...num(1, 100) },
   // Public URL (Pet Pooja callbacks, locally stored images)
   { key: 'PUBLIC_API_URL', group: 'Server', label: 'Public API URL', type: 'url' },
+  // Truecaller login (customers). The callback URL is registered in the Truecaller dashboard: <site>/api/auth/truecaller/callback
+  { key: 'TRUECALLER_APP_KEY', group: 'Truecaller login', label: 'App key (partner key)', type: 'text' },
+  { key: 'TRUECALLER_APP_NAME', group: 'Truecaller login', label: 'App name shown in Truecaller', type: 'text' },
   // Image storage
   { key: 'CLOUDINARY_CLOUD_NAME', group: 'Image storage (Cloudinary)', label: 'Cloud name', type: 'text' },
   { key: 'CLOUDINARY_API_KEY', group: 'Image storage (Cloudinary)', label: 'API key', type: 'secret' },
