@@ -396,6 +396,7 @@ export const adminAPI = {
   /** Developer (super admin) */
   getEnvSettings: () => adminClient.get("/food/admin/env"),
   updateEnvSettings: (data) => adminClient.put("/food/admin/env", data),
+  importEnvSettings: () => adminClient.post("/food/admin/env/import"),
   getUploadSettings: () => adminClient.get("/food/admin/upload-settings"),
   updateUploadSettings: (data) => adminClient.put("/food/admin/upload-settings", data),
   getOperationalDataCounts: () => adminClient.get("/food/admin/operational-data"),

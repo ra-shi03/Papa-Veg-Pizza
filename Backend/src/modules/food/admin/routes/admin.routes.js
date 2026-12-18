@@ -293,6 +293,7 @@ router.patch('/business-settings/toggles', businessSettingsController.updateBusi
 // ----- Developer -----
 router.get('/env', developerController.getEnv);
 router.put('/env', developerController.updateEnv);
+router.post('/env/import', developerController.importEnv);
 router.get('/upload-settings', developerController.getUploadSettings);
 router.put('/upload-settings', developerController.updateUploadSettings);
 router.get('/operational-data', developerController.operationalCounts);

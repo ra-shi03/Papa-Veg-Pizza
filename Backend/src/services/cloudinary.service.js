@@ -2,11 +2,13 @@ import { v2 as cloudinary } from 'cloudinary';
 import { config } from '../config/env.js';
 import { saveImageLocally } from './imageStorage.service.js';
 
-cloudinary.config({
+/** (Re)applies the Cloudinary keys from the config; called again after Developer > Env Managements saves new ones. */
+export const configureCloudinary = () => cloudinary.config({
     cloud_name: config.cloudinaryCloudName,
     api_key: config.cloudinaryApiKey,
     api_secret: config.cloudinaryApiSecret
 });
+configureCloudinary();
 
 export const uploadImageBuffer = async (buffer, folder = 'uploads') => {
     if (!buffer) {

@@ -66,6 +66,7 @@ import settingsRoutes from '../modules/food/settings/routes/settings.routes.js';
 import dynamicHomeRoutes from '../modules/food/settings/routes/dynamicHome.routes.js';
 import * as appConfigController from '../modules/food/settings/controllers/appConfig.controller.js';
 import { getPublicPageController } from '../modules/food/admin/controllers/pageContent.controller.js';
+import { getPublicEnv } from '../modules/food/admin/services/envSettings.service.js';
 
 const router = express.Router();
 
@@ -163,9 +164,11 @@ router.get('/v1/health', (req, res) => {
     res.status(200).json({ status: 'UP', message: 'Server is healthy' });
 });
 
-// Mock public env routes to prevent 404 errors from frontend
-router.get('/v1/food/public/env', (req, res) => res.status(200).json({ success: true, data: {} }));
-router.get('/v1/env/public', (req, res) => res.status(200).json({ success: true, data: {} }));
+// What the apps read at start: the Firebase web app settings saved in Developer > Env Managements (public by design;
+// no secret is ever included). The apps used to carry these in their own .env.
+const publicEnv = (req, res) => res.status(200).json({ success: true, message: 'Public settings', data: getPublicEnv() });
+router.get('/v1/food/public/env', publicEnv);
+router.get('/v1/env/public', publicEnv);
 
 // Public landing settings route for User App (BottomNavigation, Under250, etc.)
 router.get(['/v1/food/landing/settings/public', '/v1/landing/settings/public'], (req, res) => {

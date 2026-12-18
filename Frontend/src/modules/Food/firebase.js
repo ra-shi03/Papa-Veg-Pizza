@@ -1,17 +1,19 @@
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
 import { getDatabase } from 'firebase/database';
+import { getPublicEnv } from '@/shared/utils/publicEnv';
 
-const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "",
-  measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID || "",
-  databaseURL: import.meta.env.VITE_FIREBASE_DATABASE_URL || ""
-};
+// The Firebase web settings come from the server (Developer > Env Managements), read when Firebase starts
+const getFirebaseConfig = () => ({
+  apiKey: getPublicEnv("FIREBASE_API_KEY"),
+  authDomain: getPublicEnv("FIREBASE_AUTH_DOMAIN"),
+  projectId: getPublicEnv("FIREBASE_PROJECT_ID"),
+  appId: getPublicEnv("FIREBASE_APP_ID"),
+  messagingSenderId: getPublicEnv("FIREBASE_MESSAGING_SENDER_ID"),
+  storageBucket: getPublicEnv("FIREBASE_STORAGE_BUCKET"),
+  measurementId: getPublicEnv("FIREBASE_MEASUREMENT_ID"),
+  databaseURL: getPublicEnv("FIREBASE_DATABASE_URL")
+});
 
 // Internal state
 let app;
@@ -28,7 +30,7 @@ function initializeBaseApp() {
   if (existingApps.length > 0) {
     app = existingApps[0];
   } else {
-    app = initializeApp(firebaseConfig);
+    app = initializeApp(getFirebaseConfig());
   }
   return app;
 }

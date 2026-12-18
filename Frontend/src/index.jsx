@@ -5,9 +5,13 @@ import App from './app/App.jsx'
 import { isModuleAuthenticated } from './modules/Food/utils/auth.js'
 import './shared/styles/global.css'
 import { clearOldSampleData } from './shared/utils/clearOldSampleData.js'
+import { loadPublicEnv } from './shared/utils/publicEnv.js'
 
 // Remove sample records earlier builds saved in this browser (runs once)
 clearOldSampleData()
+
+// Firebase web settings come from the server (Developer > Env Managements); start the request now, nothing waits for it
+loadPublicEnv()
 
 const NATIVE_LAST_ROUTE_KEY = 'native_last_route'
 

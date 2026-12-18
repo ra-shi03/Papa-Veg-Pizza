@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { sendResponse } from '../../../../utils/response.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
-import { getEnvSettings, updateEnvSettings } from '../services/envSettings.service.js';
+import { getEnvSettings, importEnvSettings, updateEnvSettings } from '../services/envSettings.service.js';
 import {
   canStoreLocally, getImageProvider, isCloudinaryConfigured, localUploadRoot, setImageProvider,
 } from '../../../../services/imageStorage.service.js';
@@ -21,6 +21,7 @@ const wrap = (message, fn) => async (req, res, next) => {
 // ---- Env Managements ----------------------------------------------------------------------------
 export const getEnv = wrap('Environment settings fetched', () => getEnvSettings());
 export const updateEnv = wrap('Environment settings saved', (req) => updateEnvSettings(req.body || {}, adminName(req)));
+export const importEnv = wrap('Settings moved from the .env', (req) => importEnvSettings(adminName(req)));
 
 // ---- Image Setting ------------------------------------------------------------------------------
 const uploadStatus = async () => ({
