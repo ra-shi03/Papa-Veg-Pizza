@@ -30,7 +30,7 @@ export const STATUS_CODES = {
 };
 
 const ENDPOINTS = {
-    save_order: { env: 'PETPOOJA_SAVE_ORDER_URL', path: 'save_order', staging: 'https://47pfzh5sf2.execute-api.ap-southeast-1.amazonaws.com/V1/save_order' },
+    save_order: { env: 'PETPOOJA_SAVE_ORDER_URL', path: 'save_order', staging: 'https://qle1yy2ydc.execute-api.ap-southeast-1.amazonaws.com/V1/save_order' },
     update_order_status: { env: 'PETPOOJA_UPDATE_ORDER_STATUS_URL', path: 'update_order_status', staging: 'https://qle1yy2ydc.execute-api.ap-southeast-1.amazonaws.com/V1/update_order_status' },
     fetch_menu: { env: 'PETPOOJA_FETCH_MENU_URL', path: 'mapped_restaurant_menus', staging: 'https://qle1yy2ydc.execute-api.ap-southeast-1.amazonaws.com/V1/mapped_restaurant_menus' },
 };
@@ -144,10 +144,11 @@ export function buildSaveOrder(order, store, keys, { callbackUrl, itemMap = new 
             id: String(ppId || it.itemId || ''),
             name: it.name,
             tax_inclusive: false,
-            item_tax: lineTax > 0 ? parts.map((t) => ({ id: t.id, name: t.title, amount: money(lineTax * partShare(t)) })) : [],
+            gst_liability: 'restaurant',   // GST is part of the total we collect, so the restaurant is liable (not the aggregator)
+            item_tax: lineTax > 0 ? parts.map((t) => ({ id: t.id, name: t.title, tax_percentage: String(t.rate), amount: money(lineTax * partShare(t)) })) : [],
             item_discount: '0.00',
             price: money(it.price),   // one unit, with its size and add-ons (as our cart prices it)
-            final_price: money(total),
+            final_price: money(it.price),   // one unit: price minus its item-level discount (none: the discount is sent on the order)
             quantity: String(it.quantity || 1),
             description: [it.crust, it.notes, ...(it.components || []).map((c) => `${c.quantity || 1} x ${c.name}`)].filter(Boolean).join(', '),
             variation_name: ppVariation ? (variationName(ppVariation) || size) : '',
@@ -217,8 +218,8 @@ export function buildSaveOrder(order, store, keys, { callbackUrl, itemMap = new 
                     },
                 },
                 OrderItem: { details: items },
-                Tax: { details: taxTotal > 0 ? parts.map((t) => ({ id: t.id, title: t.title, type: 'P', price: String(t.rate), tax: money(taxTotal * partShare(t)) })) : [] },
-                Discount: { details: Number(p.discount) > 0 ? [{ id: p.couponCode || 'DISCOUNT', title: p.couponCode || 'Discount', type: 'F', price: money(p.discount) }] : [] },
+                Tax: { details: taxTotal > 0 ? parts.map((t) => ({ id: t.id, title: t.title, type: 'P', price: String(t.rate), tax: money(taxTotal * partShare(t)), restaurant_liable_amt: '0.00' })) : [] },
+                // no Discount object: the docs ask for discount_total + discount_type on the order only
             },
         },
         udid: '',
