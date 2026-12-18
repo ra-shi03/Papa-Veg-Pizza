@@ -282,45 +282,67 @@ export const storeOperationsSidebarMenu = [
   },
   {
     type: "section",
-    label: "Integrations",
+    label: "Pet Pooja",
     allowedRoles: ["store_manager"],
     items: [
       {
-        // this store's own Pet Pooja POS (each store has its own Pet Pooja account)
+        // this store's own Pet Pooja POS (each store has its own Pet Pooja account): the keys only
         type: "link",
-        label: "Pet Pooja",
+        label: "Credentials",
         path: "/store-operations/integrations/petpooja",
-        icon: "Plug",
+        icon: "KeyRound",
+        allowedRoles: ["store_manager"]
+      },
+      {
+        type: "link",
+        label: "Links & Sync",
+        path: "/store-operations/integrations/petpooja/links",
+        icon: "Link2",
+        allowedRoles: ["store_manager"]
+      },
+      {
+        type: "link",
+        label: "Item Mapping",
+        path: "/store-operations/integrations/petpooja/mapping",
+        icon: "ArrowLeftRight",
         allowedRoles: ["store_manager"]
       }
     ]
   },
   {
-    type: "link",
-    label: "My Attendance",
-    path: "/store-operations/attendance",
-    icon: "CalendarCheck",
-    allowedRoles: ["store_manager"]
-  },
-  {
-    type: "link",
-    label: "Terms & Conditions",
-    path: "/store-operations/terms",
-    icon: "Scale",
-    allowedRoles: ["store_manager"]
-  },
-  {
-    type: "link",
-    label: "Privacy Policy",
-    path: "/store-operations/privacy",
-    icon: "Lock",
-    allowedRoles: ["store_manager"]
-  },
-  {
-    type: "link",
-    label: "Profile",
-    path: "/store-operations/profile",
-    icon: "User",
-    allowedRoles: ["store_manager"]
+    // its own heading: a plain link after a section would be drawn inside that section
+    type: "section",
+    label: "Account",
+    allowedRoles: ["store_manager"],
+    items: [
+      {
+        type: "link",
+        label: "My Attendance",
+        path: "/store-operations/attendance",
+        icon: "CalendarCheck",
+        allowedRoles: ["store_manager"]
+      },
+      {
+        type: "link",
+        label: "Terms & Conditions",
+        path: "/store-operations/terms",
+        icon: "Scale",
+        allowedRoles: ["store_manager"]
+      },
+      {
+        type: "link",
+        label: "Privacy Policy",
+        path: "/store-operations/privacy",
+        icon: "Lock",
+        allowedRoles: ["store_manager"]
+      },
+      {
+        type: "link",
+        label: "Profile",
+        path: "/store-operations/profile",
+        icon: "User",
+        allowedRoles: ["store_manager"]
+      }
+    ]
   }
 ];

@@ -116,6 +116,14 @@ export async function getSettings(user, base) {
   return view(doc, base);
 }
 
+/** The store manager's own keys in full, for the eye icon on the Credentials page (this store's record only, never cached). */
+export async function getKeys(user) {
+  const store = await managerStore(user);
+  const doc = await integrationOf(store, { create: false });
+  const k = keysOf(doc);
+  return { appKey: k.appKey || '', appSecret: k.appSecret || '', accessToken: k.accessToken || '' };
+}
+
 /**
  * PUT /food/store/pos/petpooja { enabled?, pushOrders?, acceptStatusUpdates?, syncMenu?, syncStock?, syncStoreStatus?,
  *   restaurantId?, appKey?, appSecret?, accessToken?, clear?: ['appKey', ...], apiEnv?, apiBaseUrl?, publicUrl? }

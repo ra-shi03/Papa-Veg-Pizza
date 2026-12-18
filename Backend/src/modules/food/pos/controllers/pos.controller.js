@@ -16,6 +16,14 @@ const handle = (message, fn, status = 200) => async (req, res, next) => {
 
 // Store manager: the store's own Pet Pooja
 export const getSettings = handle('Pet Pooja settings', (req) => settings.getSettings(req.user, settings.publicBase(req)));
+export const getKeys = async (req, res, next) => {
+  try {
+    res.set('Cache-Control', 'no-store');
+    return sendResponse(res, 200, 'Pet Pooja keys', await settings.getKeys(req.user));
+  } catch (err) {
+    return next(err);
+  }
+};
 export const saveSettings = handle('Pet Pooja settings saved', (req) => settings.saveSettings(req.user, validatePosBody('settings', req.body), settings.publicBase(req)));
 export const testConnection = handle('Pet Pooja connection checked', (req) => settings.testConnection(req.user, settings.publicBase(req)));
 export const rotateCallbackKey = handle('New callback link made', (req) => settings.rotateCallbackKey(req.user, settings.publicBase(req)));

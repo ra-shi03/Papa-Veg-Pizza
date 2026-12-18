@@ -144,6 +144,16 @@ describe('menu and item mapping', () => {
         assert.ok(other.body.data.rows.every((x) => !x.value));
     });
 
+    test('the manager can see the store\'s own keys in full (eye icon); nobody else, and not from another store', async () => {
+        const mine = await fx.call('GET', `${P}/keys`, A.managerToken);
+        assert.equal(mine.status, 200, JSON.stringify(mine.body));
+        assert.deepEqual(mine.body.data, { appKey: KEYS.appKey, appSecret: KEYS.appSecret, accessToken: KEYS.accessToken });
+        const other = await fx.call('GET', `${P}/keys`, B.managerToken);
+        assert.equal(other.status, 200);
+        assert.deepEqual(other.body.data, { appKey: '', appSecret: '', accessToken: '' }, 'another store never sees them');
+        assert.equal((await fx.call('GET', `${P}/keys`, null)).status, 401);
+    });
+
     test('two stores cannot share one Pet Pooja restaurant ID', async () => {
         const r = await fx.call('PUT', P, B.managerToken, { restaurantId: REST });
         assert.equal(r.status, 400);

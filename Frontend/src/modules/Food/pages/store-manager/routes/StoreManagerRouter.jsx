@@ -43,7 +43,9 @@ import MyAttendance from "../attendance/MyAttendance"
 import StoreTerms from "../policies/StoreTerms"
 import StorePrivacy from "../policies/StorePrivacy"
 import LeaveRequests from "../staffManagement/LeaveRequests"
-import PetPoojaSettings from "../integrations/PetPoojaSettings"
+import PetPoojaCredentials from "../integrations/PetPoojaCredentials"
+import PetPoojaLinks from "../integrations/PetPoojaLinks"
+import PetPoojaMapping from "../integrations/PetPoojaMapping"
 
 
 
@@ -479,7 +481,23 @@ export default function StoreManagerRouter() {
             path="integrations/petpooja"
             element={
               <RoleProtectedRoute allowedRoles={["store_manager"]}>
-                <PetPoojaSettings />
+                <PetPoojaCredentials />
+              </RoleProtectedRoute>
+            }
+          />
+          <Route
+            path="integrations/petpooja/links"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <PetPoojaLinks />
+              </RoleProtectedRoute>
+            }
+          />
+          <Route
+            path="integrations/petpooja/mapping"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <PetPoojaMapping />
               </RoleProtectedRoute>
             }
           />

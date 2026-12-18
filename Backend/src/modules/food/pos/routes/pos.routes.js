@@ -9,6 +9,7 @@ import * as c from '../controllers/pos.controller.js';
 export const storePosRouter = express.Router();
 storePosRouter.use(authMiddleware, requireRoles('STORE_MANAGER'));
 storePosRouter.get('/petpooja', c.getSettings);
+storePosRouter.get('/petpooja/keys', c.getKeys);
 storePosRouter.put('/petpooja', c.saveSettings);
 storePosRouter.post('/petpooja/test', c.testConnection);
 storePosRouter.post('/petpooja/callback-key', c.rotateCallbackKey);
