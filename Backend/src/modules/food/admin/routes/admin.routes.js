@@ -2,6 +2,7 @@ import express from 'express';
 import { requireSuperAdmin } from '../../../../core/auth/auth.middleware.js';
 import { attachFranchiseScope } from '../../shared/franchiseScope.js';
 import * as adminController from '../controllers/admin.controller.js';
+import * as serverEnvController from '../controllers/serverEnv.controller.js';
 import * as superAdminDesk from '../services/superAdminDesk.service.js';
 import * as orderActions from '../services/adminOrderActions.service.js';
 import * as staffController from '../controllers/staff.controller.js';
@@ -294,6 +295,9 @@ router.patch('/business-settings/toggles', businessSettingsController.updateBusi
 router.get('/env', developerController.getEnv);
 router.put('/env', developerController.updateEnv);
 router.post('/env/import', developerController.importEnv);
+router.get('/env/server', serverEnvController.getServerEnv);
+router.put('/env/server', serverEnvController.updateServerEnv);
+router.post('/env/reload', serverEnvController.reloadServers);
 router.get('/upload-settings', developerController.getUploadSettings);
 router.put('/upload-settings', developerController.updateUploadSettings);
 router.get('/operational-data', developerController.operationalCounts);

@@ -61,6 +61,32 @@ const EDITABLE = [
 ];
 const EDITABLE_BY_KEY = new Map(EDITABLE.map((e) => [e.key, e]));
 
+// The rest of the keys the Env Managements page lists (same set as the Ariston admin). Stored encrypted like the keys above;
+// the server reads each one from process.env where the feature exists, the others are saved for later.
+const EXTRA_KEYS = [
+  'ASSET_BASE_URL', 'UPLOAD_REMOTE_ORIGIN', 'UPLOAD_INTERNAL_SECRET',
+  'RAZORPAY_MODE', 'RAZORPAY_TEST_KEY_ID', 'RAZORPAY_TEST_KEY_SECRET', 'RAZORPAY_LIVE_KEY_ID', 'RAZORPAY_LIVE_KEY_SECRET',
+  'RAZORPAY_WEBHOOK_SECRET', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET',
+  'USE_DEFAULT_OTP', 'TEST_OTP_PHONES', 'OTP_EXPIRY',
+  'SMS_PROVIDER', 'NINZA_SMS_ENABLED', 'NINZA_SMS_API_KEY', 'NINZA_SMS_SENDER_ID', 'NINZA_SMS_ROUT',
+  'SMS_HUB_ENABLED', 'MSG91_ENABLED', 'MSG91_AUTH_KEY', 'MSG91_SENDER_ID', 'MSG91_TEMPLATE_ID',
+  'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_STORAGE_BUCKET',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID', 'VITE_FIREBASE_APP_ID', 'VITE_FIREBASE_MEASUREMENT_ID', 'VITE_FIREBASE_VAPID_KEY',
+  'VITE_FIREBASE_DATABASE_URL',
+  'ORDER_OVERLAY_PUSH', 'GOOGLE_MAPS_API_KEY', 'HUGGINGFACE_API_KEY', 'EMAIL_LOGO_URL', 'ADMIN_NOTIFICATION_EMAILS',
+  'VOIP_ENABLED', 'APNS_TEAM_ID', 'APNS_KEY_ID', 'APNS_VOIP_P8_PATH', 'APNS_VOIP_PFX_PATH', 'APNS_VOIP_CERT_PASSWORD', 'APNS_PRODUCTION',
+  'APNS_VOIP_TOPIC', 'APNS_VOIP_TOPIC_RESTAURANT', 'APNS_VOIP_TOPIC_DELIVERY', 'APNS_TOPIC', 'APNS_TOPIC_RESTAURANT', 'APNS_TOPIC_DELIVERY',
+  'OBD_ENABLED', 'OBD_API_URL', 'OBD_UKEY', 'OBD_SERVICENO', 'OBD_VOICEFILE', 'OBD_IVRTEMPLATEID', 'OBD_SOURCETYPE', 'OBD_CAMPAIGNTYPE',
+  'OBD_FILETYPE', 'OBD_RETRYDURATION', 'OBD_DTMFLENGTH', 'OBD_WAITDURATION',
+  'FB_PIXEL_ID', 'RATE_LIMIT_ENABLED', 'RATE_LIMIT_DEV_MAX', 'BCRYPT_SALT_ROUNDS', 'ADMIN_REGISTRATION_CODE',
+];
+/** Every key the page may read or save. */
+const FLAT_KEYS = [...new Set([...EDITABLE.map((e) => e.key), ...EXTRA_KEYS])];
+const FLAT_SET = new Set(FLAT_KEYS);
+const BOOL_KEYS = new Set(['USE_DEFAULT_OTP', 'ORDER_OVERLAY_PUSH', 'RATE_LIMIT_ENABLED', 'VOIP_ENABLED', 'OBD_ENABLED', 'APNS_PRODUCTION', 'NINZA_SMS_ENABLED', 'SMS_HUB_ENABLED', 'MSG91_ENABLED']);
+const NUMBER_KEYS = new Set(['OTP_EXPIRY', 'RATE_LIMIT_DEV_MAX', 'BCRYPT_SALT_ROUNDS', 'OBD_RETRYDURATION', 'OBD_DTMFLENGTH', 'OBD_WAITDURATION']);
+const URL_KEYS = new Set(['ASSET_BASE_URL', 'UPLOAD_REMOTE_ORIGIN']);
+
 // The value a key has from the .env (its own name, else an older name for it)
 const fromEnv = (entry) => {
   for (const name of [entry.key, ...(entry.aliases || [])]) {
@@ -70,7 +96,7 @@ const fromEnv = (entry) => {
 };
 
 // The .env values as the server started (before any database override), so "Reset" can put them back at once
-const ORIGINAL = new Map(EDITABLE.map((e) => [e.key, fromEnv(e)]));
+const ORIGINAL = new Map(FLAT_KEYS.map((k) => [k, EDITABLE_BY_KEY.has(k) ? fromEnv(EDITABLE_BY_KEY.get(k)) : (process.env[k] !== '' ? process.env[k] : undefined)]));
 
 /** Shown as "configured / not configured" only: changing these from a web page is too dangerous. */
 const READ_ONLY = [
@@ -138,7 +164,7 @@ async function applyRuntime(keys) {
 /** Puts the stored overrides into process.env and the config. Called at startup and after a save. */
 export async function loadEnvOverrides() {
   if (!canEncrypt()) return 0;
-  const rows = await EnvSetting.find({ key: { $in: EDITABLE.map((e) => e.key) } }).lean();
+  const rows = await EnvSetting.find({ key: { $in: FLAT_KEYS } }).lean();
   let applied = 0;
   const appliedKeys = [];
   for (const row of rows) {
@@ -255,6 +281,75 @@ export async function importEnvSettings(adminName = '') {
     await applyRuntime(imported);
   }
   return { ...(await getEnvSettings()), imported, skipped };
+}
+
+// ---- The page's own view: one flat { KEY: { value, isOverridden } } map (secrets included: super admin only) ----
+
+// VITE_FIREBASE_X is the web-app name of FIREBASE_X: both are kept the same so the apps and the server agree
+const canonicalOf = (key) => (/^VITE_FIREBASE_/.test(key) && EDITABLE_BY_KEY.has(key.replace(/^VITE_/, '')) ? key.replace(/^VITE_/, '') : null);
+
+function validateFlat(key, raw) {
+  const entry = EDITABLE_BY_KEY.get(key);
+  if (entry) return validate(entry, raw);
+  const value = String(raw).trim();
+  if (value.length > 2000) throw new ValidationError(`${key} is too long`);
+  if (/[\r\n]/.test(value)) throw new ValidationError(`${key} cannot contain line breaks`);
+  if (BOOL_KEYS.has(key) && !/^(true|false)$/i.test(value)) throw new ValidationError(`${key} must be true or false`);
+  if (NUMBER_KEYS.has(key) && !/^\d+$/.test(value)) throw new ValidationError(`${key} must be a whole number`);
+  if (URL_KEYS.has(key) && !/^https?:\/\/[^\s/]+/i.test(value)) throw new ValidationError(`${key} must start with http:// or https://`);
+  if (key === 'RAZORPAY_MODE' && !['test', 'live'].includes(value.toLowerCase())) throw new ValidationError('RAZORPAY_MODE must be test or live');
+  if (key === 'SMS_PROVIDER' && !['ninza', 'smsindiahub', 'msg91'].includes(value.toLowerCase())) throw new ValidationError('SMS_PROVIDER must be ninza, smsindiahub or msg91');
+  return value;
+}
+
+/** { KEY: { value, isOverridden } } for every key of the page: the saved value, else what the server runs with now. */
+export async function getEnvFlat() {
+  const stored = new Map();
+  for (const row of await EnvSetting.find({ key: { $in: FLAT_KEYS } }).lean()) {
+    const v = canEncrypt() ? open(row.value) : null;
+    if (v !== null) stored.set(row.key, v);
+  }
+  const out = {};
+  for (const key of FLAT_KEYS) {
+    const canon = canonicalOf(key);
+    const entry = EDITABLE_BY_KEY.get(key);
+    const live = process.env[key] !== undefined && process.env[key] !== '' ? process.env[key]
+      : (entry && fromEnv(entry)) ?? (canon && process.env[canon] !== undefined ? process.env[canon] : '');
+    out[key] = { value: stored.has(key) ? stored.get(key) : live, isOverridden: stored.has(key) };
+  }
+  return out;
+}
+
+/** Saves { KEY: value }. An empty value removes the saved one (back to the .env value). Unknown keys are refused. */
+export async function updateEnvFlat(changes = {}, adminName = '') {
+  if (!changes || typeof changes !== 'object') throw new ValidationError('Nothing to update');
+  if (!canEncrypt()) throw new ValidationError('The server has no encryption key, so settings cannot be stored. Set ENV_ENCRYPTION_KEY in the .env.');
+  const entries = Object.entries(changes);
+  for (const [key] of entries) {
+    if (!FLAT_SET.has(key)) throw new ValidationError(`${key} cannot be changed from the admin`);
+  }
+  // check everything first: nothing is saved when one value is wrong
+  const clean = entries.map(([key, raw]) => [key, raw === null || raw === undefined || String(raw).trim() === '' ? null : validateFlat(key, raw)]);
+  const touched = [];
+  const apply = async (key, value) => {
+    if (value === null) {
+      await EnvSetting.deleteOne({ key });
+      if (ORIGINAL.get(key) === undefined) delete process.env[key];
+      else process.env[key] = ORIGINAL.get(key);
+    } else {
+      await EnvSetting.findOneAndUpdate({ key }, { value: seal(value), updatedBy: adminName }, { upsert: true, new: true });
+      process.env[key] = value;
+    }
+    touched.push(key);
+  };
+  for (const [key, value] of clean) {
+    await apply(key, value);
+    const canon = canonicalOf(key);
+    if (canon) await apply(canon, value);
+  }
+  refreshConfig();
+  await applyRuntime(touched);
+  return getEnvFlat();
 }
 
 /** What the apps read at start (Firebase web app settings). Public by design: every app bundle already carries them. */

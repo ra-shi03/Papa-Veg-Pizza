@@ -37,37 +37,41 @@ describe('env managements', () => {
         const res = await fx.call('GET', '/v1/food/admin/env', fx.SA);
         assert.equal(res.status, 200);
         const data = res.body.data;
-        for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'FIREBASE_SERVICE_ACCOUNT', 'FIREBASE_API_KEY', 'FIREBASE_VAPID_KEY', 'SMS_INDIA_HUB_API_KEY', 'EMAIL_PASS']) {
-            assert.ok(item(data, key), key);
+        for (const key of ['CLOUDINARY_CLOUD_NAME', 'CLOUDINARY_API_KEY', 'CLOUDINARY_API_SECRET', 'FIREBASE_SERVICE_ACCOUNT', 'FIREBASE_API_KEY', 'VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_VAPID_KEY', 'SMS_INDIA_HUB_API_KEY', 'EMAIL_PASS', 'RAZORPAY_MODE', 'USE_DEFAULT_OTP']) {
+            assert.ok(data[key], key);
         }
-        assert.equal(item(data, 'FIREBASE_APP_ID').value, '1:123456789:web:abcdef');
-        assert.equal(item(data, 'CLOUDINARY_CLOUD_NAME').isOverridden, false);
-        // what stays in the .env: shown as a status only
-        assert.ok(data.readOnly.some((r) => r.key === 'MONGODB_URI'));
-        assert.ok(!data.readOnly.some((r) => r.key.startsWith('CLOUDINARY')));
+        assert.equal(data.VITE_FIREBASE_APP_ID.value, '1:123456789:web:abcdef');
+        assert.equal(data.FIREBASE_APP_ID.value, '1:123456789:web:abcdef');
+        assert.equal(data.CLOUDINARY_CLOUD_NAME.isOverridden, false);
+        // what stays in the .env is edited on the server .env endpoint, not here
+        assert.ok(!data.MONGODB_URI);
     });
 
-    test('secrets are saved encrypted and never returned', async () => {
+    test('values are saved encrypted; the super admin sees them; empty removes the saved value', async () => {
         const res = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { CLOUDINARY_API_KEY: 'key-1234567890', CLOUDINARY_API_SECRET: 'super-secret-value-9876' });
         assert.equal(res.status, 200);
-        const text = JSON.stringify(res.body);
-        assert.ok(!text.includes('key-1234567890') && !text.includes('super-secret-value-9876'));
-        const row = item(res.body.data, 'CLOUDINARY_API_SECRET');
-        assert.equal(row.isSet, true);
-        assert.equal(row.preview, '••••9876');
-        assert.equal(row.value, '');
+        assert.equal(res.body.data.CLOUDINARY_API_SECRET.value, 'super-secret-value-9876');
+        assert.equal(res.body.data.CLOUDINARY_API_SECRET.isOverridden, true);
         const stored = await EnvSetting.findOne({ key: 'CLOUDINARY_API_SECRET' }).lean();
         assert.ok(stored.value.startsWith('gcm:') && !stored.value.includes('super-secret'));
         const { config } = await import('../src/config/env.js');
         assert.equal(config.cloudinaryApiKey, 'key-1234567890'); // used at once, no restart
-        // a blank secret keeps the saved one
-        const keep = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { CLOUDINARY_API_SECRET: '' });
-        assert.equal(keep.status, 200);
-        assert.equal(config.cloudinaryApiKey, 'key-1234567890');
-        assert.equal(item(keep.body.data, 'CLOUDINARY_API_SECRET').isSet, true);
+        // an empty value removes the saved one
+        const clear = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { CLOUDINARY_API_SECRET: '' });
+        assert.equal(clear.status, 200);
+        assert.equal(clear.body.data.CLOUDINARY_API_SECRET.isOverridden, false);
+        assert.equal(await EnvSetting.findOne({ key: 'CLOUDINARY_API_SECRET' }).lean(), null);
     });
 
-    test('the Firebase service account must be the real JSON file, and is never returned', async () => {
+    test('the web-app Firebase names and the server names stay the same', async () => {
+        const res = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { VITE_FIREBASE_API_KEY: 'AIza-web-key' });
+        assert.equal(res.status, 200);
+        assert.equal(res.body.data.FIREBASE_API_KEY.value, 'AIza-web-key');
+        const { getPublicEnv } = await import('../src/modules/food/admin/services/envSettings.service.js');
+        assert.equal(getPublicEnv().FIREBASE_API_KEY, 'AIza-web-key');
+    });
+
+    test('the Firebase service account must be the real JSON file', async () => {
         for (const bad of ['not json', '{"project_id":"x"}', '[]']) {
             const res = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { FIREBASE_SERVICE_ACCOUNT: bad });
             assert.equal(res.status, 400, bad);
@@ -75,10 +79,21 @@ describe('env managements', () => {
         const pretty = JSON.stringify(SERVICE_ACCOUNT, null, 2); // pasted from the downloaded file, line breaks and all
         const ok = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { FIREBASE_SERVICE_ACCOUNT: pretty });
         assert.equal(ok.status, 200, JSON.stringify(ok.body));
-        assert.ok(!JSON.stringify(ok.body).includes('BEGIN PRIVATE KEY'));
         const { config } = await import('../src/config/env.js');
         assert.equal(JSON.parse(config.firebaseServiceAccount).client_email, SERVICE_ACCOUNT.client_email);
         assert.ok(!config.firebaseServiceAccount.includes('\n')); // stored as one line
+    });
+
+    test('server .env: only the super admin; secrets masked; ENV_ENCRYPTION_KEY read-only; unknown keys refused', async () => {
+        assert.equal((await fx.call('GET', '/v1/food/admin/env/server', fx.F.A.adminToken)).status, 403);
+        const res = await fx.call('GET', '/v1/food/admin/env/server', fx.SA);
+        assert.equal(res.status, 200);
+        assert.equal(res.body.data.MONGODB_URI.isSecret, true);
+        assert.equal(res.body.data.MONGODB_URI.value, '');
+        assert.equal(res.body.data.MONGODB_URI.secretValue, undefined, 'revealed only on request');
+        assert.equal((await fx.call('PUT', '/v1/food/admin/env/server', fx.SA, { ENV_ENCRYPTION_KEY: 'x' })).status, 400);
+        assert.equal((await fx.call('PUT', '/v1/food/admin/env/server', fx.SA, { NOT_A_KEY: 'x' })).status, 400);
+        assert.equal((await fx.call('PUT', '/v1/food/admin/env/server', fx.SA, { PORT: '99999' })).status, 400);
     });
 
     test('the apps get the public Firebase settings, and nothing secret', async () => {
@@ -106,12 +121,12 @@ describe('env managements', () => {
     });
 
     test('reset goes back to the .env value; unknown keys are refused', async () => {
-        const reset = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { FIREBASE_API_KEY: null });
+        const reset = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { FIREBASE_API_KEY: null, VITE_FIREBASE_API_KEY: null });
         assert.equal(reset.status, 200);
         assert.equal(await EnvSetting.countDocuments({ key: 'FIREBASE_API_KEY' }), 0);
         const pub = await fx.call('GET', '/v1/food/public/env', null);
         assert.equal(pub.body.data.FIREBASE_API_KEY, undefined);
-        const refused = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { MONGODB_URI: 'mongodb://evil', JWT_ACCESS_SECRET: 'x', RAZORPAY_KEY_SECRET: 'x' });
+        const refused = await fx.call('PUT', '/v1/food/admin/env', fx.SA, { MONGODB_URI: 'mongodb://evil', JWT_ACCESS_SECRET: 'x', NOT_A_KEY: 'x' });
         assert.equal(refused.status, 400);
     });
 
