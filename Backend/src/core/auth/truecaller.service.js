@@ -87,13 +87,18 @@ const fail = (nonce, reason) => TruecallerRequest.updateOne({ nonce, status: 'pe
 
 /** Step 2: Truecaller's server tells us the customer's answer. Always safe to call: it only ever settles a pending attempt. */
 export async function handleTruecallerCallback(body = {}) {
-    const nonce = String(body.requestId || body.requestNonce || '');
+    const nonce = String(body.requestId || body.requestNonce || body.nonce || '');
+    const accessToken = body.accessToken || body.access_token || body.token || '';
+    // What arrived, without any secret or phone number: which fields, what status, whether a token and a Truecaller address came
+    let endpointHost = '';
+    try { endpointHost = new URL(String(body.endpoint)).hostname; } catch { /* none */ }
+    logger.info(`Truecaller callback: fields=[${Object.keys(body || {}).join(',')}] status=${String(body.status || body.reason || '')} token=${accessToken ? 'yes' : 'no'} endpointHost=${endpointHost || 'none'} requestId=${NONCE_RE.test(nonce) ? 'ok' : 'bad'}`);
     if (!NONCE_RE.test(nonce)) return { handled: false, reason: 'bad_request_id' };
     const pending = await TruecallerRequest.findOne({ nonce, status: 'pending', expiresAt: { $gt: new Date() } }).lean();
     if (!pending) return { handled: false, reason: 'unknown_or_expired' };
 
     // The customer said no, or chose "use another number"
-    if (!body.accessToken) {
+    if (!accessToken) {
         await fail(nonce, 'You did not continue with Truecaller. Please use your mobile number.');
         return { handled: true, status: 'failed' };
     }
@@ -105,7 +110,7 @@ export async function handleTruecallerCallback(body = {}) {
 
     let profile = null;
     try {
-        profile = await fetchProfile(String(body.endpoint), String(body.accessToken));
+        profile = await fetchProfile(String(body.endpoint), String(accessToken));
     } catch (err) {
         logger.warn(`Truecaller profile lookup failed: ${err.message}`);
     }
