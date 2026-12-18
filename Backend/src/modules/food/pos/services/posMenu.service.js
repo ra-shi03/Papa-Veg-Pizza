@@ -103,7 +103,9 @@ export async function fetchMenu(user) {
   const log = (status, note) => PosSyncLog.create({ storeId: store._id, direction: 'out', action: 'menu_fetch', status, note: String(note).slice(0, 500), attempts: 1 });
   if (!res.ok) {
     await log(res.skipped ? 'skipped' : 'failed', res.message);
-    throw new ValidationError(res.skipped ? 'Choose the Pet Pooja server (Staging or Production) first.' : `Pet Pooja: ${res.message}`);
+    throw new ValidationError(res.skipped ? 'Choose the Pet Pooja server (Staging or Production) first.' : /s3 bucket/i.test(String(res.message))
+      ? "Pet Pooja can't send its menu right now (their server could not read the stored menu). Nothing is wrong in this app. In the Pet Pooja dashboard, use Push Menu instead; the menu will appear here."
+      : `Pet Pooja: ${res.message}`);
   }
   const parsed = petpooja.parseMenu(res.data);
   if (!parsed.items.length) {
