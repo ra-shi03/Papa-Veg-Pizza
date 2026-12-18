@@ -156,11 +156,14 @@ export default function PaymentReconciliation() {
     try {
       const res = await adminAPI.runReconciliationNow();
       const report = res?.data?.data;
-      toast.success(
-        report?.remainingCritical
-          ? `Run finished: ${report.remainingCritical} critical issue(s) need attention`
-          : "Run finished: all clear",
-      );
+      const walletIssues = report?.walletMismatches || 0;
+      const message = report?.remainingCritical
+        ? `Run finished: ${report.remainingCritical} critical issue(s) need attention`
+        : walletIssues
+          ? `Run finished: ${walletIssues} wallet mismatch(es), see the Wallets tab`
+          : "Run finished: all clear";
+      if (report?.remainingCritical || walletIssues) toast.warning(message);
+      else toast.success(message);
       setLive(null);
       await loadReports();
     } catch (err) {
@@ -225,8 +228,11 @@ export default function PaymentReconciliation() {
   );
   const criticalNow = issues.filter((i) => i.severity === "critical").length;
   const warningsNow = issues.length - criticalNow;
-  const healthy = criticalNow === 0;
   const lastRun = [latestFull, latestManual].filter(Boolean).sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))[0];
+  // Wallet mismatches count too: the Wallets tab's own check if it was just pressed, else the newest run's
+  const walletIssuesNow = wallets ? wallets.mismatched || 0 : lastRun?.walletMismatches || 0;
+  const neverChecked = !live && !lastRun;
+  const healthy = criticalNow === 0 && walletIssuesNow === 0;
 
   if (loading) {
     return (
@@ -286,21 +292,27 @@ export default function PaymentReconciliation() {
       {/* Health banner */}
       <div
         className={`mb-4 flex items-start gap-3 rounded-xl border p-4 ${
-          healthy ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
+          neverChecked ? "border-slate-200 bg-slate-50" : healthy ? "border-emerald-200 bg-emerald-50" : "border-red-200 bg-red-50"
         }`}
       >
-        {healthy ? (
+        {neverChecked ? (
+          <Info className="mt-0.5 h-6 w-6 flex-shrink-0 text-slate-500" />
+        ) : healthy ? (
           <ShieldCheck className="mt-0.5 h-6 w-6 flex-shrink-0 text-emerald-600" />
         ) : (
           <ShieldAlert className="mt-0.5 h-6 w-6 flex-shrink-0 text-red-600" />
         )}
         <div>
-          <p className={`text-sm font-semibold ${healthy ? "text-emerald-800" : "text-red-800"}`}>
-            {healthy
-              ? warningsNow
-                ? `No critical issues · ${warningsNow} warning${warningsNow > 1 ? "s" : ""} to look at`
-                : "All clear: payments and records agree"
-              : `${criticalNow} critical issue${criticalNow > 1 ? "s" : ""} need attention`}
+          <p className={`text-sm font-semibold ${neverChecked ? "text-slate-700" : healthy ? "text-emerald-800" : "text-red-800"}`}>
+            {neverChecked
+              ? "Not checked yet: press “Check now” to look for problems"
+              : criticalNow > 0
+                ? `${criticalNow} critical issue${criticalNow > 1 ? "s" : ""} need attention${walletIssuesNow ? ` · ${walletIssuesNow} wallet mismatch${walletIssuesNow > 1 ? "es" : ""}` : ""}`
+                : walletIssuesNow > 0
+                  ? `No critical order issues · ${walletIssuesNow} wallet mismatch${walletIssuesNow > 1 ? "es" : ""}: see the Wallets tab`
+                  : warningsNow
+                    ? `No critical issues · ${warningsNow} warning${warningsNow > 1 ? "s" : ""} to look at`
+                    : "All clear: payments and records agree"}
           </p>
           <p className="mt-0.5 text-xs text-slate-600">{source.label}</p>
         </div>
