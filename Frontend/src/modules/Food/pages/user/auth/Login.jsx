@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { clearModuleAuth } from "@food/utils/auth";
+import { clearModuleAuth, setAuthData as setUserAuthData } from "@food/utils/auth";
 import { requestUserOtp } from "@/services/api/auth";
 import axiosInstance from "@/services/api/axios";
 import OTP from "./OTP";
@@ -47,31 +47,27 @@ export default function Login() {
     
     setIsTruecallerLoading(true);
     try {
+      // The server confirms the number with Truecaller itself; we get the same login the OTP screen gets
       const response = await truecaller.requestVerification();
       if (response.successful) {
-        // Send payload to backend verify endpoint
-        const apiResponse = await axiosInstance.post('/food/auth/user/verify-truecaller', {
-          payload: response.payload
-        });
-        
-        if (apiResponse.data?.success) {
-          const { tokens, user } = apiResponse.data.data;
-          
-          localStorage.setItem("user_accessToken", tokens.accessToken);
-          localStorage.setItem("user_refreshToken", tokens.refreshToken);
-          localStorage.setItem("user_authenticated", "true");
-          localStorage.setItem("user_profile", JSON.stringify(user));
-          localStorage.removeItem("customer_logged_out");
-          localStorage.setItem("customer_has_visited", "true");
-          
-          window.dispatchEvent(new CustomEvent("authStatusChanged", { detail: { module: "user", status: "login" } }));
-          
+        const data = response.data || {};
+        const token = data.accessToken;
+        if (!token || !data.user) throw new Error("Invalid response from server");
+
+        setUserAuthData("user", token, data.user, data.refreshToken || "");
+        localStorage.removeItem("customer_logged_out");
+        localStorage.setItem("customer_has_visited", "true");
+        window.dispatchEvent(new Event("userAuthChanged"));
+
+        if (data.nextStep === "HOME" || data.profile?.profileCompleted) {
           navigate("/user/location/setup", { replace: true });
+        } else {
+          navigate("/user/location/setup", { replace: true, state: { phone: data.user.mobile } });
         }
       }
     } catch (err) {
       console.error("Truecaller verification failed", err);
-      // Fallback silently by just ending loading state
+      // The customer was already told why; the page just stops loading
     } finally {
       setIsTruecallerLoading(false);
     }

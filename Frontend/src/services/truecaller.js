@@ -1,19 +1,86 @@
 import { toast } from "sonner";
+import axiosInstance from "@/services/api/axios";
 
-// Truecaller login is not available yet: the server refuses it (501) until a real Truecaller verification is set up,
-// and there is no Truecaller SDK in this build. The buttons stay where they are; pressing one now tells the customer
-// to use their mobile number instead of spinning, or worse, pretending to verify a made-up phone number.
-// Resolving never happens, so the login page's catch simply ends its loading state.
-const MESSAGE = "Truecaller login isn't available right now. Please continue with your mobile number.";
+// "Continue with Truecaller" (Truecaller's mobile-web flow). The server makes a one-time request and gives us the link
+// that opens the Truecaller app; the customer taps Continue there; Truecaller's server tells OUR server; we ask our
+// server until it has the login. The phone number is never taken from the browser: the server only believes Truecaller.
+// Works on a phone that has the Truecaller app. On a computer, or without the app, the customer is pointed to their mobile number.
+
+const POLL_EVERY_MS = 1500;
+const GIVE_UP_AFTER_MS = 2 * 60 * 1000;
+const APP_OPEN_CHECK_MS = 1800;
+
+const NEED_PHONE = "Truecaller login works on a phone with the Truecaller app. Please continue with your mobile number.";
+const NOT_FOUND = "Truecaller app not found on this phone. Please continue with your mobile number.";
+const TIMED_OUT = "Truecaller took too long. Please try again or continue with your mobile number.";
+
+const isPhoneBrowser = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const say = (message) => {
+  try {
+    toast.info(message);
+  } catch (_) {
+    // no toaster mounted: the login page still just stops loading
+  }
+};
+const reasonOf = (err, fallback) => err?.response?.data?.error || err?.response?.data?.message || err?.message || fallback;
+const fail = (message) => {
+  say(message);
+  return Promise.reject(new Error(message));
+};
+
+// Opening the Truecaller app takes the browser out of focus. A page that is still in front after a moment means no app.
+function appOpened() {
+  return new Promise((resolve) => {
+    let finished = false;
+    const done = (value) => {
+      if (finished) return;
+      finished = true;
+      document.removeEventListener("visibilitychange", onChange);
+      window.removeEventListener("blur", onLeave);
+      window.removeEventListener("pagehide", onLeave);
+      resolve(value);
+    };
+    const onChange = () => document.hidden && done(true);
+    const onLeave = () => done(true);
+    document.addEventListener("visibilitychange", onChange);
+    window.addEventListener("blur", onLeave);
+    window.addEventListener("pagehide", onLeave);
+    setTimeout(() => done(false), APP_OPEN_CHECK_MS);
+  });
+}
 
 export const truecaller = {
+  // The button is always shown (the server can switch it off); pressing it explains when it cannot work here
   isInstalled: () => true,
-  requestVerification: () => {
+
+  /** Resolves { successful: true, data } with the same login data as the OTP screen. Rejects (after telling the customer why) otherwise. */
+  requestVerification: async () => {
+    if (!isPhoneBrowser()) return fail(NEED_PHONE);
+
+    let started;
     try {
-      toast.info(MESSAGE);
-    } catch (_) {
-      // no toaster mounted: the login page still just stops loading
+      started = (await axiosInstance.post("/food/auth/user/truecaller/start", {}))?.data?.data;
+    } catch (err) {
+      return fail(reasonOf(err, "Truecaller login isn't available right now. Please continue with your mobile number."));
     }
-    return Promise.reject(new Error(MESSAGE));
+    if (!started?.nonce || !started?.deepLink) return fail("Truecaller login isn't available right now. Please continue with your mobile number.");
+
+    const opened = appOpened();
+    window.location.href = started.deepLink;
+    if (!(await opened)) return fail(NOT_FOUND);
+
+    const deadline = Date.now() + GIVE_UP_AFTER_MS;
+    while (Date.now() < deadline) {
+      await wait(POLL_EVERY_MS);
+      try {
+        const data = (await axiosInstance.get(`/food/auth/user/truecaller/status/${encodeURIComponent(started.nonce)}`))?.data?.data;
+        if (data?.status === "verified") return { successful: true, data };
+      } catch (err) {
+        // the server answered: the customer said no, or it could not be verified. No answer (offline): keep trying.
+        if (err?.response) return fail(reasonOf(err, "Truecaller login failed. Please continue with your mobile number."));
+      }
+    }
+    return fail(TIMED_OUT);
   },
 };

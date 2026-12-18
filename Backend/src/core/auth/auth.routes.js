@@ -3,6 +3,9 @@ import {
     requestUserOtpController,
     verifyUserOtpController,
     verifyTruecallerController,
+    startTruecallerController,
+    truecallerStatusController,
+    truecallerCallbackController,
     adminLoginController,
     superAdminLoginController,
     franchiseAdminLoginController,
@@ -31,6 +34,11 @@ router.post('/user/request-otp', authRateLimiter, requestUserOtpController);
 router.post('/user/send-otp', authRateLimiter, requestUserOtpController);
 router.post('/user/verify-otp', authRateLimiter, otpVerifyAccountLimiter, verifyUserOtpController);
 router.post('/user/verify-truecaller', authRateLimiter, verifyTruecallerController);
+// Continue with Truecaller: start (get the link), the customer taps Continue in the Truecaller app, Truecaller's server calls
+// the callback (/api/auth/truecaller/callback), and the browser collects the login with status
+router.post('/user/truecaller/start', authRateLimiter, startTruecallerController);
+router.get('/user/truecaller/status/:nonce', authRateLimiter, truecallerStatusController);
+router.post('/truecaller/callback', truecallerCallbackController);
 
 
 // Delivery partner OTP login

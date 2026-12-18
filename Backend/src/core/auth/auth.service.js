@@ -148,6 +148,15 @@ export const verifyUserOtpAndLogin = async (
     throw new AuthError(result.reason || "OTP verification failed");
   }
 
+  return signInCustomerByMobile(normalizedMobile, { fcmToken, platform });
+};
+
+/**
+ * Signs in (or signs up) the customer who owns a phone number the server has ALREADY verified: by OTP, or by Truecaller.
+ * Never call it with a number that was only claimed by the caller.
+ * `profileSeed` (first / last name from Truecaller) only fills a profile that has no name yet.
+ */
+export const signInCustomerByMobile = async (normalizedMobile, { fcmToken, platform, profileSeed } = {}) => {
   let userDoc = await User.findOne({ mobile: normalizedMobile });
   let isNewUser = false;
 
@@ -207,6 +216,12 @@ export const verifyUserOtpAndLogin = async (
       userId: userDoc._id,
       profileCompleted: false
     });
+  }
+
+  if (profileSeed && !profileDoc.firstName && profileSeed.firstName) {
+    profileDoc.firstName = String(profileSeed.firstName).trim().slice(0, 60);
+    if (!profileDoc.lastName && profileSeed.lastName) profileDoc.lastName = String(profileSeed.lastName).trim().slice(0, 60);
+    await profileDoc.save();
   }
 
   const complete = isCustomerProfileComplete(profileDoc);
@@ -1192,50 +1207,3 @@ export const updatePersonalProfile = async (userId, updateData) => {
   return { success: true, message: "Profile updated successfully", data: updateData };
 };
 
-export const verifyTruecallerAndLogin = async (payload) => {
-  const normalizedMobile = String(payload.phone).replace(/\D/g, "");
-  
-  // In a real implementation, we would verify the Truecaller signature here
-  // Not verified: the controller refuses this login (501) until a real Truecaller check exists
-
-  let userDoc = await User.findOne({ mobile: normalizedMobile });
-  let isNewUser = false;
-
-  if (!userDoc) {
-    isNewUser = true;
-    userDoc = new User({
-      mobile: normalizedMobile,
-      roles: ["USER"],
-      status: "ACTIVE",
-    });
-    await userDoc.save();
-    
-    // Create profile
-    await UserProfile.create({
-      userId: userDoc._id,
-      fullName: `${payload.firstName || ''} ${payload.lastName || ''}`.trim() || "Truecaller User",
-      mobile: normalizedMobile,
-    });
-  }
-
-  // Generate tokens
-  const accessToken = generateAccessToken(userDoc);
-  const refreshToken = generateRefreshToken(userDoc._id);
-
-  // Update last login
-  userDoc.lastLogin = new Date();
-  await userDoc.save();
-
-  return {
-    isNewUser,
-    user: {
-      id: userDoc._id,
-      mobile: userDoc.mobile,
-      roles: userDoc.roles,
-    },
-    tokens: {
-      accessToken,
-      refreshToken,
-    },
-  };
-};

@@ -1,7 +1,6 @@
 import {
   requestUserOtp,
   verifyUserOtpAndLogin,
-  verifyTruecallerAndLogin,
   adminLogin,
   refreshAccessToken,
   requestDeliveryOtp,
@@ -26,6 +25,8 @@ import { validateAdminChangePasswordDto } from "../../dtos/auth/adminChangePassw
 import { validateAdminForgotPasswordRequestDto } from "../../dtos/auth/adminForgotPasswordRequest.dto.js";
 import { validateAdminForgotPasswordResetDto } from "../../dtos/auth/adminForgotPasswordReset.dto.js";
 import { sendResponse } from "../../utils/response.js";
+import { logger } from "../../utils/logger.js";
+import { collectTruecallerLogin, handleTruecallerCallback, startTruecallerLogin } from "./truecaller.service.js";
 
 export const requestUserOtpController = async (req, res, next) => {
   try {
@@ -196,20 +197,43 @@ export const updatePersonalProfileController = async (req, res, next) => {
   }
 };
 
-// Disabled: verifyTruecallerAndLogin trusts the phone number in the request (no Truecaller signature check),
-// so it would let anyone log in as any customer. Re-enable only after server-side verification of the
-// Truecaller response is implemented. Refusing here also stops it creating user records for arbitrary numbers.
+// The old "send us the phone number Truecaller gave the app" shortcut trusted the caller, so anyone could sign in as any
+// customer. It stays refused (501); the real flow below only believes Truecaller's own server.
 export const verifyTruecallerController = async (req, res, next) => {
   try {
-    return sendResponse(res, 501, "Truecaller login is not available. Please log in with OTP.", null);
-    // eslint-disable-next-line no-unreachable
-    const { payload } = req.body;
-    if (!payload || !payload.phone) {
-      return sendResponse(res, 400, "Invalid Truecaller payload", null);
-    }
-    const result = await verifyTruecallerAndLogin(payload);
-    return sendResponse(res, 200, "Login successful", result);
+    return sendResponse(res, 501, "Truecaller login is not available this way. Use /user/truecaller/start.", null);
   } catch (error) {
     next(error);
   }
+};
+
+// POST /user/truecaller/start: the link that opens the Truecaller app, and the nonce to poll with
+export const startTruecallerController = async (req, res, next) => {
+  try {
+    return sendResponse(res, 200, "Truecaller login started", await startTruecallerLogin(req));
+  } catch (error) {
+    next(error);
+  }
+};
+
+// GET /user/truecaller/status/:nonce: { status: 'pending' } until the customer continues, then the login (once)
+export const truecallerStatusController = async (req, res, next) => {
+  try {
+    const { fcmToken, platform } = req.query || {};
+    const result = await collectTruecallerLogin(req.params.nonce, { fcmToken, platform });
+    return sendResponse(res, 200, result.status === 'pending' ? "Waiting for Truecaller" : "Login successful", result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /auth/truecaller/callback: called by Truecaller's server. Answers 200 whatever happened (Truecaller only needs
+// to know we got it); nothing in the body is believed without asking Truecaller back.
+export const truecallerCallbackController = async (req, res) => {
+  try {
+    await handleTruecallerCallback(req.body || {});
+  } catch (error) {
+    logger.warn(`Truecaller callback error: ${error.message}`);
+  }
+  return res.status(200).json({ success: true });
 };
