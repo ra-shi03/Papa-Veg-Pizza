@@ -125,6 +125,7 @@ function validate(entry, raw) {
 async function applyRuntime(keys) {
   const touched = (prefix) => keys.some((k) => k.startsWith(prefix));
   try {
+    if (touched('EMAIL_')) (await import('../../../../utils/email.js')).resetEmailTransporter();
     if (touched('CLOUDINARY_')) (await import('../../../../services/cloudinary.service.js')).configureCloudinary();
     // The server's Firebase connection is made once; this starts it when it had no service account at boot.
     // Replacing an account that is already connected needs a restart.

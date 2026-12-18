@@ -5,6 +5,11 @@ import { getBusinessInfo } from '../modules/food/admin/services/businessSettings
 
 let transporter = null;
 
+/** Forget the mail connection so the next email uses the current settings (after Developer > Env Managements saves new ones). */
+export function resetEmailTransporter() {
+    transporter = null;
+}
+
 function getTransporter() {
     if (transporter) return transporter;
     const { emailHost, emailPort, emailUser, emailPass } = config;
