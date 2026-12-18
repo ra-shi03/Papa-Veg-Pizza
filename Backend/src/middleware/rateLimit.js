@@ -46,7 +46,7 @@ export const authRateLimiter = rateLimit({
 // shares authRateLimiter). Starting is limited per IP; collecting the answer is limited per attempt (its random id).
 export const truecallerStartLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
-    max: 20,
+    max: Number(process.env.TRUECALLER_START_MAX) || 20,
     store: sharedStore('truecaller-start'),
     standardHeaders: true,
     legacyHeaders: false,

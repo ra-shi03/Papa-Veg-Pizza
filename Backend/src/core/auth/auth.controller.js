@@ -230,13 +230,12 @@ export const truecallerStatusController = async (req, res, next) => {
   }
 };
 
-// POST /auth/truecaller/callback: called by Truecaller's server. Answers 200 whatever happened (Truecaller only needs
-// to know we got it); nothing in the body is believed without asking Truecaller back.
-export const truecallerCallbackController = async (req, res) => {
-  try {
-    await handleTruecallerCallback(req.body || {});
-  } catch (error) {
+// POST /auth/truecaller/callback: called by Truecaller's server, which wants a 2xx within 3 seconds. So it is answered
+// first (200 whatever the body), and the work (asking Truecaller's profile server) happens after. Nothing in the body is
+// believed without asking Truecaller back.
+export const truecallerCallbackController = (req, res) => {
+  res.status(200).json({ success: true });
+  handleTruecallerCallback(req.body || {}).catch((error) => {
     logger.warn(`Truecaller callback error: ${error.message}`);
-  }
-  return res.status(200).json({ success: true });
+  });
 };

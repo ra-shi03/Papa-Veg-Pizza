@@ -4,7 +4,8 @@ import axiosInstance from "@/services/api/axios";
 // "Continue with Truecaller" (Truecaller's mobile-web flow). The server makes a one-time request and gives us the link
 // that opens the Truecaller app; the customer taps Continue there; Truecaller's server tells OUR server; we ask our
 // server until it has the login. The phone number is never taken from the browser: the server only believes Truecaller.
-// Works on a phone that has the Truecaller app. On a computer, or without the app, the customer is pointed to their mobile number.
+// Truecaller's mobile-web flow works only in Android browsers that have the Truecaller app (their docs: not iPhone, not a
+// computer). Anywhere else, or without the app, the customer is pointed to their mobile number.
 
 // The server holds each check for up to this long, so the phone makes a handful of calls, not one every second
 const HOLD_SECONDS = 10;
@@ -14,11 +15,11 @@ const GIVE_UP_AFTER_MS = 60 * 1000;
 const GIVE_UP_AFTER_RETURN_MS = 10 * 1000;
 const APP_OPEN_CHECK_MS = 1800;
 
-const NEED_PHONE = "Truecaller login works on a phone with the Truecaller app. Please continue with your mobile number.";
+const NEED_PHONE = "Truecaller login works on an Android phone with the Truecaller app. Please continue with your mobile number.";
 const NOT_FOUND = "Truecaller app not found on this phone. Please continue with your mobile number.";
 const TIMED_OUT = "Truecaller didn't confirm in time. Please try again or continue with your mobile number.";
 
-const isPhoneBrowser = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+const isAndroidBrowser = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent || "");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const say = (message) => {
   try {
@@ -50,7 +51,8 @@ function appOpened() {
     document.addEventListener("visibilitychange", onChange);
     window.addEventListener("blur", onLeave);
     window.addEventListener("pagehide", onLeave);
-    setTimeout(() => done(false), APP_OPEN_CHECK_MS);
+    // Truecaller's docs: after the link, a page that still has focus means the app is not installed
+    setTimeout(() => done(!document.hasFocus()), APP_OPEN_CHECK_MS);
   });
 }
 
@@ -60,7 +62,7 @@ export const truecaller = {
 
   /** Resolves { successful: true, data } with the same login data as the OTP screen. Rejects (after telling the customer why) otherwise. */
   requestVerification: async () => {
-    if (!isPhoneBrowser()) return fail(NEED_PHONE);
+    if (!isAndroidBrowser()) return fail(NEED_PHONE);
 
     let started;
     try {

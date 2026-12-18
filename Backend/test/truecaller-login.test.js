@@ -4,6 +4,7 @@ import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 process.env.TRUECALLER_APP_KEY = 'T0testPartnerKey123456';
+process.env.TRUECALLER_START_MAX = '1000'; // this file starts many attempts from one address
 const { createFixture } = await import('./helpers/fixture.js');
 
 const PROFILE_URL = 'https://profile4-noneu.truecaller.com/v1/default';
@@ -14,7 +15,8 @@ describe('truecaller login', () => {
     const ok = (res, status = 200) => { assert.equal(res.status, status, JSON.stringify(res.body)); return res.body.data; };
     const start = async () => ok(await fx.call('POST', '/v1/food/auth/user/truecaller/start', null, {}));
     const callback = (body) => fx.call('POST', '/auth/truecaller/callback', null, body);
-    const status = (nonce) => fx.call('GET', `/v1/food/auth/user/truecaller/status/${nonce}`, null);
+    // the answer is worked out after the callback has replied, so check the way the page does: ask and wait for it
+    const status = (nonce) => fx.call('GET', `/v1/food/auth/user/truecaller/status/${nonce}${String(nonce).includes('?') ? '' : '?wait=5'}`, null);
     let profile;
 
     before(async () => {
@@ -44,7 +46,7 @@ describe('truecaller login', () => {
         assert.equal(q.get('requestNonce'), s.nonce);
         assert.equal(q.get('partnerKey'), 'T0testPartnerKey123456');
         assert.ok(q.get('partnerName'));
-        assert.equal((await status(s.nonce)).body.data.status, 'pending');
+        assert.equal((await status(`${s.nonce}?wait=0`)).body.data.status, 'pending');
     });
 
     test('the server holds the check until the customer answers (no polling storm), on its own rate limit', async () => {
@@ -66,7 +68,7 @@ describe('truecaller login', () => {
         assert.ok(Date.now() - t1 >= 900);
 
         // many checks of one attempt do not touch the OTP / login allowance of the same visitor
-        for (let i = 0; i < 25; i += 1) await status(idle.nonce);
+        for (let i = 0; i < 25; i += 1) await status(`${idle.nonce}?wait=0`);
         const otp = await fx.call('POST', '/v1/food/auth/user/send-otp', null, { phone: '9812340099' });
         assert.notEqual(otp.status, 429, 'OTP login still allowed after many Truecaller checks');
     });
@@ -89,9 +91,9 @@ describe('truecaller login', () => {
         reset();
         const { nonce } = await start();
         assert.equal((await callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint: PROFILE_URL })).status, 200);
-        assert.deepEqual(fetched, [PROFILE_URL]);
 
         const login = ok(await status(nonce));
+        assert.deepEqual(fetched, [PROFILE_URL]);
         assert.equal(login.status, 'verified');
         assert.ok(login.accessToken && login.refreshToken);
         assert.equal(login.user.mobile, '9812340001');
@@ -133,8 +135,8 @@ describe('truecaller login', () => {
             reset();
             const { nonce } = await start();
             assert.equal((await callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint })).status, 200);
-            assert.deepEqual(fetched, [], String(endpoint));
             assert.equal((await status(nonce)).status, 401, String(endpoint));
+            assert.deepEqual(fetched, [], String(endpoint));
         }
     });
 
@@ -160,9 +162,44 @@ describe('truecaller login', () => {
         assert.deepEqual(fetched, []);
         const { nonce } = await start();
         await callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint: PROFILE_URL });
+        await new Promise((r) => setTimeout(r, 300)); // the number is settled (collecting it would use it up)
         profile.phoneNumbers = [919000000002];
         await callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint: PROFILE_URL }); // a second post cannot swap the number
+        await new Promise((r) => setTimeout(r, 300));
         assert.equal(ok(await status(nonce)).user.mobile, '9812340001');
+    });
+
+    test('Truecaller\'s first call ("flow_invoked") only says the sheet opened: the customer can still continue', async () => {
+        reset();
+        const { nonce } = await start();
+        assert.equal((await callback({ requestId: nonce, status: 'flow_invoked' })).status, 200);
+        assert.equal((await status(`${nonce}?wait=0`)).body.data.status, 'pending', 'not failed, not signed in');
+        // unknown notes without a token are not answers either
+        await callback({ requestId: nonce, status: 'something_new' });
+        assert.equal((await status(`${nonce}?wait=0`)).body.data.status, 'pending');
+        // then the customer taps Continue
+        await callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint: PROFILE_URL });
+        assert.equal(ok(await status(nonce)).status, 'verified');
+        // and "Use another mobile number" after the handshake is a no
+        const b = await start();
+        await callback({ requestId: b.nonce, status: 'flow_invoked' });
+        await callback({ requestId: b.nonce, status: 'user_rejected' });
+        assert.equal((await status(b.nonce)).status, 401);
+    });
+
+    test('the callback answers within moments even when Truecaller\'s profile server is slow (it must reply within 3 s)', async () => {
+        reset();
+        const { nonce } = await start();
+        const fast = globalThis.fetch;
+        globalThis.fetch = async (url, opts) => { await new Promise((r) => setTimeout(r, 1500)); return fast(url, opts); };
+        try {
+            const t0 = Date.now();
+            assert.equal((await callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint: PROFILE_URL })).status, 200);
+            assert.ok(Date.now() - t0 < 700, `replied in ${Date.now() - t0} ms`);
+            assert.equal(ok(await status(nonce)).status, 'verified', 'the work still finishes after the reply');
+        } finally {
+            globalThis.fetch = fast;
+        }
     });
 
     test('a deactivated customer is not signed in', async () => {

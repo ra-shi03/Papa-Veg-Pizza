@@ -10,6 +10,7 @@ const truecallerRequestSchema = new mongoose.Schema({
     firstName: { type: String, default: '' },
     lastName: { type: String, default: '' },
     failReason: { type: String, default: '' },
+    invokedAt: { type: Date, default: null }, // Truecaller's first call ("flow_invoked"): the sheet opened on the phone
     expiresAt: { type: Date, required: true, index: { expireAfterSeconds: 0 } },
 }, { timestamps: true });
 

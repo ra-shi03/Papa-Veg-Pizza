@@ -9,9 +9,13 @@ import { logger } from '../../utils/logger.js';
 
 // "Continue with Truecaller" for customers (Truecaller's mobile-web flow).
 //   1. start    : we make a one-time nonce and give the browser the truecallersdk:// link that opens the Truecaller app.
-//   2. callback : after the customer taps Continue, TRUECALLER'S SERVER posts { requestId, accessToken, endpoint } to
-//                 /api/auth/truecaller/callback. The body is never trusted: the phone number comes only from
-//                 Truecaller's profile server, asked with that access token (a made-up token gets a 401 there).
+//   2. callback : TRUECALLER'S SERVER posts to /api/auth/truecaller/callback (Truecaller's "mobile websites" docs):
+//                   { requestId, status: "flow_invoked" }  the moment the sheet opens (just a note that it did; NOT an answer)
+//                   { requestId, accessToken, endpoint }   the customer tapped Continue
+//                   { requestId, status: "user_rejected" } back button, "Use another mobile number" or "Skip"
+//                 Truecaller wants a 2xx within 3 seconds, so the controller answers first and this runs after.
+//                 The body is never trusted: the phone number comes only from Truecaller's profile server, asked with
+//                 the access token (a made-up token gets a 401 there).
 //   3. status   : the browser polls with its nonce; once verified it receives the same login as the OTP screen. Once only.
 // Needs TRUECALLER_APP_KEY (Developer > Env Managements) and the callback URL registered in the Truecaller dashboard.
 
@@ -97,10 +101,20 @@ export async function handleTruecallerCallback(body = {}) {
     const pending = await TruecallerRequest.findOne({ nonce, status: 'pending', expiresAt: { $gt: new Date() } }).lean();
     if (!pending) return { handled: false, reason: 'unknown_or_expired' };
 
-    // The customer said no, or chose "use another number"
     if (!accessToken) {
-        await fail(nonce, 'You did not continue with Truecaller. Please use your mobile number.');
-        return { handled: true, status: 'failed' };
+        const said = String(body.status || body.reason || '').toLowerCase();
+        // The sheet opened: only a note, the customer has not answered yet
+        if (said === 'flow_invoked') {
+            await TruecallerRequest.updateOne({ nonce, status: 'pending' }, { $set: { invokedAt: new Date() } });
+            return { handled: true, status: 'invoked' };
+        }
+        // The customer said no: "user_rejected" (back button, "Use another mobile number", "Skip") or similar
+        if (/reject|den(y|ied)|skip|dismiss|cancel|another|decline/.test(said)) {
+            await fail(nonce, 'You did not continue with Truecaller. Please use your mobile number.');
+            return { handled: true, status: 'failed' };
+        }
+        // Anything else without a token is not an answer: keep waiting (the page gives up by itself)
+        return { handled: false, reason: 'no_token_not_a_rejection' };
     }
     if (!isTruecallerProfileUrl(body.endpoint)) {
         logger.warn('Truecaller callback refused: the profile address is not a truecaller.com address');
