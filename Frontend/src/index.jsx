@@ -10,6 +10,16 @@ import { loadPublicEnv } from './shared/utils/publicEnv.js'
 // Remove sample records earlier builds saved in this browser (runs once)
 clearOldSampleData()
 
+// No internet when the app is opened: show a friendly page, not the browser's error page with the address and error code.
+// The worker is for the customer and delivery apps (/food/... and /user/...); it only handles page loads that fail.
+if (import.meta.env.PROD && typeof navigator !== 'undefined' && 'serviceWorker' in navigator && /^https?:$/.test(window.location.protocol)) {
+  window.addEventListener('load', () => {
+    for (const scope of ['/food/', '/user/']) {
+      navigator.serviceWorker.register('/offline-sw.js', { scope }).catch(() => { /* the app works the same without it */ })
+    }
+  })
+}
+
 // Firebase web settings come from the server (Developer > Env Managements); start the request now, nothing waits for it
 loadPublicEnv()
 

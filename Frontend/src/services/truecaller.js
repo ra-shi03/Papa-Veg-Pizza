@@ -7,14 +7,16 @@ import axiosInstance from "@/services/api/axios";
 // Works on a phone that has the Truecaller app. On a computer, or without the app, the customer is pointed to their mobile number.
 
 // The server holds each check for up to this long, so the phone makes a handful of calls, not one every second
-const HOLD_SECONDS = 20;
+const HOLD_SECONDS = 10;
 const RETRY_AFTER_NETWORK_ERROR_MS = 2000;
-const GIVE_UP_AFTER_MS = 2 * 60 * 1000;
+const GIVE_UP_AFTER_MS = 60 * 1000;
+// Once the customer is back on this page, Truecaller's answer should follow within moments; if it does not, stop waiting
+const GIVE_UP_AFTER_RETURN_MS = 10 * 1000;
 const APP_OPEN_CHECK_MS = 1800;
 
 const NEED_PHONE = "Truecaller login works on a phone with the Truecaller app. Please continue with your mobile number.";
 const NOT_FOUND = "Truecaller app not found on this phone. Please continue with your mobile number.";
-const TIMED_OUT = "Truecaller took too long. Please try again or continue with your mobile number.";
+const TIMED_OUT = "Truecaller didn't confirm in time. Please try again or continue with your mobile number.";
 
 const isPhoneBrowser = () => typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -72,22 +74,49 @@ export const truecaller = {
     window.location.href = started.deepLink;
     if (!(await opened)) return fail(NOT_FOUND);
 
-    const deadline = Date.now() + GIVE_UP_AFTER_MS;
-    while (Date.now() < deadline) {
-      try {
-        const data = (
-          await axiosInstance.get(`/food/auth/user/truecaller/status/${encodeURIComponent(started.nonce)}`, {
-            params: { wait: HOLD_SECONDS },
-            timeout: (HOLD_SECONDS + 15) * 1000,
-          })
-        )?.data?.data;
-        if (data?.status === "verified") return { successful: true, data };
-      } catch (err) {
-        // the server answered: the customer said no, or it could not be verified. No answer (offline): keep trying.
-        if (err?.response) return fail(reasonOf(err, "Truecaller login failed. Please continue with your mobile number."));
-        await wait(RETRY_AFTER_NETWORK_ERROR_MS);
+    // Never spin for long: stop a minute after starting, or shortly after the customer is back on this page without an answer
+    const controller = new AbortController();
+    let gaveUp = false;
+    const giveUp = () => {
+      gaveUp = true;
+      controller.abort();
+    };
+    const overall = setTimeout(giveUp, GIVE_UP_AFTER_MS);
+    let afterReturn = null;
+    const onBack = () => {
+      if (document.hidden || afterReturn) return;
+      afterReturn = setTimeout(giveUp, GIVE_UP_AFTER_RETURN_MS);
+    };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("focus", onBack);
+    const cleanup = () => {
+      clearTimeout(overall);
+      clearTimeout(afterReturn);
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("focus", onBack);
+    };
+
+    try {
+      while (!gaveUp) {
+        try {
+          const data = (
+            await axiosInstance.get(`/food/auth/user/truecaller/status/${encodeURIComponent(started.nonce)}`, {
+              params: { wait: HOLD_SECONDS },
+              timeout: (HOLD_SECONDS + 15) * 1000,
+              signal: controller.signal,
+            })
+          )?.data?.data;
+          if (data?.status === "verified") return { successful: true, data };
+        } catch (err) {
+          if (gaveUp) break;
+          // the server answered: the customer said no, or it could not be verified. No answer (offline): keep trying.
+          if (err?.response) return fail(reasonOf(err, "Truecaller login failed. Please continue with your mobile number."));
+          await wait(RETRY_AFTER_NETWORK_ERROR_MS);
+        }
       }
+      return fail(TIMED_OUT);
+    } finally {
+      cleanup();
     }
-    return fail(TIMED_OUT);
   },
 };
