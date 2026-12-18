@@ -47,6 +47,30 @@ describe('truecaller login', () => {
         assert.equal((await status(s.nonce)).body.data.status, 'pending');
     });
 
+    test('the server holds the check until the customer answers (no polling storm), on its own rate limit', async () => {
+        reset();
+        profile.phoneNumbers = [919812340055];
+        const { nonce } = await start();
+        const t0 = Date.now();
+        const waiting = status(`${nonce}?wait=8`);
+        setTimeout(() => callback({ requestId: nonce, accessToken: GOOD_TOKEN, endpoint: PROFILE_URL }).then(() => {}), 500); // supertest sends only when awaited
+        const res = await waiting;
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+        assert.equal(res.body.data.status, 'verified');
+        assert.ok(Date.now() - t0 < 4000, 'answered soon after the callback, not after the whole wait');
+
+        // nobody answers: it comes back pending after the wait
+        const idle = await start();
+        const t1 = Date.now();
+        assert.equal((await status(`${idle.nonce}?wait=1`)).body.data.status, 'pending');
+        assert.ok(Date.now() - t1 >= 900);
+
+        // many checks of one attempt do not touch the OTP / login allowance of the same visitor
+        for (let i = 0; i < 25; i += 1) await status(idle.nonce);
+        const otp = await fx.call('POST', '/v1/food/auth/user/send-otp', null, { phone: '9812340099' });
+        assert.notEqual(otp.status, 429, 'OTP login still allowed after many Truecaller checks');
+    });
+
     test('refused when no app key is saved, or the super admin turned it off', async () => {
         config.truecallerAppKey = '';
         assert.equal((await fx.call('POST', '/v1/food/auth/user/truecaller/start', null, {})).status, 400);

@@ -219,8 +219,11 @@ export const startTruecallerController = async (req, res, next) => {
 // GET /user/truecaller/status/:nonce: { status: 'pending' } until the customer continues, then the login (once)
 export const truecallerStatusController = async (req, res, next) => {
   try {
-    const { fcmToken, platform } = req.query || {};
-    const result = await collectTruecallerLogin(req.params.nonce, { fcmToken, platform });
+    const { fcmToken, platform, wait } = req.query || {};
+    let closed = false;
+    req.on('close', () => { closed = true; });
+    // ?wait=20 holds the request up to 20 s for the customer's answer (capped at 25 s)
+    const result = await collectTruecallerLogin(req.params.nonce, { fcmToken, platform, waitMs: (Number(wait) || 0) * 1000, isAborted: () => closed });
     return sendResponse(res, 200, result.status === 'pending' ? "Waiting for Truecaller" : "Login successful", result);
   } catch (error) {
     next(error);

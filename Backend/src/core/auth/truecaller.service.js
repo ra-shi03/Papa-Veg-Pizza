@@ -125,10 +125,23 @@ export async function handleTruecallerCallback(body = {}) {
     return { handled: true, status: 'verified' };
 }
 
-/** Step 3: the browser asks. Pending -> { status: 'pending' }; verified -> the login (once); anything else -> an error. */
-export async function collectTruecallerLogin(nonce, { fcmToken, platform } = {}) {
+const WAIT_STEP_MS = 700;
+const MAX_WAIT_MS = 25 * 1000;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Step 3: the browser asks. Pending -> { status: 'pending' }; verified -> the login (once); anything else -> an error.
+ * With waitMs the server holds the request until the customer has answered (or the time is up), so the phone makes a few
+ * calls instead of one every second (which used up the visitor's request limits).
+ */
+export async function collectTruecallerLogin(nonce, { fcmToken, platform, waitMs = 0, isAborted = () => false } = {}) {
     if (!NONCE_RE.test(String(nonce || ''))) throw new ValidationError('Invalid Truecaller request');
-    const row = await TruecallerRequest.findOne({ nonce }).lean();
+    const until = Date.now() + Math.min(Math.max(Number(waitMs) || 0, 0), MAX_WAIT_MS);
+    let row = await TruecallerRequest.findOne({ nonce }).lean();
+    while (row?.status === 'pending' && Date.now() < until && !isAborted()) {
+        await sleep(WAIT_STEP_MS);
+        row = await TruecallerRequest.findOne({ nonce }).lean();
+    }
     if (!row || row.status === 'used' || row.expiresAt <= new Date()) throw new AuthError('This Truecaller request has expired. Please try again.');
     if (row.status === 'pending') return { status: 'pending' };
     if (row.status === 'failed') throw new AuthError(row.failReason || 'Truecaller login failed. Please use your mobile number.');

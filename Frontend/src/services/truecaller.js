@@ -6,7 +6,9 @@ import axiosInstance from "@/services/api/axios";
 // server until it has the login. The phone number is never taken from the browser: the server only believes Truecaller.
 // Works on a phone that has the Truecaller app. On a computer, or without the app, the customer is pointed to their mobile number.
 
-const POLL_EVERY_MS = 1500;
+// The server holds each check for up to this long, so the phone makes a handful of calls, not one every second
+const HOLD_SECONDS = 20;
+const RETRY_AFTER_NETWORK_ERROR_MS = 2000;
 const GIVE_UP_AFTER_MS = 2 * 60 * 1000;
 const APP_OPEN_CHECK_MS = 1800;
 
@@ -72,13 +74,18 @@ export const truecaller = {
 
     const deadline = Date.now() + GIVE_UP_AFTER_MS;
     while (Date.now() < deadline) {
-      await wait(POLL_EVERY_MS);
       try {
-        const data = (await axiosInstance.get(`/food/auth/user/truecaller/status/${encodeURIComponent(started.nonce)}`))?.data?.data;
+        const data = (
+          await axiosInstance.get(`/food/auth/user/truecaller/status/${encodeURIComponent(started.nonce)}`, {
+            params: { wait: HOLD_SECONDS },
+            timeout: (HOLD_SECONDS + 15) * 1000,
+          })
+        )?.data?.data;
         if (data?.status === "verified") return { successful: true, data };
       } catch (err) {
         // the server answered: the customer said no, or it could not be verified. No answer (offline): keep trying.
         if (err?.response) return fail(reasonOf(err, "Truecaller login failed. Please continue with your mobile number."));
+        await wait(RETRY_AFTER_NETWORK_ERROR_MS);
       }
     }
     return fail(TIMED_OUT);

@@ -42,6 +42,26 @@ export const authRateLimiter = rateLimit({
     }
 });
 
+// Continue with Truecaller has its own limits so a customer trying it cannot lock themselves out of OTP login (which
+// shares authRateLimiter). Starting is limited per IP; collecting the answer is limited per attempt (its random id).
+export const truecallerStartLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 20,
+    store: sharedStore('truecaller-start'),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many Truecaller attempts. Please use your mobile number or try again later.' }
+});
+export const truecallerStatusLimiter = rateLimit({
+    windowMs: 5 * 60 * 1000,
+    max: 60,
+    keyGenerator: (req) => `tc:${String(req.params?.nonce || '').slice(0, 64)}`,
+    store: sharedStore('truecaller-status'),
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many Truecaller checks. Please try again.' }
+});
+
 // Per ACCOUNT limits, whichever IP the attempts come from. The per-IP limit above cannot stop one account being guessed from
 // many addresses; these do. Failed attempts count (a successful sign-in does not), so a real user is never locked out by
 // signing in normally, and the window is short (AUTH_RATE_LIMIT_WINDOW minutes).
