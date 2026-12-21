@@ -160,3 +160,20 @@ export const bulkOrderLimiters = [
     bulkLimiter(3, 24 * 60 * 60 * 1000, (req) => bulkKey(req, 'phone') && `phone:${bulkKey(req, 'phone')}`),
     bulkLimiter(3, 24 * 60 * 60 * 1000, (req) => bulkKey(req, 'email') && `email:${bulkKey(req, 'email')}`),
 ];
+
+// Public franchise requests: per caller, per phone and per email, same idea as the bulk order limiter. Off in tests.
+const franchiseLimiter = (max, windowMs, key) => rateLimit({
+    windowMs,
+    max,
+    store: sharedStore('franchise'),
+    ...(key ? { keyGenerator: (req) => key(req) || req.ip } : {}),
+    skip: () => process.env.NODE_ENV === 'test',
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { success: false, message: 'Too many requests. Please try again later.' }
+});
+export const franchiseInquiryLimiters = [
+    franchiseLimiter(10, 60 * 60 * 1000),
+    franchiseLimiter(3, 24 * 60 * 60 * 1000, (req) => bulkKey(req, 'phone') && `phone:${bulkKey(req, 'phone')}`),
+    franchiseLimiter(3, 24 * 60 * 60 * 1000, (req) => bulkKey(req, 'email') && `email:${bulkKey(req, 'email')}`),
+];

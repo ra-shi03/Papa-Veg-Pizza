@@ -123,6 +123,14 @@ const menu = [
   },
   {
     type: "section",
+    label: "Website",
+    items: [
+      { label: "Landing Page", icon: Globe, path: "/website/landing-page" },
+      { label: "Franchise Requests", icon: Store, path: "/website/franchise-requests" },
+    ],
+  },
+  {
+    type: "section",
     label: "User App",
     items: [
       { label: "Welcome Page", icon: Smartphone, path: "/user-app/welcome-page" },

@@ -7,6 +7,7 @@ import { authMiddleware, requireSuperAdmin } from '../../../../core/auth/auth.mi
 import { upload } from '../../../../middleware/upload.js';
 import { getOrderMethodsAdmin, saveOrderMethodsAdmin, deleteOrderMethodAdmin } from '../controllers/orderMethods.controller.js';
 import { getPublicHeroBanner, getHeroBannerAdmin, saveHeroBanner } from '../controllers/heroBanner.controller.js';
+import { getPublicLandingPage, getLandingPageAdmin, saveLandingPage, resetLandingPage } from '../controllers/landingPage.controller.js';
 
 const router = express.Router();
 
@@ -30,6 +31,12 @@ router.delete('/order-methods/:id', authMiddleware, requireSuperAdmin, deleteOrd
 router.get('/hero-banners/:key/public', getPublicHeroBanner);
 router.get('/hero-banners/:key', authMiddleware, requireSuperAdmin, getHeroBannerAdmin);
 router.put('/hero-banners/:key', authMiddleware, requireSuperAdmin, saveHeroBanner);
+
+// Public landing page at "/": the super admin writes the content, everyone reads it with live store / menu figures
+router.get('/landing-page/public', getPublicLandingPage);
+router.get('/landing-page', authMiddleware, requireSuperAdmin, getLandingPageAdmin);
+router.put('/landing-page', authMiddleware, requireSuperAdmin, saveLandingPage);
+router.delete('/landing-page', authMiddleware, requireSuperAdmin, resetLandingPage);
 
 // Delivery App Login Screen routes
 router.get('/delivery-login', getDeliveryLoginScreenConfig);

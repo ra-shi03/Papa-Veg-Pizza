@@ -43,6 +43,8 @@ const Faqs = lazy(() => import("../settings/Faqs"))
 const FeedbackAndReview = lazy(() => import("../support/FeedbackAndReview"))
 const CustomerComplaints = lazy(() => import("../../franchise-admin/customers/CustomerComplaints"))
 const WelcomePage = lazy(() => import("../user-app/WelcomePage"))
+const LandingPageConfig = lazy(() => import("../website/LandingPageConfig"))
+const FranchiseRequests = lazy(() => import("../website/FranchiseRequests"))
 const HomePageConfig = lazy(() => import("../user-app/HomePageConfig"))
 const PromiseCampaignConfig = lazy(() => import("../user-app/PromiseCampaignConfig"))
 const ShowcaseSectionsConfig = lazy(() => import("../user-app/ShowcaseSectionsConfig"))
@@ -190,6 +192,8 @@ export default function SuperAdminRouter() {
             <Route path="/support-requests" element={<Navigate to="/food/superadmin/customer-complaints" replace />} />
             <Route path="/customer-complaints" element={<CustomerComplaints />} />
             <Route path="/feedback-reviews" element={<FeedbackAndReview />} />
+            <Route path="/website/landing-page" element={<LandingPageConfig />} />
+            <Route path="/website/franchise-requests" element={<FranchiseRequests />} />
             <Route path="/user-app/welcome-page" element={<WelcomePage />} />
             <Route path="/user-app/home-page" element={<HomePageConfig />} />
             <Route path="/user-app/promise-campaign" element={<PromiseCampaignConfig />} />
