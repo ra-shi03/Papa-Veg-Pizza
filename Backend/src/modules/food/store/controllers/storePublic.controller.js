@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
 import { FoodStore } from '../models/store.model.js';
-import { openStoreIds } from '../../franchise/services/storeHours.js';
+import { openStoreIds, windowOn, to12 } from '../../franchise/services/storeHours.js';
+import { StoreHours } from '../../franchise/models/storeHours.model.js';
 import { sendResponse } from '../../../../utils/response.js';
 import { NotFoundError } from '../../../../core/auth/errors.js';
 import { FoodAppConfig } from '../../settings/models/appConfig.model.js';
-import { FoodCoupon } from '../../settings/models/foodCoupon.model.js';
-import { couponToOffer } from '../../settings/services/couponOffer.service.js';
-import { resolveStoreForLocation, resolveTrainStore } from '../../orders/services/order-store.service.js';
+import { couponStoreFromQuery, liveCouponsForStore, publicCouponView } from '../../settings/services/couponOffer.service.js';
+import { resolveStoreForLocation, resolveTrainStore, findOrderableStore } from '../../orders/services/order-store.service.js';
 import { buildSlots, SCHEDULE } from '../../orders/services/order-schedule.service.js';
 
 // Public, read-only views the customer app needs about a store and the coupons it can use. Only fields a customer
@@ -121,20 +121,10 @@ export async function getDeliverySlots(req, res, next) {
  */
 export async function getPublicOffers(req, res, next) {
   try {
-    const now = new Date();
-    const storeId = mongoose.isValidObjectId(String(req.query.storeId || '')) ? String(req.query.storeId) : null;
-    const coupons = await FoodCoupon.find({
-      isActive: { $ne: false },
-      status: { $nin: ['disabled', 'Disabled', 'inactive', 'Inactive', 'expired', 'Expired'] },
-      $or: [{ endDate: null }, { endDate: { $exists: false } }, { endDate: { $gte: now } }],
-    }).sort({ createdAt: -1 }).limit(100).lean();
-    const couponOffers = coupons
-      .map(couponToOffer)
-      .filter((o) => o.discountType !== 'unsupported')
-      .filter((o) => !o.startDate || new Date(o.startDate) <= now)
-      .filter((o) => !(o.usageLimit > 0 && o.usedCount >= o.usageLimit))
-      .filter((o) => !storeId || o.storeIds.length === 0 || o.storeIds.includes(storeId));
-    return sendResponse(res, 200, 'OK', { allOffers: couponOffers });
+    const storeId = await couponStoreFromQuery(req.query);
+    const allOffers = (await liveCouponsForStore(storeId)).map(publicCouponView);
+    res.set('Cache-Control', 'no-store');
+    return sendResponse(res, 200, 'OK', { allOffers });
   } catch (err) {
     next(err);
   }
