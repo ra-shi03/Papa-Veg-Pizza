@@ -64,8 +64,7 @@ export const slotLabel = (at) => `${slotDay(at)}, ${time12(at)}`
 // category / product / store / first-order rules are decided there, so the saving it gives is used as is.
 // A coupon limited to categories / items cannot be judged from the cart total, so until the server has said which
 // lines qualify it is not offered (never estimated against the whole cart).
-const hasSizes = (offer) => Array.isArray(offer?.applicableSizes) && offer.applicableSizes.length > 0
-const scoped = (offer) => !offer?.eligibility && (offer?.applicableOn === "Category" || offer?.applicableOn === "Product" || hasSizes(offer))
+const scoped = (offer) => !offer?.eligibility && (offer?.applicableOn === "Category" || offer?.applicableOn === "Product")
 
 export const offerLocked = (offer, subtotal) =>
   subtotal < (Number(offer?.minOrderValue) || 0) || offer?.eligibility?.eligible === false || scoped(offer)
@@ -73,10 +72,7 @@ export const offerLocked = (offer, subtotal) =>
 export const offerLockText = (offer, subtotal) => {
   const min = Number(offer?.minOrderValue) || 0
   if (offer?.eligibility?.eligible === false && offer.eligibility.reason) return offer.eligibility.reason
-  if (scoped(offer)) {
-    if (hasSizes(offer)) return `Only on ${offer.applicableSizes.join(" / ")} size pizzas`
-    return offer.applicableOn === "Product" ? "Only on selected items" : "Only on selected categories"
-  }
+  if (scoped(offer)) return offer.applicableOn === "Product" ? "Only on selected items" : "Only on selected categories"
   return `Add items worth ₹${Math.max(0, Math.ceil(min - subtotal))} more to unlock`
 }
 
@@ -129,51 +125,17 @@ export const toOrderItems = (cartItems) => cartItems.map((item) => ({
 
 // ---- payment method (chosen on the Payment Options page, kept on the device)
 
-export const CASH_METHOD = { id: "cash", kind: "cash", title: "Cash / UPI on Delivery", short: "Cash / UPI on\nDelivery" }
-
-// Pay from the customer's wallet balance (refunds, top-ups). The server takes the money and refuses if it is short.
-export const WALLET_METHOD = { id: "wallet", kind: "wallet", title: "Wallet", short: "Wallet\n(Balance)" }
-
-// An online method comes from a gateway the super admin switched on (see usePaymentGateways).
-export const onlineMethod = (gateway) => {
-  const test = gateway.environment === "Sandbox"
-  return {
-    id: `online:${gateway.id}`,
-    kind: "online",
-    gatewayId: gateway.id,
-    provider: gateway.provider,
-    test,
-    title: `${gateway.displayName}${test ? " (Test)" : ""}`,
-    short: `${gateway.displayName}\n${test ? "(Test mode)" : "(Online)"}`,
-  }
+export const PAYMENT_METHODS = {
+  cash: { id: "cash", title: "Cash / UPI on Delivery", short: "Cash / UPI on\nDelivery" },
+  razorpay_test: { id: "razorpay_test", title: "Razorpay (Test)", short: "Razorpay\n(Test mode)" },
 }
 
-/**
- * Whether this order can be paid in cash: App Configuration's Cash on Delivery switch, and (Toggle Management) the
- * super admin's cash limit, when the order total is known. The server checks both again when the order is placed.
- */
-export function cashAllowedFor(appConfig, total) {
-  if (appConfig?.codEnabled === false) return false
-  const maxCod = Number(getCachedSettings()?.maxCodAmount) || 0
-  return !(maxCod > 0 && Number(total) > maxCod)
-}
-
-// What the customer pays with: their saved choice when it is still on offer, otherwise the best available method.
-// Cash is switched off by `codEnabled` (or the cash limit, when `total` is given), online payment by
-// `paymentOptionEnabled` or by having no active gateway.
-export function readPaymentMethod(appConfig, gateways = [], total) {
-  const cashOn = cashAllowedFor(appConfig, total)
-  const online = appConfig?.paymentOptionEnabled === false ? [] : gateways
-  const fallbackOnline = online.find((g) => g.isDefault) || online[0]
+// Cash is the default. If the super admin turned cash on delivery off, the online (test) method is used instead.
+export function readPaymentMethod(appConfig) {
   let saved = ""
   try { saved = localStorage.getItem("preferred_payment_method") || "" } catch (_) {}
-
-  if (saved === "cash" && cashOn) return CASH_METHOD
-  if (saved === "wallet" && appConfig?.walletEnabled !== false) return WALLET_METHOD
-  if (saved.startsWith("online:") || saved === "razorpay_test") {
-    const chosen = online.find((g) => `online:${g.id}` === saved) || fallbackOnline
-    if (chosen) return onlineMethod(chosen)
-  }
-  if (cashOn) return CASH_METHOD
-  return fallbackOnline ? onlineMethod(fallbackOnline) : CASH_METHOD
+  const id = saved === "razorpay_test" ? "razorpay_test" : "cash"
+  if (id === "cash" && appConfig?.codEnabled === false && appConfig?.paymentOptionEnabled !== false) return PAYMENT_METHODS.razorpay_test
+  if (id === "razorpay_test" && appConfig?.paymentOptionEnabled === false) return PAYMENT_METHODS.cash
+  return PAYMENT_METHODS[id]
 }

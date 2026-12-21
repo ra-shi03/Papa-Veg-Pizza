@@ -1,4 +1,3 @@
-import { readPickupStore, couponStoreParams } from "@food/utils/savedLocation"
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
 import { ArrowLeft, ChevronRight, ChevronUp, ChevronDown, Plus, Sparkles, MapPin, Clock, CalendarClock, Bike, IndianRupee } from "lucide-react"
@@ -8,9 +7,8 @@ import ApplyCoupon from "./ApplyCoupon"
 import CheckoutModal from "./CheckoutModal"
 import CartOffers, { CheesyRewardsCard } from "./CartOffers"
 import CouponAppliedPopup from "./CouponAppliedPopup"
-import { usePaymentGateways } from "./usePaymentGateways"
 import DeliveryTimeSheet from "./DeliveryTimeSheet"
-import { readTrainJourney, trainOrderProblem, trainStoreQuery, TRAIN_LOAD_FAILED } from "@food/utils/trainJourney"
+import { readTrainJourney, trainOrderProblem, trainStoreQuery } from "@food/utils/trainJourney"
 import { useTrainStations } from "@food/hooks/useTrainStations"
 import { getCartCoords, isSlotStillValid, loadSlot, saveSlot, slotDay, slotLabel, time12, offerDiscount, toOrderItems, readPaymentMethod } from "./cartHelpers"
 import { CartMealSuggestions, LimitedOffer } from "./upsell/CartUpsell"
@@ -19,32 +17,123 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion"
 import { toast } from "sonner"
 import { removeCartKey } from "./upsell/upsellApi"
 import apiClient from "@/services/api/axios"
-import { orderAPI, userAPI } from "@food/api"
+import { orderAPI } from "@food/api"
 
 const COUPON_KEY = "pvp_cart_coupon"
 
-// Cart lines saved without their full spec (plain adds from the home screen and search) are read from the public
-// menu, once per cart visit, priced for the customer's saved location exactly like the menu. The server quote then
-// prices every row (see `lines` below); nothing here comes from sample data or a cached product list.
-let publicMenuRequest = null
-const loadPublicMenu = () => {
-  if (!publicMenuRequest) {
-    publicMenuRequest = apiClient
-      .get("/food/products/public")
-      .then((res) => (Array.isArray(res?.data?.data) ? res.data.data : []))
-      .catch(() => {
-        publicMenuRequest = null
-        return []
-      })
+const ALL_PRODUCTS = {
+  "margherita-supreme": {
+    id: "margherita-supreme",
+    name: "Margherita Supreme",
+    price: 299,
+    image: "https://lh3.googleusercontent.com/aida-public/AB6AXuBluz4eCNAilJO6yR3_OFzJkONQMKo9XRScol5o2w_wqSUPMQDImok1wr4UrTbZd0tDM7eicy98AOUq9ORUm23pi_z6uJuyeKQ3_tMtGkycxVZqFNywk1nb7d0RmEboytoVC-L__LD3BvG4JNTz3ZyFOnr8AyX-1ztogKmbBa3797PAAs2KoxmP2fFsZ_kMnaS2D-lsv6J0g5sQojmKXNF9d470loeENjh89lAF_TJu4TG-lB2oxnC2s56TPYL6h1CjXGleROU_bDPc",
+    description: "Buffalo mozzarella, San Marzano tomatoes, fresh basil."
+  },
+  "farmhouse-delight": {
+    id: "farmhouse-delight",
+    name: "Farmhouse Delight",
+    price: 349,
+    image: "https://lh3.googleusercontent.com/aida-public/AB6AXuA6Rib9mlrsig1haXvSfhY1zS2NGAIwUFig_-dDDTjQXBRJ_hdwzvKhvSs4X_KczL-USNdycC0vnIVox-Oyrmt5zbOdPneq43yDpJwEWYB3CSCU5gL7rFmEitcAS-QChuUXgeCi6WJcn32uqxZfLupJCZNO4YVg04lB8Y1JIsHt8L0bgON_2RuBMVL02rBMhN5haheBGgLGmqbDG4wUP7bqztn0gWQKQQedaHRRZ14BMbnbI7P9oZaCYPYkXEol9_8DJ3BLamRCaUpO",
+    description: "Mushrooms, onions, peppers, and sweet corn."
+  },
+  "fiery-schezwan": {
+    id: "fiery-schezwan",
+    name: "Fiery Schezwan Veggie",
+    price: 299,
+    image: "https://images.unsplash.com/photo-1513104890138-7c749659a591?w=500&auto=format&fit=crop&q=80",
+    description: "Fiery schezwan sauce, dynamic mozzarella, onions, sweet bell peppers, and fresh greens."
+  },
+  "smokey-bbq": {
+    id: "smokey-bbq",
+    name: "Smokey BBQ Veggie",
+    price: 299,
+    image: "https://images.unsplash.com/photo-1571407970349-bc81e7e96d47?w=500&auto=format&fit=crop&q=80",
+    description: "Rich smokey BBQ base, melted mozzarella, loaded red onions, golden sweet corn, and BBQ drizzle."
+  },
+  "paneer-makhni": {
+    id: "paneer-makhni",
+    name: "Paneer Makhni Masala",
+    price: 299,
+    image: "https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=500&auto=format&fit=crop&q=80",
+    description: "Indian style Makhni sauce, premium marinated paneer cubes, capsicum, red onions, and tomatoes."
+  },
+  "overloaded-veggies": {
+    id: "overloaded-veggies",
+    name: "Overloaded Veggies",
+    price: 299,
+    image: "https://images.unsplash.com/photo-1593560708920-61dd98c46a4e?w=500&auto=format&fit=crop&q=80",
+    description: "Black olives, mushrooms, sweet corn, red onions, tri-color bell peppers, and jalapeños."
+  },
+  "crispy-veg-burger": {
+    id: "crispy-veg-burger",
+    name: "Crispy Veg Burger",
+    price: 149,
+    image: "https://images.unsplash.com/photo-1550547660-d9450f859349?w=500&auto=format&fit=crop&q=80",
+    description: "Crispy mixed vegetable patty, fresh lettuce, tomatoes, and creamy classic mayonnaise."
+  },
+  "spicy-paneer-burger": {
+    id: "spicy-paneer-burger",
+    name: "Spicy Paneer Burger",
+    price: 189,
+    image: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=500&auto=format&fit=crop&q=80",
+    description: "Spicy marinated paneer patty, layered with spicy dressing, melted cheese, and sliced onions."
+  },
+  "garlic-bread-stix": {
+    id: "garlic-bread-stix",
+    name: "Garlic Bread Stix",
+    price: 119,
+    image: "https://images.unsplash.com/photo-1619535860434-ba1d8fa12536?w=500&auto=format&fit=crop&q=80",
+    description: "Freshly baked garlic bread sticks served warm with creamy dynamic dipping sauce."
+  },
+  "cheese-garlic-bread": {
+    id: "cheese-garlic-bread",
+    name: "Cheese Garlic Bread",
+    price: 149,
+    image: "https://images.unsplash.com/photo-1574085733277-851d9d856a3a?w=500&auto=format&fit=crop&q=80",
+    description: "Toasted thick bread slices loaded with garlic butter, fresh parsley, and gooey melted mozzarella."
+  },
+  "creamy-mushroom-penne": {
+    id: "creamy-mushroom-penne",
+    name: "Creamy Mushroom Penne",
+    price: 249,
+    image: "https://images.unsplash.com/photo-1645112411341-6c4fd023714a?w=500&auto=format&fit=crop&q=80",
+    description: "Penne tossed in a rich, creamy white parmesan sauce loaded with fresh button mushrooms and garlic herbs."
+  },
+  "spiced-arrabbiata": {
+    id: "spiced-arrabbiata",
+    name: "Spiced Arrabbiata Pasta",
+    price: 229,
+    image: "https://images.unsplash.com/photo-1608897013039-887f21d8c804?w=500&auto=format&fit=crop&q=80",
+    description: "Penne pasta in a fiery, spiced San Marzano tomato sauce infused with fresh garlic, chili flakes, and basil leaves."
+  },
+  "warm-brownie": {
+    id: "warm-brownie",
+    name: "Warm Chocolate Brownie",
+    price: 129,
+    image: "https://images.unsplash.com/photo-1564355808539-22fda35bed7e?w=500&auto=format&fit=crop&q=80",
+    description: "Rich, dense chocolate brownie served warm with a shiny, gooey dark chocolate glaze on top."
+  },
+  "choco-volcano": {
+    id: "choco-volcano",
+    name: "Choco Volcano Cake",
+    price: 139,
+    image: "https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=500&auto=format&fit=crop&q=80",
+    description: "Freshly baked soft chocolate sponge cake with a molten, oozing chocolate lava core inside."
+  },
+  "water-bottle": {
+    id: "water-bottle",
+    name: "Purified Water Bottle",
+    price: 40,
+    image: "/food/bisleri_water_bottle.png",
+    description: "Ice-cold premium mineral packaged drinking water for refreshment."
+  },
+  "pepsi-cola": {
+    id: "pepsi-cola",
+    name: "Pepsi Cola (500ml)",
+    price: 60,
+    image: "https://images.unsplash.com/photo-1622483767028-3f66f32aef97?w=500&auto=format&fit=crop&q=80",
+    description: "500ml bottle of cold, sparkling carbonated Pepsi cola beverage."
   }
-  return publicMenuRequest
-}
-const priceForSize = (product, size) => {
-  if (size) {
-    const match = (product.sizes || []).find((s) => String(s.size).toLowerCase() === String(size).toLowerCase())
-    if (match) return Number(match.price) || 0
-  }
-  return Number(product.price) || Number(product.sizes?.[0]?.price) || 0
 }
 
 function SectionTitle({ ui, children }) {
@@ -106,9 +195,7 @@ export default function Cart() {
     setSlotError("")
     try {
       const coords = getCartCoords()
-      const pickup = readPickupStore()
-      // collecting at a store: that store, not the one nearest the delivery point
-      const res = await apiClient.get("/food/stores/slots", { params: pickup ? { storeId: pickup.id } : (trainStoreQuery(readTrainJourney()) || coords || {}), _isFallback: true })
+      const res = await apiClient.get("/food/stores/slots", { params: trainStoreQuery(readTrainJourney()) || coords || {}, _isFallback: true })
       setSlotInfo(res?.data?.data || null)
     } catch (err) {
       setSlotError(err?.response?.data?.error || err?.response?.data?.message || "Couldn't load delivery slots")
@@ -158,15 +245,29 @@ export default function Cart() {
     const loadCoupons = async () => {
       let found = []
 
-      // The coupons checkout accepts at the store this cart is for (Marketing > Coupons, one list for every screen)
+      // 1. Try public offers endpoint
       try {
+        const storeId = slotInfo?.storeId || localStorage.getItem("user_storeId") || ""
         const res = await apiClient.get("/food/offers/public", {
-          params: slotInfo?.storeId ? { storeId: slotInfo.storeId } : couponStoreParams(),
+          params: storeId ? { storeId } : {},
           _isFallback: true,
         })
         const list = res?.data?.data?.allOffers || res?.data?.allOffers
-        if (Array.isArray(list)) found = list
+        if (Array.isArray(list) && list.length > 0) {
+          found = list
+        }
       } catch (_) {}
+
+      // 2. Try settings coupons public endpoint
+      if (found.length === 0) {
+        try {
+          const res = await apiClient.get("/settings/coupons/public")
+          const list = res?.data?.data || res?.data
+          if (Array.isArray(list) && list.length > 0) {
+            found = list
+          }
+        } catch (_) {}
+      }
 
       // Only the coupons the super admin created (Marketing > Coupons); nothing is made up here.
       // Normalize all offers into standard shape
@@ -187,8 +288,6 @@ export default function Cart() {
           showInCart: o.showInCart !== false,
           endDate: o.endDate || null,
           applicableOn: o.applicableOn || "All",
-          applicableSizes: Array.isArray(o.applicableSizes) ? o.applicableSizes : [],
-          customerScope: o.customerScope || "all",
         }
       })
 
@@ -249,8 +348,7 @@ export default function Cart() {
   }, [offers]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Chosen on the Payment Options page; read again when this page opens
-  const gateways = usePaymentGateways()
-  const payMethod = readPaymentMethod(appConfig, gateways)
+  const payMethod = readPaymentMethod(appConfig)
   const [couponPopup, setCouponPopup] = useState(null)
   const closeCouponPopup = useCallback(() => setCouponPopup(null), [])
   const applyCoupon = (offer) => {
@@ -293,15 +391,15 @@ export default function Cart() {
 
   // Resolve Cart items from userCart localStorage on mount
   useEffect(() => {
-    let runId = 0
-    publicMenuRequest = null // fresh menu prices on every visit to the cart
-    const resolveAndSyncCart = async () => {
-      const run = ++runId
+    const resolveAndSyncCart = () => {
       const stored = JSON.parse(localStorage.getItem("userCart") || "{}")
       const customItemsMap = JSON.parse(localStorage.getItem("pvp_customized_items") || "{}")
+      let dynamicProds = []
+      try {
+        dynamicProds = JSON.parse(localStorage.getItem("pvp_products_v2") || "[]")
+      } catch (_) {}
 
       const list = []
-      const plain = [] // keys saved without a spec: resolved from the public menu below
 
       Object.entries(stored).forEach(([key, qty]) => {
         const itemQuantity = typeof qty === 'object' && qty !== null ? Number(qty.quantity || 1) : Number(qty)
@@ -325,8 +423,6 @@ export default function Cart() {
             toppings: c.toppings,
             meals: c.meals,
             extraCheese: c.extraCheese,
-            comboLines: c.comboLines,
-            comboChoices: c.comboChoices,
             isLimitedOffer: !!c.isLimitedOffer,
             offerToken: c.offerToken,
             offerExpiresAt: c.offerExpiresAt,
@@ -336,36 +432,55 @@ export default function Cart() {
           return
         }
 
-        plain.push({ key, quantity: itemQuantity })
-      })
+        let baseId = key
+        let size = ""
 
-      if (plain.length > 0) {
-        const menu = await loadPublicMenu()
-        if (run !== runId) return
-        plain.forEach(({ key, quantity }) => {
-          const product = menu.find((p) => {
-            const id = String(p._id || p.id || "")
-            return id && (key === id || key.startsWith(`${id}-`))
-          })
-          if (!product) return // no longer on the menu: the server would refuse it, so it is not shown
-          const id = String(product._id || product.id)
-          const size = key.length > id.length ? key.slice(id.length + 1) : ""
-          const name = product.name || product.title || ""
+        const matchedBaseId = Object.keys(ALL_PRODUCTS).find(id => key.startsWith(id))
+        if (matchedBaseId) {
+          baseId = matchedBaseId
+          if (key.length > matchedBaseId.length) {
+            size = key.slice(matchedBaseId.length + 1)
+          }
+        }
+
+        const prod = ALL_PRODUCTS[baseId]
+        if (prod) {
           list.push({
             key,
             id: key,
-            itemId: id,
-            name: size ? `${name} (${size})` : name,
-            price: priceForSize(product, size),
-            image: product.image || "",
-            description: product.description || "",
+            itemId: baseId,
+            name: size ? `${prod.name} (${size})` : prod.name,
+            price: prod.price,
+            image: prod.image,
+            description: prod.description,
             size,
-            quantity,
+            quantity: itemQuantity,
             restaurant: "Papa Veg Pizza",
             restaurantId: "papa-veg-pizza-1"
           })
-        })
-      }
+          return
+        }
+
+        // 2. Check dynamic products from superadmin / API
+        if (Array.isArray(dynamicProds) && dynamicProds.length > 0) {
+          const foundDyn = dynamicProds.find(p => String(p._id || p.id) === String(baseId) || key.startsWith(String(p._id || p.id)))
+          if (foundDyn) {
+            list.push({
+              key,
+              id: key,
+              itemId: foundDyn._id || foundDyn.id,
+              name: size ? `${foundDyn.name || foundDyn.title} (${size})` : (foundDyn.name || foundDyn.title),
+              price: Number(foundDyn.price) || 0,
+              image: foundDyn.image || foundDyn.imageUrl || (Array.isArray(foundDyn.images) ? foundDyn.images[0] : ""),
+              description: foundDyn.description || "",
+              size,
+              quantity: itemQuantity,
+              restaurant: "Papa Veg Pizza",
+              restaurantId: "papa-veg-pizza-1"
+            })
+          }
+        }
+      })
 
       // A limited time offer is dropped from the cart once its countdown ends
       const expired = list.find((i) => i.isLimitedOffer && i.offerExpiresAt && i.offerExpiresAt <= Date.now())
@@ -374,7 +489,6 @@ export default function Cart() {
         return
       }
 
-      if (run !== runId) return
       setCartItems(list)
       setCartLoaded(true)
       replaceCart(list)
@@ -394,12 +508,7 @@ export default function Cart() {
     if (activeService === "takeaway") {
       setOrderTypeInfo(localStorage.getItem("takeawayHut") || "Nearest outlet")
     } else if (activeService === "incar") {
-      setOrderTypeInfo([readPickupStore()?.name, localStorage.getItem("carNumber")].filter(Boolean).join(" · ") || "Vehicle dining")
-    } else if (activeService === "train") {
-      setOrderTypeInfo(localStorage.getItem("deliveryAddress") || "Your train seat")
-    } else if (activeService !== "delivery") {
-      // dine-in and any method the super admin created: the store the customer chose
-      setOrderTypeInfo(readPickupStore()?.name || "Nearest outlet")
+      setOrderTypeInfo(localStorage.getItem("carNumber") || "Vehicle dining")
     }
   }, [])
 
@@ -461,38 +570,12 @@ export default function Cart() {
   const estDiscount = appliedCoupon && !couponRejected ? offerDiscount(appliedCoupon, estSubtotal) : 0
 
   const [quote, setQuote] = useState(null) // { key, pricing } for the cart it was asked for
-
-  // Free reward codes the customer made in Rewards: one can be applied to this order (the item is added at no charge)
-  const [rewardCodes, setRewardCodes] = useState([])
-  const [rewardCode, setRewardCode] = useState(() => { try { return localStorage.getItem("pvp_reward_code") || "" } catch (_) { return "" } })
-  useEffect(() => {
-    if (!isLoggedIn) { setRewardCodes([]); return undefined }
-    let on = true
-    userAPI.getMyRedemptions().then((res) => {
-      if (!on) return
-      const pending = (res?.data?.data?.redemptions || []).filter((r) => r.status === "PENDING")
-      setRewardCodes(pending)
-      // an applied code that is no longer usable is dropped
-      setRewardCode((current) => {
-        const keep = pending.some((r) => r.code === current) ? current : ""
-        if (keep !== current) { try { localStorage.removeItem("pvp_reward_code") } catch (_) {} }
-        return keep
-      })
-    }).catch(() => {})
-    return () => { on = false }
-  }, [isLoggedIn])
-  const applyReward = (code) => {
-    setRewardCode(code)
-    try { code ? localStorage.setItem("pvp_reward_code", code) : localStorage.removeItem("pvp_reward_code") } catch (_) {}
-  }
   const [quoteError, setQuoteError] = useState("")
   const quoteKey = JSON.stringify([
     cartItems.map((i) => [i.itemId || i.id, i.quantity, i.size, i.crust, i.toppings, i.meals, i.extraCheese, i.offerToken]),
     appliedCoupon?.couponCode || "",
     slotInfo?.storeId || "",
     scheduledAt || "",
-    readPickupStore()?.service || "",
-    rewardCode || "",
   ])
   useEffect(() => {
     setCouponRejected("")
@@ -504,12 +587,9 @@ export default function Cart() {
     let cancelled = false
     const timer = setTimeout(async () => {
       try {
-        const pickup = readPickupStore()
-        const point = readTrainJourney() || pickup ? null : getCartCoords()
+        const point = readTrainJourney() ? null : getCartCoords()
         const res = await orderAPI.calculateOrder({
           storeId: slotInfo.storeId,
-          ...(pickup ? { orderMethod: pickup.service } : {}),
-          ...(rewardCode ? { rewardCode } : {}),
           items: toOrderItems(cartItems),
           ...(point ? { deliveryAddress: { location: { type: "Point", coordinates: [point.lng, point.lat] } } } : {}),
           ...(appliedCoupon?.couponCode ? { couponCode: appliedCoupon.couponCode } : {}),
@@ -517,8 +597,7 @@ export default function Cart() {
         })
         if (cancelled) return
         const pricing = res?.data?.data?.pricing || null
-        const lines = Array.isArray(res?.data?.data?.lines) ? res.data.data.lines : null
-        setQuote(pricing ? { key: quoteKey, pricing, lines, rewardLine: res?.data?.data?.rewardLine || null } : null)
+        setQuote(pricing ? { key: quoteKey, pricing } : null)
         setQuoteError("")
         // The server is the judge of the coupon (first-order-only, per-user limits, store scope...)
         if (pricing && appliedCoupon && !pricing.appliedCoupon && pricing.subtotal >= (appliedCoupon.minOrderValue || 0)) {
@@ -539,14 +618,6 @@ export default function Cart() {
     if (quoteError) toast.error(quoteError)
   }, [quoteError])
   const q = quote && quote.key === quoteKey ? quote.pricing : null
-  // Each row shows the price the server quoted for that line (same order as the cart); the local price only until then
-  const quotedLines = quote && quote.key === quoteKey ? quote.lines : null
-  // A signed-in customer's row shows a placeholder until the server has priced it (never the price saved when it was
-  // added); a signed-out customer has no quote, so rows show the public menu's price.
-  const quoteExpected = isLoggedIn && !!slotInfo?.storeId
-  const shownItems = quotedLines && quotedLines.length === cartItems.length
-    ? cartItems.map((item, i) => (Number.isFinite(Number(quotedLines[i]?.price)) ? { ...item, price: Number(quotedLines[i].price) } : item))
-    : cartItems.map((item) => (quoteExpected && !quoteError ? { ...item, priceLoading: true } : item))
 
   // Fees are set by the super admin; until the quote arrives the browser estimates them (delivery by distance included)
   const freeDeliveryAt = [fees.freeDeliveryUpTo, fees.freeDeliveryThreshold].filter((v) => v > 0).sort((a, b) => a - b)[0] || 0
@@ -569,7 +640,7 @@ export default function Cart() {
   const billTaxes = Number((cgst + sgst).toFixed(2))
   const billTaxesAndCharges = Number((billTaxes + billPlatformFee + billPackagingFee + billHandlingFee).toFixed(2))
   const total = q ? Number(q.total) : (subtotal > 0 ? Number((subtotal - discount + handlingCharge + cgst + sgst).toFixed(2)) : 0)
-  const deliverySaved = freeDelivery && fees.deliveryFee > 0 && !readPickupStore() ? fees.deliveryFee : 0 // collecting at a store has no delivery fee to save
+  const deliverySaved = freeDelivery && fees.deliveryFee > 0 ? fees.deliveryFee : 0
   const savings = Number((discount + deliverySaved).toFixed(2))
   const beforeSavings = Number((total + savings).toFixed(2))
   const itemCount = cartItems.reduce((n, i) => n + i.quantity, 0)
@@ -597,7 +668,7 @@ export default function Cart() {
   // A train order is refused before it is placed when no station or default train store is set up
   const trainJourney = readTrainJourney()
   const { info: trainInfo, failed: trainFailed } = useTrainStations(!!trainJourney)
-  const trainProblem = trainJourney ? (trainFailed ? TRAIN_LOAD_FAILED : trainOrderProblem(trainJourney, trainInfo)) : null
+  const trainProblem = trainJourney ? (trainFailed ? "Train delivery is not available yet" : trainOrderProblem(trainJourney, trainInfo)) : null
 
   const proceed = () => {
     if (trainProblem) {
@@ -806,7 +877,7 @@ export default function Cart() {
                 className="w-[38%] px-3.5 py-2.5 bg-transparent border-0 cursor-pointer text-left flex flex-col justify-center active:opacity-75 transition-opacity"
               >
                 <div className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-[#E53935]">
-                  <span>{scheduledAt ? "SCHEDULED" : isDelivery ? "DELIVERY" : serviceKind === "takeaway" ? "TAKEAWAY" : serviceKind === "incar" ? "IN-CAR" : serviceKind === "dinein" ? "DINE-IN" : serviceKind === "train" ? "ON TRAIN" : String(serviceKind).replace(/[_-]+/g, " ").toUpperCase()}</span>
+                  <span>{scheduledAt ? "SCHEDULED" : isDelivery ? "DELIVERY" : serviceKind === "takeaway" ? "TAKEAWAY" : "IN-CAR"}</span>
                   <ChevronDown size={13} className="text-[#E53935] shrink-0" />
                 </div>
                 <div className="text-[13px] font-extrabold truncate mt-0.5" style={{ color: ui.text }}>
@@ -877,7 +948,7 @@ export default function Cart() {
           {/* Items */}
           <div className="rounded-2xl overflow-hidden text-left" style={{ backgroundColor: ui.card }}>
             <AnimatePresence initial={false}>
-              {shownItems.map((item, index) => (
+              {cartItems.map((item, index) => (
                 <CartItemRow
                   key={item.key}
                   item={item}
@@ -921,33 +992,6 @@ export default function Cart() {
             />
           )}
 
-          {/* Free reward: a code the customer made in Rewards, taken in this order */}
-          {rewardCodes.length > 0 && (
-            <div className="mt-4 rounded-2xl p-4 text-left" style={{ backgroundColor: ui.card }}>
-              <SectionTitle ui={ui}>Free reward</SectionTitle>
-              {rewardCodes.map((r) => {
-                const on = rewardCode === r.code
-                const name = `${r.product?.name || "Reward"}${r.product?.size ? ` (${r.product.size})` : ""}`
-                return (
-                  <div key={r.id} className="mt-2 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="m-0 text-sm font-bold truncate" style={{ color: ui.text }}>{name}</p>
-                      <p className="m-0 text-xs" style={{ color: ui.muted }}>{on ? "Added to this order for free" : "Use your reward in this order"}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => applyReward(on ? "" : r.code)}
-                      className="shrink-0 rounded-lg border px-3 py-1.5 text-xs font-bold cursor-pointer"
-                      style={on ? { background: "transparent", borderColor: "#E53935", color: "#E53935" } : { background: "#E53935", borderColor: "#E53935", color: "#fff" }}
-                    >
-                      {on ? "Remove" : "Apply"}
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-
           {/* Cheesy Rewards section matching Image 5 */}
           <CheesyRewardsCard
             subtotal={subtotal}
@@ -963,7 +1007,7 @@ export default function Cart() {
               <div className="space-y-2 text-sm" style={{ color: ui.muted }}>
                 <BillRow label={`Item total (${itemCount})`} value={`₹${subtotal}`} />
                 {discount > 0 && <BillRow label={`Coupon (${appliedCoupon.couponCode})`} value={`-₹${discount}`} positive />}
-                {!readPickupStore() && fees.deliveryFee > 0 && (
+                {isDelivery && fees.deliveryFee > 0 && (
                   <BillRow label="Delivery fee" value={freeDelivery ? <><span className="line-through mr-1.5" style={{ color: ui.muted }}>₹{fees.deliveryFee}</span><span className="text-emerald-600 font-semibold">FREE</span></> : `₹${billDeliveryFee}`} />
                 )}
                 {subtotal > 0 && billTaxesAndCharges > 0 && (

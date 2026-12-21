@@ -1,12 +1,10 @@
-import React, { useState, useEffect } from "react"
+import React, { useState } from "react"
 import { useLocation, useNavigate } from "react-router-dom"
-import { ChevronLeft, Banknote, ShieldCheck, AlertTriangle, Check, Wallet } from "lucide-react"
+import { ChevronLeft, Banknote, ShieldCheck, AlertTriangle, Check } from "lucide-react"
 import { toast } from "sonner"
 import AnimatedPage from "@food/components/user/AnimatedPage"
 import { useAppConfig } from "@food/context/AppConfigContext"
-import { CASH_METHOD, WALLET_METHOD, onlineMethod, readPaymentMethod } from "../cart/cartHelpers"
-import { userAPI } from "@food/api"
-import { usePaymentGateways } from "../cart/usePaymentGateways"
+import { PAYMENT_METHODS, readPaymentMethod } from "../cart/cartHelpers"
 
 /**
  * Payment Options: how the customer pays. The choice is kept on the device and read by the cart's pay bar and by
@@ -24,31 +22,21 @@ export default function Payments() {
     return savedTheme ? savedTheme === "dark" : false
   })
 
-  const gateways = usePaymentGateways()
-  const [walletBalance, setWalletBalance] = useState(null) // rupees, from the server; null while loading or unavailable
-  useEffect(() => {
-    let on = true
-    userAPI.getWalletMe().then((res) => { if (on) setWalletBalance(Number(res?.data?.data?.wallet?.balance) || 0) }).catch(() => {})
-    return () => { on = false }
-  }, [])
-  const walletDisabled = appConfig?.walletEnabled === false
-  const walletShort = Number.isFinite(total) && total > 0 && walletBalance !== null && walletBalance < total
-  const selected = readPaymentMethod(appConfig, gateways).id
-  const [, setTick] = useState(0) // re-read the saved choice after a pick
+  const [selected, setSelected] = useState(() => readPaymentMethod(appConfig).id)
 
   const onlineDisabled = appConfig?.paymentOptionEnabled === false
   const cashDisabled = appConfig?.codEnabled === false
 
-  const choose = (id, title, disabled) => {
+  const choose = (id, disabled) => {
     if (disabled) {
       toast.error("This payment option is not available right now.")
       return
     }
+    setSelected(id)
     try {
       localStorage.setItem("preferred_payment_method", id)
     } catch (_) {}
-    setTick((n) => n + 1)
-    toast.success(`${title} selected`)
+    toast.success(`${PAYMENT_METHODS[id].title} selected`)
     if (cameFromCart) setTimeout(() => navigate(-1), 250)
   }
 
@@ -109,7 +97,7 @@ export default function Payments() {
         <Section title="Pay on Delivery">
           <button
             type="button"
-            onClick={() => choose("cash", CASH_METHOD.title, cashDisabled)}
+            onClick={() => choose("cash", cashDisabled)}
             className="flex w-full items-center gap-3 border-0 bg-transparent px-4 py-4 text-left cursor-pointer"
             style={{ opacity: cashDisabled ? 0.55 : 1 }}
           >
@@ -124,59 +112,25 @@ export default function Payments() {
           </button>
         </Section>
 
-        <Section title="Pay from Wallet">
+        <Section title="Pay Online">
           <button
             type="button"
-            onClick={() => (walletShort ? toast.error("Your wallet balance is not enough for this order.") : choose("wallet", WALLET_METHOD.title, walletDisabled))}
+            onClick={() => choose("razorpay_test", onlineDisabled)}
             className="flex w-full items-center gap-3 border-0 bg-transparent px-4 py-4 text-left cursor-pointer"
-            style={{ opacity: walletDisabled || walletShort ? 0.55 : 1 }}
+            style={{ opacity: onlineDisabled ? 0.55 : 1 }}
           >
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border" style={{ borderColor: ui.line, color: ui.text }}>
-              <Wallet size={20} />
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border" style={{ borderColor: ui.line, color: "#2563eb" }}>
+              <ShieldCheck size={20} />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-[15px] font-semibold" style={{ color: ui.text }}>Wallet</span>
-              <span className="mt-0.5 block text-xs" style={{ color: ui.muted }}>
-                {walletBalance === null ? "Pay from your refund and top-up balance." : `Balance: ₹${walletBalance.toLocaleString("en-IN")}${walletShort ? " (not enough for this order)" : ""}`}
+              <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: ui.text }}>
+                Razorpay
+                <span className="rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide" style={{ backgroundColor: "rgba(229,57,53,0.12)", color: "#E53935" }}>Test mode</span>
               </span>
+              <span className="mt-0.5 block text-xs" style={{ color: ui.muted }}>UPI, cards, wallets and net banking through Razorpay. Test mode: no real money is charged.</span>
             </span>
-            <Radio on={selected === "wallet"} disabled={walletDisabled || walletShort} />
+            <Radio on={selected === "razorpay_test"} disabled={onlineDisabled} />
           </button>
-        </Section>
-
-        <Section title="Pay Online">
-          {gateways.length === 0 ? (
-            <p className="px-4 py-4 text-left text-xs" style={{ color: ui.muted }}>No online payment method is available right now. You can pay on delivery.</p>
-          ) : (
-            gateways.map((g, i) => {
-              const method = onlineMethod(g)
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  onClick={() => choose(method.id, method.title, onlineDisabled)}
-                  className="flex w-full items-center gap-3 border-0 bg-transparent px-4 py-4 text-left cursor-pointer"
-                  style={{ opacity: onlineDisabled ? 0.55 : 1, borderTop: i ? `1px solid ${ui.line}` : "none" }}
-                >
-                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border" style={{ borderColor: ui.line, color: "#2563eb" }}>
-                    <ShieldCheck size={20} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-2 text-[15px] font-semibold" style={{ color: ui.text }}>
-                      {g.displayName}
-                      {method.test && (
-                        <span className="rounded px-1.5 py-0.5 text-[10px] font-extrabold uppercase tracking-wide" style={{ backgroundColor: "rgba(229,57,53,0.12)", color: "#E53935" }}>Test mode</span>
-                      )}
-                    </span>
-                    <span className="mt-0.5 block text-xs" style={{ color: ui.muted }}>
-                      UPI, cards, wallets and net banking.{method.test ? " Test mode: no real money is charged." : ""}
-                    </span>
-                  </span>
-                  <Radio on={selected === method.id} disabled={onlineDisabled} />
-                </button>
-              )
-            })
-          )}
         </Section>
 
         {!cameFromCart && (
