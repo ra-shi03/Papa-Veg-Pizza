@@ -65,6 +65,19 @@ describe('the store manager hands it over', () => {
     let code;
     before(async () => { code = ok(await redeem(), 201).redemption.code; }); // 800 -> 300
 
+    test('the lookup names the customer: profile name, else the name on their last order', async () => {
+        const { FoodUser } = await import('../src/core/users/user.model.js');
+        await FoodUser.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(A.customerId)) }, { $unset: { name: 1 } });
+        const at = () => fx.call('GET', `/v1/food/store/rewards/codes/${code}`, A.managerToken);
+        const uid = new mongoose.Types.ObjectId(String(A.customerId));
+        const { insertedId } = await fx.models.FoodOrder.collection.insertOne({ userId: uid, customerName: 'Rashi', createdAt: new Date(Date.now() + 60000) });
+        assert.equal(ok(await at()).redemption.customer.name, 'Rashi');
+        await fx.models.FoodOrder.collection.deleteOne({ _id: insertedId });
+        await FoodUser.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(A.customerId)) }, { $set: { name: 'Profile Name' } });
+        assert.equal(ok(await at()).redemption.customer.name, 'Profile Name');
+        await FoodUser.collection.updateOne({ _id: new mongoose.Types.ObjectId(String(A.customerId)) }, { $unset: { name: 1 } });
+    });
+
     test('only a store manager can look a code up, and it shows what was claimed', async () => {
         assert.equal((await fx.call('GET', `/v1/food/store/rewards/codes/${code}`, A.customerToken)).status, 403);
         assert.equal((await fx.call('GET', `/v1/food/store/rewards/codes/${code}`, A.adminToken)).status, 403);

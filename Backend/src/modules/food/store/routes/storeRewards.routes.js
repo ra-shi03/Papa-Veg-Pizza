@@ -9,6 +9,7 @@ import * as c from '../controllers/storeRewards.controller.js';
 const router = express.Router();
 router.use(authMiddleware, requireRoles('STORE_MANAGER'), requireOnDuty);
 router.get('/customers/:customerId', c.customerWalletAndRewards);
+router.get('/orders', c.rewardOrders);
 router.get('/codes/:code', c.lookupCode);
 router.post('/codes/:code/confirm', c.confirmCode);
 router.post('/codes/:code/cancel', c.cancelCode);

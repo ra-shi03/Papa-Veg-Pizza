@@ -42,6 +42,7 @@ const FeesAndCharges = lazy(() => import("../settings/FeesAndCharges"))
 const Faqs = lazy(() => import("../settings/Faqs"))
 const FeedbackAndReview = lazy(() => import("../support/FeedbackAndReview"))
 const CustomerComplaints = lazy(() => import("../../franchise-admin/customers/CustomerComplaints"))
+const RewardOrders = lazy(() => import("../rewardOrders/RewardOrders"))
 const WelcomePage = lazy(() => import("../user-app/WelcomePage"))
 const LandingPageConfig = lazy(() => import("../website/LandingPageConfig"))
 const FranchiseRequests = lazy(() => import("../website/FranchiseRequests"))
@@ -191,6 +192,7 @@ export default function SuperAdminRouter() {
             <Route path="/content-management" element={<Navigate to="/food/superadmin/pages-social-media/faqs" replace />} />
             <Route path="/support-requests" element={<Navigate to="/food/superadmin/customer-complaints" replace />} />
             <Route path="/customer-complaints" element={<CustomerComplaints />} />
+            <Route path="/reward-orders" element={<RewardOrders />} />
             <Route path="/feedback-reviews" element={<FeedbackAndReview />} />
             <Route path="/website/landing-page" element={<LandingPageConfig />} />
             <Route path="/website/franchise-requests" element={<FranchiseRequests />} />

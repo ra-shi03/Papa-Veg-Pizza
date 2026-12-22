@@ -42,6 +42,7 @@ const PurchaseRequests = lazy(() => import("@food/pages/franchise-admin/inventor
 // Customer Management
 const CustomersList = lazy(() => import("@food/pages/franchise-admin/customers/CustomersList"));
 const CustomerComplaints = lazy(() => import("@food/pages/franchise-admin/customers/CustomerComplaints"));
+const RewardOrders = lazy(() => import("@food/pages/franchise-admin/rewardOrders/RewardOrders"));
 const ReviewsRatings = lazy(() => import("@food/pages/franchise-admin/customers/ReviewsRatings"));
 const LoyaltyMembers = lazy(() => import("@food/pages/franchise-admin/customers/LoyaltyMembers"));
 
@@ -78,6 +79,7 @@ export default function FranchiseAdminRouter() {
           <Route path="customer-complaints" element={<CustomerComplaints />} />
           <Route path="reviews-ratings" element={<ReviewsRatings />} />
           <Route path="loyalty-members" element={<LoyaltyMembers />} />
+          <Route path="reward-orders" element={<RewardOrders />} />
           <Route path="store-managers" element={<StoreManagers />} />
           <Route path="employees" element={<KitchenStaff />} />
           <Route path="staff-attendance" element={<StaffAttendance />} />

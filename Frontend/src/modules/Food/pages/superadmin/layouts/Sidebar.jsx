@@ -118,6 +118,7 @@ const menu = [
     label: "Support",
     items: [
       { label: "Customer Complaints", icon: ShieldAlert, path: "/customer-complaints" },
+      { label: "Reward Orders", icon: Gift, path: "/reward-orders" },
       { label: "Feedback & Reviews", icon: Star, path: "/feedback-reviews" },
     ],
   },

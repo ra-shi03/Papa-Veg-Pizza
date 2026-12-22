@@ -7,6 +7,7 @@ import { RewardRedemption } from '../../user/models/rewardRedemption.model.js';
 import { lookupByCode, confirmRedemption, cancelRedemption, withStoreNames } from '../../user/services/rewardRedemption.service.js';
 import { customerProfile } from './storeCrm.service.js';
 import mongoose from 'mongoose';
+import { listRewardOrders } from '../../admin/services/rewardOrders.service.js';
 
 // Store manager panel: a customer's wallet and rewards, and handing over a reward the customer claimed with a code.
 // Only the store manager of the store; the customer must be one of that store's customers (same rule as the Customers page).
@@ -60,4 +61,10 @@ export async function cancelRewardCode(user, code, reason) {
   if (!row) throw new NotFoundError('This code was not found.');
   if (!String(reason || '').trim()) throw new ValidationError('Give a reason for cancelling.');
   return cancelRedemption({ code, reason: String(reason).trim() });
+}
+
+/** Reward orders of this store: free pizzas handed over here and added to its online orders. */
+export async function storeRewardOrders(user, query) {
+  const storeId = manager(user);
+  return listRewardOrders({ ...query, storeId: undefined }, { storeIds: [storeId] });
 }

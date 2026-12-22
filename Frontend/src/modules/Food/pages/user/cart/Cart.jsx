@@ -5,7 +5,7 @@ import { useCart } from "@food/context/CartContext"
 import { useAppConfig } from "@food/context/AppConfigContext"
 import ApplyCoupon from "./ApplyCoupon"
 import CheckoutModal from "./CheckoutModal"
-import CartOffers, { CheesyRewardsCard } from "./CartOffers"
+import CartOffers, { CheesyRewardsCard, RewardCodeCard } from "./CartOffers"
 import CouponAppliedPopup from "./CouponAppliedPopup"
 import DeliveryTimeSheet from "./DeliveryTimeSheet"
 import { readTrainJourney, trainOrderProblem, trainStoreQuery } from "@food/utils/trainJourney"
@@ -175,6 +175,13 @@ export default function Cart() {
   const [showCouponModal, setShowCouponModal] = useState(false)
   const [appliedCoupon, setAppliedCoupon] = useState(null)
   const [couponRejected, setCouponRejected] = useState("")
+  // A Cheesy Rewards code (6 digits) the customer applied: the server adds that free pizza to the order. Checkout reads it from the same key.
+  const [rewardCode, setRewardCodeState] = useState(() => (typeof localStorage !== "undefined" && localStorage.getItem("pvp_reward_code")) || "")
+  const setRewardCode = (code) => {
+    if (code) localStorage.setItem("pvp_reward_code", code)
+    else localStorage.removeItem("pvp_reward_code")
+    setRewardCodeState(code || "")
+  }
   const [offers, setOffers] = useState([])
   const [fees, setFees] = useState({ handlingFee: 0, platformFee: 0, packagingFee: 0, deliveryFee: 0, freeDeliveryUpTo: 0, freeDeliveryThreshold: 0, gstRate: 0 })
   useEffect(() => {
@@ -574,6 +581,7 @@ export default function Cart() {
   const quoteKey = JSON.stringify([
     cartItems.map((i) => [i.itemId || i.id, i.quantity, i.size, i.crust, i.toppings, i.meals, i.extraCheese, i.offerToken]),
     appliedCoupon?.couponCode || "",
+    rewardCode,
     slotInfo?.storeId || "",
     scheduledAt || "",
   ])
@@ -593,11 +601,12 @@ export default function Cart() {
           items: toOrderItems(cartItems),
           ...(point ? { deliveryAddress: { location: { type: "Point", coordinates: [point.lng, point.lat] } } } : {}),
           ...(appliedCoupon?.couponCode ? { couponCode: appliedCoupon.couponCode } : {}),
+          ...(rewardCode ? { rewardCode } : {}),
           ...(scheduledAt ? { scheduledAt } : {}),
         })
         if (cancelled) return
         const pricing = res?.data?.data?.pricing || null
-        setQuote(pricing ? { key: quoteKey, pricing } : null)
+        setQuote(pricing ? { key: quoteKey, pricing, rewardLine: res?.data?.data?.rewardLine || null } : null)
         setQuoteError("")
         // The server is the judge of the coupon (first-order-only, per-user limits, store scope...)
         if (pricing && appliedCoupon && !pricing.appliedCoupon && pricing.subtotal >= (appliedCoupon.minOrderValue || 0)) {
@@ -606,7 +615,10 @@ export default function Cart() {
       } catch (err) {
         if (cancelled) return
         setQuote(null)
-        setQuoteError(err?.response?.data?.message || err?.response?.data?.error || "Could not get the order total from the server")
+        const message = err?.response?.data?.message || err?.response?.data?.error || "Could not get the order total from the server"
+        // A reward code the server refuses (used, expired, not yours) is dropped so the rest of the cart still prices
+        if (rewardCode && /reward code/i.test(message)) setRewardCode("")
+        setQuoteError(message)
       }
     }, 400)
     return () => {
@@ -618,6 +630,7 @@ export default function Cart() {
     if (quoteError) toast.error(quoteError)
   }, [quoteError])
   const q = quote && quote.key === quoteKey ? quote.pricing : null
+  const rewardLine = quote && quote.key === quoteKey ? quote.rewardLine : null
 
   // Fees are set by the super admin; until the quote arrives the browser estimates them (delivery by distance included)
   const freeDeliveryAt = [fees.freeDeliveryUpTo, fees.freeDeliveryThreshold].filter((v) => v > 0).sort((a, b) => a - b)[0] || 0
@@ -999,6 +1012,17 @@ export default function Cart() {
             onAddItems={() => navigate(getMenuPath())}
             isDarkMode={isDarkMode}
           />
+
+          {/* Free pizza from Cheesy Rewards points: apply the code made on the Rewards page */}
+          {isLoggedIn && (
+            <RewardCodeCard
+              appliedCode={rewardCode}
+              rewardLine={rewardLine}
+              onApply={setRewardCode}
+              onRemove={() => setRewardCode("")}
+              ui={ui}
+            />
+          )}
 
           {/* Bill details */}
           <div className="pt-2 pb-4" ref={billRef}>
