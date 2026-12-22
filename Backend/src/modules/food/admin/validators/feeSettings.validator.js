@@ -7,9 +7,17 @@ const rangeSchema = z.object({
     fee: z.number().min(0)
 });
 
+const zoneFeeSchema = z.object({
+    zoneId: z.string().regex(/^[a-f\d]{24}$/i, 'Choose a valid zone'),
+    baseFee: z.number({ invalid_type_error: 'Zone base fee must be a number' }).min(0, 'Zone base fee cannot be negative'),
+    perKmFee: z.number({ invalid_type_error: 'Zone per km fee must be a number' }).min(0, 'Zone per km fee cannot be negative')
+});
+
 const feeSettingsUpsertSchema = z.object({
     deliveryFee: z.number().min(0).nullable().optional(),
     deliveryFeeRanges: z.array(rangeSchema).optional(),
+    perKmFee: z.number().min(0, 'Per km fee cannot be negative').nullable().optional(),
+    zoneDeliveryFees: z.array(zoneFeeSchema).optional(),
     freeDeliveryUpTo: z.number().min(0).nullable().optional(),
     freeDeliveryThreshold: z.number().min(0).nullable().optional(),
     platformFee: z.number().min(0).nullable().optional(),
@@ -37,6 +45,14 @@ export const validateFeeSettingsUpsertDto = (body) => {
                 min: Number(r?.min),
                 max: Number(r?.max),
                 fee: Number(r?.fee)
+            }))
+            : undefined,
+        perKmFee: body?.perKmFee === null ? null : body?.perKmFee !== undefined ? Number(body.perKmFee) : undefined,
+        zoneDeliveryFees: Array.isArray(body?.zoneDeliveryFees)
+            ? body.zoneDeliveryFees.map((z) => ({
+                zoneId: String(z?.zoneId || ''),
+                baseFee: Number(z?.baseFee),
+                perKmFee: Number(z?.perKmFee)
             }))
             : undefined,
         freeDeliveryUpTo:
@@ -69,6 +85,11 @@ export const validateFeeSettingsUpsertDto = (body) => {
     const result = feeSettingsUpsertSchema.safeParse(normalized);
     if (!result.success) {
         throw new ValidationError(result.error.errors[0].message);
+    }
+
+    const zoneFees = result.data.zoneDeliveryFees;
+    if (zoneFees && new Set(zoneFees.map((z) => z.zoneId)).size !== zoneFees.length) {
+        throw new ValidationError('A zone can have only one delivery fee');
     }
 
     // Validate ranges: min < max, non-overlapping after sorting

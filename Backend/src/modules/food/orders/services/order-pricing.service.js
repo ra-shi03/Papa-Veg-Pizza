@@ -15,7 +15,8 @@ import { getOrderableStore } from './order-store.service.js';
 // Until the super admin saves fees, nothing is charged.
 const DEFAULT_FEES = {
   deliveryFee: 0,
-  deliveryFeeRanges: [],
+  perKmFee: 0,
+  zoneDeliveryFees: [],
   freeDeliveryUpTo: 0,
   freeDeliveryThreshold: 0,
   platformFee: 0,
@@ -25,6 +26,33 @@ const DEFAULT_FEES = {
   cancellationFreeMinutes: 0,
   gstRate: 0,
 };
+
+// Delivery fee, km wise and zone wise (set by the super admin):
+//   fee = base fee (covers the first km) + (distance - 1) x per km fee, rounded up to a whole rupee.
+// The store's zone may have its own base fee and per km fee; otherwise the default ones apply.
+// Distance unknown (no coordinates) = base fee only.
+export function quoteDeliveryFee(feeSettings, { distanceKm, zoneId }) {
+  const zoneRow = zoneId
+    ? (feeSettings.zoneDeliveryFees || []).find((z) => String(z.zoneId) === String(zoneId))
+    : null;
+  const baseFee = Math.max(0, Number(zoneRow ? zoneRow.baseFee : feeSettings.deliveryFee) || 0);
+  const perKmFee = Math.max(0, Number(zoneRow ? zoneRow.perKmFee : feeSettings.perKmFee) || 0);
+  const km = Number.isFinite(distanceKm) ? Math.max(0, distanceKm) : null;
+  const extraKm = km != null && km > 1 ? km - 1 : 0;
+  const fee = Math.ceil(Math.round((baseFee + extraKm * perKmFee) * 100) / 100);
+  return {
+    fee,
+    breakdown: {
+      source: zoneRow ? 'zone' : 'default',
+      ...(zoneRow ? { zoneId: String(zoneRow.zoneId), zoneName: zoneRow.zoneName || '' } : {}),
+      distanceKm: km != null ? Math.round(km * 100) / 100 : undefined,
+      baseFee,
+      perKmFee,
+      extraKm: Math.round(extraKm * 100) / 100,
+      fee,
+    },
+  };
+}
 
 // The fees the super admin configured (all zero until they save any).
 async function loadFeeSettings() {
@@ -37,7 +65,10 @@ async function loadFeeSettings() {
   for (const k of ['handlingFee', 'platformFee', 'packagingFee', 'deliveryFee', 'freeDeliveryThreshold', 'gstRate', 'cancellationFee', 'cancellationFreeMinutes']) {
     if (off(k)) effective[k] = 0;
   }
-  if (off('deliveryFee')) { effective.deliveryFeeRanges = []; effective.freeDeliveryUpTo = 0; }
+  // Own switches for the per km rate and the zone fees (Fees & Charges); the whole delivery fee off switches all three
+  if (off('perKmFee') || off('deliveryFee')) effective.perKmFee = 0;
+  if (off('zoneDeliveryFees') || off('deliveryFee')) effective.zoneDeliveryFees = [];
+  if (off('deliveryFee')) effective.freeDeliveryUpTo = 0;
   // Once the super admin has saved settings, a field they left blank means 0, not the built-in default.
   return effective;
 }
@@ -48,7 +79,8 @@ export async function getPublicFeeConfig() {
   const pick = (k) => Number(f[k]) || 0;
   return {
     deliveryFee: pick('deliveryFee'),
-    deliveryFeeRanges: f.deliveryFeeRanges || [],
+    perKmFee: pick('perKmFee'),
+    zoneDeliveryFees: (f.zoneDeliveryFees || []).map((z) => ({ zoneId: String(z.zoneId), zoneName: z.zoneName || '', baseFee: Number(z.baseFee) || 0, perKmFee: Number(z.perKmFee) || 0 })),
     freeDeliveryUpTo: pick('freeDeliveryUpTo'),
     freeDeliveryThreshold: pick('freeDeliveryThreshold'),
     platformFee: pick('platformFee'),
@@ -120,51 +152,9 @@ export async function buildOrderPricing(userId, dto) {
   ) {
     deliveryFee = 0;
   } else {
-    const ranges = Array.isArray(feeSettings.deliveryFeeRanges)
-      ? [...feeSettings.deliveryFeeRanges]
-      : [];
-    if (ranges.length > 0) {
-      ranges.sort((a, b) => Number(a.min) - Number(b.min));
-      let matched = null;
-      for (let i = 0; i < ranges.length; i += 1) {
-        const r = ranges[i] || {};
-        const min = Number(r.min);
-        const max = Number(r.max);
-        const fee = Number(r.fee);
-        if (
-          !Number.isFinite(min) ||
-          !Number.isFinite(max) ||
-          !Number.isFinite(fee)
-        ) {
-          continue;
-        }
-        const isLast = i === ranges.length - 1;
-        if (!Number.isFinite(distanceKm)) {
-          continue;
-        }
-        const inRange = isLast
-          ? distanceKm >= min && distanceKm <= max
-          : distanceKm >= min && distanceKm < max;
-        if (inRange) {
-          matched = fee;
-          if (Number.isFinite(distanceKm)) {
-            deliveryFeeBreakdown = {
-              source: "distance",
-              distanceKm,
-              minKm: min,
-              maxKm: max,
-              fee,
-            };
-          }
-          break;
-        }
-      }
-      deliveryFee = Number.isFinite(matched)
-        ? matched
-        : Number(feeSettings.deliveryFee || 0);
-    } else {
-      deliveryFee = Number(feeSettings.deliveryFee || 0);
-    }
+    const quote = quoteDeliveryFee(feeSettings, { distanceKm, zoneId: store?.zoneId });
+    deliveryFee = quote.fee;
+    deliveryFeeBreakdown = quote.breakdown;
   }
 
   const handlingFee = Number(feeSettings.handlingFee) > 0 ? Number(feeSettings.handlingFee) : 0;
