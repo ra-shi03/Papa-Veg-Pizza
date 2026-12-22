@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { Tag, Sparkles, ChevronRight, Lock, Check, Info } from "lucide-react"
 import { offerDiscount, offerLocked, offerLockText } from "./cartHelpers"
+import { userAPI } from "@food/api"
 
 /** Offers sorted for the cart: usable ones first (biggest saving first), then closest to unlock. */
 export function rankOffers(offers, subtotal) {

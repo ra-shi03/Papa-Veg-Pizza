@@ -576,7 +576,7 @@ export default function CompletedOrders() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-[9px] text-zinc-400 font-extrabold uppercase tracking-wider">Avg Rating</p>
-                <h3 className="text-base font-black text-slate-900 dark:text-white mt-1">{result.averageCustomerRating || 5.0}★</h3>
+                <h3 className="text-base font-black text-slate-900 dark:text-white mt-1">{result.averageCustomerRating ? `${result.averageCustomerRating}★` : "N/A"}</h3>
               </div>
               <div className="p-2 bg-yellow-50 dark:bg-yellow-950/20 text-yellow-550 rounded-full">
                 <Star size={14} />

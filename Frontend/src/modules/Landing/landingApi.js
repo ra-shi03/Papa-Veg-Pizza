@@ -109,3 +109,6 @@ export function inkOn(hex) {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.5 ? "#22160f" : "#ffffff";
 }
+
+// Cloudinary pictures: cut away empty (transparent) edges so the pizza touches the picture edges.
+export const trimEdges = (url) => (typeof url === "string" && url.includes("res.cloudinary.com") && url.includes("/image/upload/") && !url.includes("/e_trim") ? url.replace("/image/upload/", "/image/upload/e_trim/") : url);

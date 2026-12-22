@@ -61,7 +61,6 @@ const gracefulShutdown = async (signal) => {
 const startServer = async () => {
     try {
         validateConfig();
-        initializeFirebaseRealtime();
 
         // 1. Connect to Database (MongoDB)
         await connectDB();
@@ -72,6 +71,8 @@ const startServer = async () => {
         } catch (err) {
             logger.error(`Env Managements: could not load saved settings: ${err.message}`);
         }
+        // Firebase credentials can be saved in Env Managements, so start Firebase only after those are loaded
+        initializeFirebaseRealtime();
         await (await import('./src/core/notifications/models/notification.model.js')).dropLegacyNotificationIndex();
         await (await import('./src/modules/food/franchise/models/storeManager.model.js')).fixStaffEmailIndex();   // kitchen staff may have no email
 

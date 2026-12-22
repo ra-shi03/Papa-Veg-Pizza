@@ -23,7 +23,7 @@ const SUFFIX = { image: '', pdf: '/files', video: '/videos' };
 const SUPER_ADMIN_FOLDERS = {
     image: ['uploads', 'welcome/images', 'search/new-launches', 'search/tabs', 'combo-page', 'hero-banners', 'bulk-orders', 'landing'],
     pdf: ['uploads', 'bulk-orders'],
-    video: ['uploads/videos', 'welcome/videos']
+    video: ['uploads/videos', 'welcome/videos', 'landing/videos']
 };
 const DELIVERY_FOLDERS = { image: ['appzeto/delivery/bills', 'appzeto/delivery/handover'], pdf: [], video: [] };
 

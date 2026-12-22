@@ -90,7 +90,7 @@ function FranchiseForm() {
   );
 }
 
-export function ContactIntro({ biz }) {
+export function ContactIntro({ biz, content = {} }) {
   const phone = String(biz.supportPhone || "").trim();
   const email = String(biz.supportEmail || "").trim();
   const items = [
@@ -102,7 +102,7 @@ export function ContactIntro({ biz }) {
   return (
       <section className="lp-sec lp-sub">
         <div className="lp-wrap">
-          <div className="lp-head" data-reveal><span className="lp-eyebrow">Contact us</span><h1 className="lp-display lp-h2">We would love to hear from you</h1><p className="lp-lead">Questions about an order, feedback, or a franchise enquiry: reach us here.</p></div>
+          <div className="lp-head" data-reveal><span className="lp-eyebrow">Contact us</span><h1 className="lp-display lp-h2">{content.title || "Contact us"}</h1>{content.subtitle ? <p className="lp-lead">{content.subtitle}</p> : null}</div>
           {items.length ? (
             <div className="lp-contact">
               {items.map(([Icon, label, value, href], i) => (
@@ -118,19 +118,15 @@ export function ContactIntro({ biz }) {
   );
 }
 
-export function FranchiseSection() {
+export function FranchiseSection({ content = {} }) {
   return (
       <section className="lp-sec lp-sec--red lp-sec--doodle" id="franchise">
         <div className="lp-wrap lp-fr">
           <div className="lp-fr__copy" data-reveal>
             <span className="lp-eyebrow"><Store size={14} />Franchise</span>
-            <h2 className="lp-display lp-h2">Own a Papa Veg Pizza franchise</h2>
-            <p className="lp-lead">Join a 100% vegetarian pizza brand with a proven menu, an ordering app, riders and a store team. Tell us about yourself and our franchise team will get in touch.</p>
-            <ul className="lp-points">
-              <li><Check />Real orders from our own customer app</li>
-              <li><Check />Menu, pricing and kitchen flow set up for you</li>
-              <li><Check />Support from the head office team</li>
-            </ul>
+            <h2 className="lp-display lp-h2">{content.franchiseTitle || "Own a franchise"}</h2>
+            {content.franchiseText ? <p className="lp-lead">{content.franchiseText}</p> : null}
+            {content.franchisePoints?.length ? <ul className="lp-points">{content.franchisePoints.map((pt, k) => <li key={k}><Check />{pt}</li>)}</ul> : null}
           </div>
           <div data-reveal style={{ "--i": 2 }}><FranchiseForm /></div>
         </div>

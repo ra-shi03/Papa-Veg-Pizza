@@ -5,7 +5,9 @@ import { toast } from 'sonner';
 import { adminClient } from '../../../../../services/api/axios';
 import { DropZone } from '../user-app/appImageKit';
 import { LANDING_ICONS } from '../../../../Landing/landingIcons';
+import { trimEdges } from '../../../../Landing/landingApi';
 
+const INGREDIENTS = [['basil', 'Basil'], ['tomato', 'Tomato'], ['capsicum', 'Capsicum'], ['olive', 'Olive'], ['onion', 'Onion ring'], ['pepper', 'Pepper ring'], ['paneer', 'Paneer'], ['corn', 'Corn']];
 const card = 'bg-white dark:bg-zinc-900 rounded-xl border border-zinc-200 dark:border-zinc-800 shadow-sm';
 const input = 'w-full rounded-lg border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-800 px-3 py-2 text-sm text-zinc-900 dark:text-zinc-100 focus:outline-none focus:ring-2 focus:ring-[var(--primary)]';
 const label = 'block text-xs font-semibold uppercase tracking-wide text-zinc-500 dark:text-zinc-400 mb-1';
@@ -42,12 +44,12 @@ function Switch({ checked, onChange, text }) {
   );
 }
 
-function Img({ name, value, onUpload, onClear, hint, aspect = 'aspect-video', contain, w = 'w-40', round, guide, size }) {
+function Img({ name, value, onUpload, onClear, hint, aspect = 'aspect-video', contain, w = 'w-40', round, half, guide, size }) {
   return (
     <Field name={name} hint={hint}>
       <div className="flex items-start gap-3">
         <div className={`relative ${w}`}>
-          <DropZone src={value} alt={name} onFile={onUpload} contain={contain} className={`${aspect} w-full ${round ? 'rounded-full' : 'rounded-lg'}`} emptyLabel="Upload" compact />
+          <DropZone src={half ? trimEdges(value) : value} alt={name} onFile={onUpload} contain={contain || half} className={`${aspect} w-full ${half ? '[&_img]:object-bottom' : round ? 'rounded-full' : 'rounded-lg'}`} emptyLabel="Upload" compact />
           {guide ? (
             <div className={`pointer-events-none absolute inset-x-0 bottom-0 h-1/2 overflow-hidden ${round ? 'rounded-b-full' : 'rounded-b-lg'} bg-black/45 border-t-2 border-dashed border-white/90 grid place-items-center`}>
               <span className="text-[10px] font-semibold uppercase tracking-wide text-white">{guide}</span>
@@ -132,6 +134,20 @@ export default function LandingPageConfig() {
     try { set(section, key, await upload(file)); toast.success('Image uploaded. Remember to save.', { id: t }); }
     catch (e) { toast.error(e?.response?.data?.message || 'Upload failed', { id: t }); }
   };
+  const pickVideo = (section, key) => async (file) => {
+    if (!file.type.startsWith('video/')) { toast.error('Please choose a video file (MP4 works best).'); return; }
+    if (file.size > 50 * 1024 * 1024) { toast.error('Video is too big. Keep it under 50 MB.'); return; }
+    const t = toast.loading('Uploading video...');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('folder', 'landing/videos');
+      const { data } = await adminClient.post('/uploads/video', fd, { headers: { 'Content-Type': 'multipart/form-data' }, timeout: 300000 });
+      if (!data?.data?.url) throw new Error('Upload failed');
+      set(section, key, data.data.url);
+      toast.success('Video uploaded. Remember to save.', { id: t });
+    } catch (e) { toast.error(e?.response?.data?.message || 'Upload failed', { id: t }); }
+  };
   const pickInList = (section, key, i, field) => async (file) => {
     const t = toast.loading('Uploading image...');
     try { const url = await upload(file); const list = [...c[section][key]]; list[i] = { ...list[i], [field]: url }; set(section, key, list); toast.success('Image uploaded. Remember to save.', { id: t }); }
@@ -206,23 +222,29 @@ export default function LandingPageConfig() {
           <Text name="Second button text" max={28} value={hero.secondaryCtaText} onChange={(v) => set('hero', 'secondaryCtaText', v)} />
           <Text name="Second button link" value={hero.secondaryCtaLink} onChange={(v) => set('hero', 'secondaryCtaLink', v)} hint="#menu scrolls to the menu" />
         </div>
-        <Img name="Hero pizza picture" aspect="aspect-square" w="w-56" round guide="Hidden on page" size="1200 x 1200 px, square" value={hero.image} onUpload={pick('hero', 'image')} onClear={() => set('hero', 'image', '')} hint="Cropped to a circle. The landing page shows only the top half of it, like a plate rising from the bottom of the screen, so keep the pizza in the top half of the photo. Leave empty to use a real pizza photo from your live menu." />
-        <Field name="Floating pictures" hint="Up to 3 small round pictures around the hero. Leave empty to use menu photos.">
-          <div className="flex flex-wrap gap-3">
-            {(hero.floatingImages || []).map((src, i) => (
-              <div key={i} className="grid gap-1">
-                <DropZone src={src} alt="" compact onFile={async (f) => { const t = toast.loading('Uploading...'); try { const url = await upload(f); const l = [...hero.floatingImages]; l[i] = url; set('hero', 'floatingImages', l); toast.success('Uploaded', { id: t }); } catch (e) { toast.error('Upload failed', { id: t }); } }} className="w-24 aspect-square rounded-full" />
-                <button type="button" className="text-xs text-red-500" onClick={() => set('hero', 'floatingImages', hero.floatingImages.filter((_, k) => k !== i))}>Remove</button>
+        <Img name="Hero pizza picture" aspect="aspect-[2/1]" w="w-72" half size="Upload 1200 x 600 px (2:1, a half pizza)" value={hero.image} onUpload={pick('hero', 'image')} onClear={() => set('hero', 'image', '')} hint="This preview is exactly what shows on the landing page: the picture is cut to the pizza's own shape. Upload a PNG with a transparent background: the top half of a pizza, flat cut edge at the bottom (about 1200 x 600). Empty margins around the pizza are trimmed automatically. Leave empty to use a real pizza photo from your live menu." />
+        <Text name="Round sticker on the pizza" max={16} value={hero.stickerText} onChange={(v) => set('hero', 'stickerText', v)} hint="Green sticker, for example 100% veg. Leave empty to hide it." />
+        <Field name="Floating ingredients" hint="The small illustrated toppings drifting around the hero.">
+          <div className="grid gap-3">
+            <Switch checked={hero.showIngredients !== false} onChange={(v) => set('hero', 'showIngredients', v)} text={hero.showIngredients !== false ? 'Shown' : 'Hidden'} />
+            {hero.showIngredients !== false ? (
+              <div className="flex flex-wrap gap-2">
+                {INGREDIENTS.map(([k, label]) => {
+                  const on = (hero.ingredients || INGREDIENTS.map(([x]) => x)).includes(k);
+                  return (
+                    <button key={k} type="button" aria-pressed={on}
+                      onClick={() => { const cur = hero.ingredients || INGREDIENTS.map(([x]) => x); set('hero', 'ingredients', on ? cur.filter((x) => x !== k) : [...cur, k]); }}
+                      className={`px-3 py-1.5 rounded-full text-sm border transition ${on ? 'bg-zinc-900 text-white border-zinc-900 dark:bg-white dark:text-zinc-900' : 'bg-white dark:bg-zinc-900 text-zinc-500 border-zinc-300 dark:border-zinc-700'}`}>{label}</button>
+                  );
+                })}
               </div>
-            ))}
-            {(hero.floatingImages || []).length < 3 ? <button type="button" onClick={() => set('hero', 'floatingImages', [...(hero.floatingImages || []), ''])} className="w-24 aspect-square rounded-full border-2 border-dashed border-zinc-300 text-zinc-400 grid place-items-center"><Plus /></button> : null}
+            ) : null}
           </div>
         </Field>
       </Section>
 
       <Section title="Scroll showcase" subtitle="Pinned section: pizzas swap as the visitor scrolls (real pizza photos from your menu)" enabled={c.showcase?.enabled} onEnabled={(v) => set('showcase', 'enabled', v)} {...S('showcase')}>
         <Text name="Title" max={70} value={c.showcase?.title} onChange={(v) => set('showcase', 'title', v)} />
-        <Text name="Sub text" max={160} value={c.showcase?.subtitle} onChange={(v) => set('showcase', 'subtitle', v)} />
         <Num name="Pizzas to show (3 to 8)" min={3} max={8} value={c.showcase?.limit} onChange={(v) => set('showcase', 'limit', v)} />
       </Section>
 
@@ -284,8 +306,24 @@ export default function LandingPageConfig() {
 
       <Section title="Our story" subtitle="A short brand story with a picture (off until you write it)" enabled={c.story?.enabled} onEnabled={(v) => set('story', 'enabled', v)} {...S('story')}>
         <Text name="Title" max={70} value={c.story?.title} onChange={(v) => set('story', 'title', v)} />
+        <Text name="Tag on the picture" max={30} value={c.story?.tag} onChange={(v) => set('story', 'tag', v)} hint="The small label under the picture. Leave empty to hide it." />
         <Area name="Story" rows={6} max={1200} value={c.story?.body} onChange={(v) => set('story', 'body', v)} />
         <Img name="Picture" aspect="aspect-[4/5]" w="w-48" size="1200 x 1500 px, portrait 4:5" value={c.story?.image} onUpload={pick('story', 'image')} onClear={() => set('story', 'image', '')} hint="Shown exactly in this 4:5 frame, with rounded corners, next to the story text. Leave empty to use a combo photo from your menu." />
+        <Field name="Video (optional)" hint="Plays instead of the picture: muted, looping, in the same 4:5 frame. Use a portrait MP4 under 50 MB. The picture above shows while it loads.">
+          <div className="flex items-start gap-3">
+            <div className="w-48 aspect-[4/5] rounded-lg overflow-hidden bg-zinc-100 dark:bg-zinc-800 grid place-items-center">
+              {c.story?.video ? <video src={c.story.video} poster={c.story?.image || undefined} className="w-full h-full object-cover" muted loop autoPlay playsInline /> : <span className="text-xs text-zinc-400">No video</span>}
+            </div>
+            <div className="space-y-2 text-sm">
+              <p className="font-semibold text-zinc-700 dark:text-zinc-200">Upload a 4:5 portrait video, e.g. 1080 x 1350 px, MP4</p>
+              <label className="inline-block cursor-pointer rounded-lg border border-zinc-300 dark:border-zinc-600 px-3 py-1.5 font-medium hover:bg-zinc-50 dark:hover:bg-zinc-800">
+                {c.story?.video ? 'Replace video' : 'Upload video'}
+                <input type="file" accept="video/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickVideo('story', 'video')(f); }} />
+              </label>
+              {c.story?.video ? <button type="button" onClick={() => set('story', 'video', '')} className="block text-red-600 hover:underline">Remove</button> : null}
+            </div>
+          </div>
+        </Field>
         <Area name="Highlights, one per line" rows={4} value={(c.story?.points || []).join('\n')} onChange={(v) => set('story', 'points', v.split('\n').slice(0, 6))} />
       </Section>
 
@@ -326,6 +364,23 @@ export default function LandingPageConfig() {
         <div className="grid sm:grid-cols-2 gap-3">
           <Text name="Button text" max={28} value={c.cta?.buttonText} onChange={(v) => set('cta', 'buttonText', v)} />
           <Text name="Button link" value={c.cta?.buttonLink} onChange={(v) => set('cta', 'buttonLink', v)} />
+        </div>
+      </Section>
+
+      <Section title="Contact page" subtitle="Texts on the Contact page, including the franchise request block. Phone, email and address come from business settings." {...S('contact')}>
+        <Text name="Page title" max={70} value={c.contact?.title} onChange={(v) => set('contact', 'title', v)} />
+        <Text name="Sub text" max={200} value={c.contact?.subtitle} onChange={(v) => set('contact', 'subtitle', v)} />
+        <Switch checked={c.contact?.franchiseEnabled !== false} onChange={(v) => set('contact', 'franchiseEnabled', v)} text={c.contact?.franchiseEnabled !== false ? 'Franchise request form shown' : 'Franchise request form hidden'} />
+        <Text name="Franchise title" max={70} value={c.contact?.franchiseTitle} onChange={(v) => set('contact', 'franchiseTitle', v)} />
+        <Area name="Franchise text" rows={3} max={400} value={c.contact?.franchiseText} onChange={(v) => set('contact', 'franchiseText', v)} />
+        <Area name="Franchise points, one per line" rows={4} value={(c.contact?.franchisePoints || []).join('\n')} onChange={(v) => set('contact', 'franchisePoints', v.split('\n').slice(0, 6))} hint="Up to 6 short points. Requests sent from this form appear under Website > Franchise Requests." />
+      </Section>
+
+      <Section title="Terms and Privacy pages" subtitle="The landing page /terms and /privacy pages show your existing legal text" {...S('legal')}>
+        <p className="text-sm text-zinc-500">These two pages read the same Terms &amp; Conditions and Privacy Policy you already edit in the admin, so there is only one copy to keep up to date.</p>
+        <div className="flex gap-3 flex-wrap">
+          <Link to="/food/superadmin/pages-social-media/terms" className="text-sm font-semibold text-blue-600 hover:underline">Edit Terms &amp; Conditions</Link>
+          <Link to="/food/superadmin/pages-social-media/privacy" className="text-sm font-semibold text-blue-600 hover:underline">Edit Privacy Policy</Link>
         </div>
       </Section>
 

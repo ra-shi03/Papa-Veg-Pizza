@@ -11,7 +11,9 @@ import { usePaymentGateways } from "./usePaymentGateways"
 import apiClient from "@/services/api/axios"
 import { orderAPI, userAPI } from "@food/api"
 import { toast } from "sonner"
-import { slotLabel, toOrderItems, readPaymentMethod } from "./cartHelpers"
+import { slotLabel, toOrderItems, readPaymentMethod, cashAllowedFor } from "./cartHelpers"
+import CheckoutStepper from "./CheckoutStepper"
+import PaymentSuccessScreen from "../orders/PaymentSuccessScreen"
 import { readTrainJourney, trainOrderFields, trainStoreQuery } from "@food/utils/trainJourney"
 import {
   addressProblem,
@@ -51,7 +53,9 @@ export default function CheckoutModal({
   const { config: appConfig } = useAppConfig()
   const isPaymentOptionDisabled = appConfig?.paymentOptionEnabled === false
   // Chosen on the Payment Options page
-  const payMethod = readPaymentMethod(appConfig)
+  const payMethod = readPaymentMethod(appConfig, usePaymentGateways(), total)
+  // Cash on Delivery: switched on in App Configuration and within the super admin's cash limit for this total
+  const cashOk = cashAllowedFor(appConfig, total)
   const isLoggedIn = localStorage.getItem("user_authenticated") === "true" || !!localStorage.getItem("user_accessToken")
   const isGuestCheckoutBlocked = appConfig?.guestCheckoutEnabled === false && !isLoggedIn
 
@@ -821,7 +825,7 @@ export default function CheckoutModal({
                         </button>
                       </div>
                     )
-                  ) : payMethod.id === "cash" ? (
+                  ) : payMethod.kind === "cash" ? (
                     <button
                       onClick={handleSaveAddressAndCheckout}
                       disabled={placingOrder}

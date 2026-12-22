@@ -5,7 +5,7 @@ import {
   Phone, Plus, Quote, Smartphone, Sparkles, Star, Sun, X, Youtube, MoveDown,
 } from "lucide-react";
 import "./landing.css";
-import { loadLanding, rupees, startingPrice, strikePrice, pickProducts, pickPizzas, hexOk, inkOn } from "./landingApi";
+import { loadLanding, rupees, startingPrice, strikePrice, pickProducts, pickPizzas, hexOk, inkOn, trimEdges } from "./landingApi";
 import { useReveal, pointerFx, magnetic, useCountUp } from "./landingHooks";
 import { iconFor } from "./landingIcons";
 import { LegalPage, ContactIntro, FranchiseSection } from "./LandingSubpages";
@@ -350,7 +350,8 @@ export default function LandingPage({ page = "home" }) {
 
   const style = brand ? { "--lp-primary": brand, "--lp-primary-ink": inkOn(brand) } : undefined;
   const hero = c.hero || {};
-  const heroImage = hero.image || pizzas[0]?.image || "";
+  const heroCut = Boolean(hero.image);
+  const heroImage = hero.image ? trimEdges(hero.image) : pizzas[0]?.image || "";
   // With a Play Store / App Store link saved, every "order" button becomes "Download App" and opens the store.
   // Without a store link the buttons still say Download App and scroll to the download card, which then offers the web app.
   const storeLink = c.app?.androidUrl || c.app?.iosUrl || "";
@@ -416,7 +417,7 @@ export default function LandingPage({ page = "home" }) {
   add("hero", "cream", (
     <section className="lp-hero" ref={heroRef} aria-labelledby="lp-hero-title">
       <div aria-hidden="true">
-        {FLOATS.map((f, i) => (
+        {(hero.showIngredients === false ? [] : FLOATS.filter((f) => !Array.isArray(hero.ingredients) || hero.ingredients.includes(f.k))).map((f, i) => (
           <span key={i} className={`lp-float ${f.lg ? "lp-float--lg" : ""}`} style={{ "--x": f.x, "--y": f.y, "--s": `${f.s}px`, "--r": f.r, "--t": `${f.t}s`, "--dl": f.dl, "--b": f.b }}>
             <Ingredient kind={f.k} />
           </span>
@@ -437,9 +438,9 @@ export default function LandingPage({ page = "home" }) {
       </div>
       <div className="lp-hero__art">
         <div className="lp-pizza lp-pop" style={{ "--i": 3 }}>
-          {heroImage ? <img className="lp-pizza__img" src={heroImage} alt="" fetchPriority="high" /> : <PizzaArt />}
+          {heroImage ? <img className={"lp-pizza__img" + (heroCut ? " lp-pizza__img--cut" : "")} src={heroImage} alt="" fetchPriority="high" /> : <PizzaArt />}
           {live.rating ? <span className="lp-rate"><Star size={16} />{live.rating.average} &middot; {live.rating.count.toLocaleString("en-IN")} reviews</span> : null}
-          <span className="lp-sticker" aria-hidden="true"><span>100%<br />veg</span></span>
+          {String(hero.stickerText || "").trim() ? <span className="lp-sticker" aria-hidden="true"><span>{String(hero.stickerText).trim().split(" ").map((w, i) => <React.Fragment key={i}>{i ? <br /> : null}{w}</React.Fragment>)}</span></span> : null}
         </div>
       </div>
     </section>
@@ -475,20 +476,21 @@ export default function LandingPage({ page = "home" }) {
   }
 
   if (c.story?.enabled && (c.story.body || c.story.title)) {
-    const storyImg = c.story.image || data?.combos?.find((x) => x.image)?.image || "";
+    const storyVideo = c.story.video || "";
+    const storyImg = c.story.image || (storyVideo ? "" : data?.combos?.find((x) => x.image)?.image) || "";
     add("story", "cream", (
       <section className="lp-sec" id="story">
-        <div className={`lp-wrap lp-story ${storyImg ? "" : "lp-story--noimg"}`}>
+        <div className={`lp-wrap lp-story ${storyImg || storyVideo ? "" : "lp-story--noimg"}`}>
           <div className="lp-story__copy" data-reveal>
             {c.story.title ? <h2 className="lp-display lp-h2">{c.story.title}</h2> : null}
             {c.story.body ? <p className="lp-story__body">{c.story.body}</p> : null}
             {c.story.points?.length ? <ul className="lp-points">{c.story.points.map((pt, i) => <li key={i}><Check />{pt}</li>)}</ul> : null}
             <Go to={orderTo} className="lp-btn lp-btn--red">{useDl ? dlText : hero.primaryCtaText || "Order Now"}<ArrowRight size={20} /></Go>
           </div>
-          {storyImg ? (
+          {storyImg || storyVideo ? (
             <div className="lp-story__media" data-reveal style={{ "--i": 2 }}>
-              <img className="lp-story__img" src={storyImg} alt="" loading="lazy" />
-              <span className="lp-story__tag">Made to delight</span>
+              {storyVideo ? <video className="lp-story__img" src={storyVideo} poster={storyImg || undefined} autoPlay muted loop playsInline preload="metadata" /> : <img className="lp-story__img" src={storyImg} alt="" loading="lazy" />}
+              {c.story.tag ? <span className="lp-story__tag">{c.story.tag}</span> : null}
             </div>
           ) : null}
         </div>
@@ -657,7 +659,7 @@ export default function LandingPage({ page = "home" }) {
   const colour = { red: RED, cream: CREAM };
   const shown = page === "terms" ? [{ key: "terms", theme: "cream", node: <LegalPage kind="terms" /> }]
     : page === "privacy" ? [{ key: "privacy", theme: "cream", node: <LegalPage kind="privacy" /> }]
-      : page === "contact" ? [{ key: "contact", theme: "cream", node: <ContactIntro biz={biz} /> }, { key: "franchise", theme: "red", node: <FranchiseSection /> }]
+      : page === "contact" ? [{ key: "contact", theme: "cream", node: <ContactIntro biz={biz} content={c.contact} /> }, { key: "franchise", theme: "red", node: c.contact?.franchiseEnabled === false ? null : <FranchiseSection content={c.contact} /> }]
         : blocks;
   const lastTheme = shown.length ? shown[shown.length - 1].theme : "red";
 
@@ -724,7 +726,7 @@ export default function LandingPage({ page = "home" }) {
           </div>
           <div className="lp-foot__legal">
             <span>&copy; {new Date().getFullYear()} {brandName}. All rights reserved.</span>
-            <div role="navigation" aria-label="Legal" className="lp-legal-links"><Link to="/contact#franchise">Franchise</Link><Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></div>
+            <div role="navigation" aria-label="Legal" className="lp-legal-links">{c.contact?.franchiseEnabled === false ? null : <Link to="/contact#franchise">Franchise</Link>}<Link to="/terms">Terms</Link><Link to="/privacy">Privacy</Link></div>
           </div>
         </div>
       </footer>
