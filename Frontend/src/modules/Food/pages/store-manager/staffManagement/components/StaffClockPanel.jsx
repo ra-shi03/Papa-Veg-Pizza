@@ -66,7 +66,7 @@ export default function StaffClockPanel({ onChanged }) {
               <li key={p.staffId} className="flex items-center justify-between gap-3 py-2.5">
                 <div className="min-w-0">
                   <p className="text-xs font-bold text-slate-900 dark:text-white truncate">{p.name}</p>
-                  <p className="text-[10px] text-zinc-500 font-semibold">{p.role}{p.employeeCode ? ` · ${p.employeeCode}` : ""}</p>
+                  <p className="text-[10px] text-zinc-500 font-semibold">Kitchen Staff{p.employeeCode ? ` · ${p.employeeCode}` : ""}</p>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${st.tone}`}>{st.label}</span>

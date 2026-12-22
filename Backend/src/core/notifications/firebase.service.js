@@ -505,7 +505,16 @@ const activeUserIds = async (ids = []) => {
 
 // The store managers of a store: the userRoles link (what scopes their panel) and the StoreManager profile (what the
 // login prefers). A manager who switched off push notifications in Profile > Notifications is left out.
-export const storeManagerUserIds = async (storeId) => {
+// Profile > Notifications: which switch each kind of push belongs to (a type that is not listed is never switched off by these)
+const PREF_BY_TYPE = {
+    new_order: 'orderAlerts', order_cancelled: 'orderAlerts', order_delay: 'orderAlerts', order_update: 'orderAlerts',
+    low_stock: 'inventoryAlerts', inventory_alert: 'inventoryAlerts', stock_alert: 'inventoryAlerts', stock_request: 'inventoryAlerts',
+    new_complaint: 'complaintAlerts', complaint: 'complaintAlerts', complaint_update: 'complaintAlerts', new_review: 'complaintAlerts', low_rating: 'complaintAlerts',
+    shift_update: 'shiftAlerts', roster_update: 'shiftAlerts', task_assigned: 'shiftAlerts',
+};
+export const prefKeyForType = (type) => PREF_BY_TYPE[String(type || '').toLowerCase()] || null;
+
+export const storeManagerUserIds = async (storeId, prefKey = null) => {
     if (!isObjectIdLike(storeId)) return [];
     const roleId = await roleIdFor('STORE_MANAGER');
     const [links, profiles] = await Promise.all([
@@ -514,7 +523,10 @@ export const storeManagerUserIds = async (storeId) => {
             .select('userId notificationPrefs')
             .lean()
     ]);
-    const optedOut = new Set(profiles.filter((p) => p.notificationPrefs?.pushNotifications === false).map((p) => String(p.userId)));
+    // off = push notifications switched off altogether, or the switch for this kind of alert (orders, stock, complaints, shifts)
+    const optedOut = new Set(profiles
+        .filter((p) => p.notificationPrefs?.pushNotifications === false || (prefKey && p.notificationPrefs?.[prefKey] === false))
+        .map((p) => String(p.userId)));
     const ids = [...links.map((l) => l.userId), ...profiles.map((p) => p.userId)].map(String).filter((id) => !optedOut.has(id));
     return activeUserIds(ids);
 };
@@ -537,13 +549,13 @@ export const superAdminUserIds = async () => {
 
 // Push targets name a store or "the admins"; the people who hold device tokens are Users. A STORE target also reaches
 // that store's managers, and an ADMIN target that is not a FoodAdmin record (e.g. 'GLOBAL') reaches the super admins.
-const expandTargets = async (targets = []) => {
+const expandTargets = async (targets = [], prefKey = null) => {
     const expanded = [];
     for (const target of targets) {
         const type = normalizeOwnerType(target.ownerType);
         if (type === 'STORE') {
             expanded.push(target);
-            for (const userId of await storeManagerUserIds(target.ownerId)) {
+            for (const userId of await storeManagerUserIds(target.ownerId, prefKey)) {
                 expanded.push({ ownerType: 'STORE_MANAGER', ownerId: userId, platform: target.platform });
             }
         } else if (type === 'ADMIN' && !isObjectIdLike(target.ownerId)) {
@@ -562,7 +574,7 @@ export const sendNotificationToOwners = async (targets = [], payload = {}) => {
     // two ways (say as STORE_MANAGER and as SUPER_ADMIN) is notified once.
     const valid = Array.isArray(targets) ? targets.filter(t => t?.ownerType && t?.ownerId) : [];
     const recordKey = (t) => `${getOwnerModel(t.ownerType)?.modelName || normalizeOwnerType(t.ownerType)}:${t.ownerId}`;
-    const uniqueTargets = [...new Map((await expandTargets(valid)).map(t => [recordKey(t), t])).values()];
+    const uniqueTargets = [...new Map((await expandTargets(valid, prefKeyForType(payload?.data?.type))).map(t => [recordKey(t), t])).values()];
 
     const results = [];
     for (const target of uniqueTargets) {

@@ -213,15 +213,16 @@ export default function PersonalInfoTab({ user = {}, onSaveSuccess = () => {}, i
             </label>
             {isEditing ? (
               <div>
+                {/* the sign-in email cannot be changed from here (the server ignores it), so it is shown read-only */}
                 <input
                   type="email"
                   name="email"
                   value={formData.email}
-                  onChange={handleChange}
-                  placeholder="e.g. siddharth.verma@papavegpizza.in"
-                  className={inputClass("email")}
+                  readOnly
+                  disabled
+                  className={`${inputClass("email")} cursor-not-allowed opacity-70`}
                 />
-                {errors.email && <p className="text-[9px] text-red-500 font-bold mt-1">{errors.email}</p>}
+                <p className="text-[9px] text-zinc-400 font-bold mt-1">This is your sign-in email. Ask your franchise admin to change it.</p>
               </div>
             ) : (
               <p className="text-xs font-semibold text-slate-800 dark:text-zinc-200 flex items-center gap-1.5">

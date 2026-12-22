@@ -101,7 +101,7 @@ export default function LeaveRequests() {
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-sm font-black text-primary">{(r.staffName || "?").split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase()}</span>
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-extrabold">{r.staffName} <span className="ml-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{r.role}</span></p>
+                  <p className="truncate text-sm font-extrabold">{r.staffName} <span className="ml-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[10px] font-bold text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">Kitchen Staff</span></p>
                   <p className="text-[11px] text-zinc-400">Asked {ago(r.createdAt)}</p>
                 </div>
               </div>

@@ -479,7 +479,7 @@ const WINDOWS = [[11, 15, '11 AM - 3 PM'], [15, 19, '3 PM - 7 PM'], [19, 23, '7 
 export async function storeStaff(user, storeId, q = {}) {
   const store = await oneStore(user, storeId, q);
   const orders = await FoodOrder.find({ storeId: store._id, createdAt: { $gte: daysAgo(29) } })
-    .select('orderStatus kitchen.staff kitchen.acceptedAt kitchen.readyAt kitchen.expectedReadyAt ratings.store.rating ratings.deliveryPartner.rating dispatch.deliveryPartnerId')
+    .select('orderStatus kitchen.staff kitchen.crew kitchen.acceptedAt kitchen.readyAt kitchen.expectedReadyAt ratings.store.rating ratings.deliveryPartner.rating dispatch.deliveryPartnerId')
     .limit(5000).lean();
   const ready = orders.filter((o) => o.kitchen?.readyAt);
   const prep = ready.filter((o) => o.kitchen.acceptedAt).map((o) => (new Date(o.kitchen.readyAt) - new Date(o.kitchen.acceptedAt)) / 60000);
@@ -494,6 +494,10 @@ export async function storeStaff(user, storeId, q = {}) {
     people.set(key, p);
   };
   for (const o of orders) {
+    // the staff put on the order (no stations): one credit each
+    for (const person of o.kitchen?.crew || []) {
+      if (person?.name) credit(`crew:${person.staffId || person.userId || person.name}`, `${person.name} (Kitchen)`, o.ratings?.store?.rating);
+    }
     for (const [slot, label] of Object.entries(STATION)) {
       const person = o.kitchen?.staff?.[slot];
       if (person?.name) credit(`${slot}:${person.staffId || person.userId || person.name}`, `${person.name} (${label})`, o.ratings?.store?.rating);

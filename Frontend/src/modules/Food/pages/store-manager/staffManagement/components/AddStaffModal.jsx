@@ -39,7 +39,7 @@ const staffSchema = z.object({
   // optional: kitchen staff have no login, so the email is only for contact
   email: z.union([z.literal(""), z.string().email("Invalid email address")]).optional(),
   phone: z.string().regex(/^(?:\+91)?(?:[6-9]\d{9})$/, "Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9."),
-  role: z.enum(["Pizza Maker", "Baker", "Packager"], {
+  role: z.enum(["Kitchen Staff", "Pizza Maker", "Baker", "Packager"], {
     errorMap: () => ({ message: "Please select a valid role" })
   }),
   experience: z.preprocess((val) => (val === "" ? undefined : Number(val)), z.number().min(0, "Experience cannot be negative")),
@@ -57,6 +57,27 @@ const staffSchema = z.object({
   address: z.string().min(1, "Residential address is required"),
 });
 
+// Shift times are kept as "08:00 AM" text (what the server and the other staff screens read); the form uses a time picker
+const to24 = (s) => {
+  const m = /^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(String(s || "").trim());
+  if (!m) return "";
+  let h = Number(m[1]) % 12;
+  if (m[3].toUpperCase() === "PM") h += 12;
+  return `${String(h).padStart(2, "0")}:${m[2]}`;
+};
+const to12 = (v) => {
+  const m = /^(\d{2}):(\d{2})$/.exec(v || "");
+  if (!m) return "";
+  const h = Number(m[1]);
+  return `${String(h % 12 || 12).padStart(2, "0")}:${m[2]} ${h >= 12 ? "PM" : "AM"}`;
+};
+const SHIFT_PRESETS = {
+  Morning: ["08:00 AM", "04:00 PM"],
+  Afternoon: ["12:00 PM", "08:00 PM"],
+  Evening: ["05:00 PM", "10:00 PM"],
+  Night: ["10:00 PM", "06:00 AM"],
+};
+
 export default function AddStaffModal({ isOpen, onClose }) {
   const createStaffMutation = useCreateStaff();
   const [profileImage, setProfileImage] = useState("");
@@ -70,6 +91,7 @@ export default function AddStaffModal({ isOpen, onClose }) {
     handleSubmit,
     reset,
     watch,
+    setValue,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(staffSchema),
@@ -77,7 +99,7 @@ export default function AddStaffModal({ isOpen, onClose }) {
       fullName: "",
       email: "",
       phone: "",
-      role: "Pizza Maker",
+      role: "Kitchen Staff",
       experience: 0,
       salaryType: "Monthly",
       salary: 15000,
@@ -102,7 +124,7 @@ export default function AddStaffModal({ isOpen, onClose }) {
         fullName: "",
         email: "",
         phone: "",
-        role: "Pizza Maker",
+        role: "Kitchen Staff",
         experience: 0,
         salaryType: "Monthly",
         salary: 15000,
@@ -390,9 +412,8 @@ export default function AddStaffModal({ isOpen, onClose }) {
                     {...register("role")}
                     className="w-full h-11 px-3 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-semibold bg-zinc-50/60 dark:bg-zinc-950 text-slate-800 dark:text-white focus:outline-none focus:border-primary transition-all"
                   >
-                    <option value="Pizza Maker">Pizza Maker</option>
-                    <option value="Baker">Baker</option>
-                    <option value="Packager">Packager</option>
+                    {/* one kind of staff: the store manager puts them on orders, there are no stations */}
+                    <option value="Kitchen Staff">Kitchen Staff</option>
                   </select>
                   {errors.role && (
                     <span className="text-[10px] font-bold text-red-650 flex items-center gap-0.5 mt-0.5">
@@ -446,7 +467,12 @@ export default function AddStaffModal({ isOpen, onClose }) {
                       SHIFT TYPE
                     </label>
                     <select
-                      {...register("shiftType")}
+                      {...register("shiftType", {
+                        onChange: (e) => {
+                          const p = SHIFT_PRESETS[e.target.value];
+                          if (p) { setValue("startTime", p[0], { shouldValidate: true }); setValue("endTime", p[1], { shouldValidate: true }); }
+                        },
+                      })}
                       className="w-full h-11 px-2 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-semibold bg-zinc-50/60 dark:bg-zinc-950 text-slate-800 dark:text-white focus:outline-none focus:border-primary transition-all"
                     >
                       <option value="Morning">Morning</option>
@@ -461,9 +487,9 @@ export default function AddStaffModal({ isOpen, onClose }) {
                       START TIME
                     </label>
                     <input
-                      type="text"
-                      placeholder="08:00 AM"
-                      {...register("startTime")}
+                      type="time"
+                      value={to24(watch("startTime"))}
+                      onChange={(e) => setValue("startTime", to12(e.target.value), { shouldValidate: true })}
                       className="w-full h-11 px-3 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-semibold bg-zinc-50/60 dark:bg-zinc-950 text-slate-800 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-primary transition-all"
                     />
                   </div>
@@ -473,9 +499,9 @@ export default function AddStaffModal({ isOpen, onClose }) {
                       END TIME
                     </label>
                     <input
-                      type="text"
-                      placeholder="04:00 PM"
-                      {...register("endTime")}
+                      type="time"
+                      value={to24(watch("endTime"))}
+                      onChange={(e) => setValue("endTime", to12(e.target.value), { shouldValidate: true })}
                       className="w-full h-11 px-3 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-semibold bg-zinc-50/60 dark:bg-zinc-950 text-slate-800 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-primary transition-all"
                     />
                   </div>

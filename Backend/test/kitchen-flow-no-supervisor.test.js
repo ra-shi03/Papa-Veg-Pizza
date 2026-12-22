@@ -152,6 +152,8 @@ describe('quality check and mark ready', () => {
         const o = await newOrder(A);
         await accept(A.managerToken, o);
         assert.equal((await stage(A.managerToken, o, 'preparing')).status, 200);
+        assert.equal((await stage(A.managerToken, o, 'ready')).status, 400, 'confirming needs the staff who made the order');
+        assert.equal((await fx.call('PATCH', `/v1/food/store/orders/${o.id}/assign-staff`, A.managerToken, { staffIds: [chef.id] })).status, 200);
         const res = await stage(A.managerToken, o, 'ready');
         assert.equal(res.status, 200, JSON.stringify(res.body));
         assert.equal((await dbOrder(o)).orderStatus, 'ready_for_pickup');

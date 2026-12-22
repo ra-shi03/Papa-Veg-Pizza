@@ -281,14 +281,11 @@ export default function ActiveOrders() {
       title: <span className="text-xs font-black text-slate-700 dark:text-zinc-300">Stage</span>,
       dataIndex: "status",
       key: "status",
-      render: (status) => {
-        let tagColor = "blue";
-        if (status === "preparing") tagColor = "processing";
-        if (status === "baking") tagColor = "warning";
-        if (status === "packaging") tagColor = "purple";
+      render: (_, record) => {
+        const assigned = (record.assignedStaffList || []).length > 0;
         return (
-          <Tag color={tagColor} className="font-bold border-0 px-2 py-0.5 rounded-full capitalize">
-            {status}
+          <Tag color={assigned ? "success" : "warning"} className="font-bold border-0 px-2 py-0.5 rounded-full">
+            {assigned ? "Staff assigned" : "Assign staff"}
           </Tag>
         );
       }
@@ -328,13 +325,13 @@ export default function ActiveOrders() {
       title: <span className="text-xs font-black text-slate-700 dark:text-zinc-300">Assigned Staff</span>,
       key: "staff",
       render: (_, record) => {
-        const staff = record.assignedStaff || {};
-        return (
-          <div className="text-[10px] text-zinc-400 font-semibold space-y-0.5">
-            <p><span className="text-slate-650 dark:text-zinc-300 font-bold">Pizza:</span> {staff.pizza_chef?.name || "Unassigned"}</p>
-            <p><span className="text-slate-650 dark:text-zinc-300 font-bold">Bake:</span> {staff.baking_chef?.name || "Unassigned"}</p>
-            <p><span className="text-slate-650 dark:text-zinc-300 font-bold">Pack:</span> {staff.packaging_staff?.name || "Unassigned"}</p>
+        const list = record.assignedStaffList || [];
+        return list.length ? (
+          <div className="text-[11px] text-slate-700 dark:text-zinc-300 font-bold space-y-0.5">
+            {list.map((s) => <p key={s._id} className="m-0">{s.name}</p>)}
           </div>
+        ) : (
+          <span className="text-[10px] text-zinc-400 font-semibold">Not assigned</span>
         );
       }
     },
@@ -375,9 +372,10 @@ export default function ActiveOrders() {
           )}
 
           {canMarkReady(role, record) && (
-            <Tooltip title="Mark Ready">
+            <Tooltip title={(record.assignedStaffList || []).length ? "Confirm order" : "Assign staff first"}>
               <Button
                 size="small"
+                disabled={!(record.assignedStaffList || []).length}
                 onClick={() => openModal("ready", record)}
                 icon={<CheckCircle2 size={12} />}
                 className="!bg-primary hover:!bg-primary-hover border-0 !text-white rounded-full flex items-center justify-center w-7 h-7 p-0 cursor-pointer shadow-md shadow-primary/15 active:scale-95 transition-all"
@@ -420,9 +418,9 @@ export default function ActiveOrders() {
     return (
       <div
         key={orderObj._id}
-        draggable={!orderObj.isPaused}
+        draggable={false}
         onDragStart={(e) => handleDragStart(e, orderObj._id)}
-        className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 shadow-sm hover:shadow-md transition-all space-y-3 cursor-grab active:cursor-grabbing relative overflow-hidden ${
+        className={`bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl p-3 shadow-sm hover:shadow-md transition-all space-y-3 relative overflow-hidden ${
           orderObj.isPaused ? "opacity-60 border-dashed border-red-300 dark:border-red-900" : ""
         } ${timer.isDelayed ? "border-red-400 dark:border-red-950/60" : ""}`}
       >
@@ -469,23 +467,14 @@ export default function ActiveOrders() {
 
         {/* Card Staff Assignments */}
         <div className="flex justify-between items-center text-[9px] text-zinc-400 font-bold border-t border-zinc-100 dark:border-zinc-800/30 pt-2">
-          <div className="flex gap-1.5 items-center">
-            {/* Chef roles indicators */}
-            <Tooltip title={`Pizza Chef: ${staff.pizza_chef?.name || "Not Assigned"}`}>
-              <div className={`p-1 rounded-full border ${staff.pizza_chef ? "bg-blue-50 border-blue-200 text-blue-500" : "bg-zinc-50 border-zinc-200 text-zinc-350"}`}>
-                <ChefHat size={12} />
-              </div>
-            </Tooltip>
-            <Tooltip title={`Baking Chef: ${staff.baking_chef?.name || "Not Assigned"}`}>
-              <div className={`p-1 rounded-full border ${staff.baking_chef ? "bg-amber-50 border-amber-200 text-amber-500" : "bg-zinc-50 border-zinc-200 text-zinc-350"}`}>
-                <Flame size={12} />
-              </div>
-            </Tooltip>
-            <Tooltip title={`Packaging Staff: ${staff.packaging_staff?.name || "Not Assigned"}`}>
-              <div className={`p-1 rounded-full border ${staff.packaging_staff ? "bg-purple-50 border-purple-200 text-purple-500" : "bg-zinc-50 border-zinc-200 text-zinc-350"}`}>
-                <Package size={12} />
-              </div>
-            </Tooltip>
+          <div className="flex flex-wrap gap-1 items-center min-w-0">
+            {(orderObj.assignedStaffList || []).length ? (
+              orderObj.assignedStaffList.map((s) => (
+                <span key={s._id} className="px-2 py-0.5 rounded-full bg-green-50 border border-green-200 text-green-700 text-[10px] font-bold">{s.name}</span>
+              ))
+            ) : (
+              <span className="text-[10px] text-amber-600 font-bold">No staff assigned yet</span>
+            )}
           </div>
 
           {/* Card Timer */}
@@ -526,11 +515,11 @@ export default function ActiveOrders() {
             </Tooltip>
           )}
 
-          {canMarkReady(role, orderObj) &&
-           (orderObj.status === "packaging" || role === "store_manager") && (
-            <Tooltip title="Mark Ready">
+          {canMarkReady(role, orderObj) && (
+            <Tooltip title={(orderObj.assignedStaffList || []).length ? "Confirm order" : "Assign staff first"}>
               <Button
                 size="small"
+                disabled={!(orderObj.assignedStaffList || []).length}
                 onClick={() => openModal("ready", orderObj)}
                 icon={<CheckCircle2 size={12} />}
                 className="!bg-primary hover:!bg-primary-hover border-0 !text-white rounded-full flex items-center justify-center w-7 h-7 p-0 cursor-pointer shadow-md shadow-primary/15 active:scale-95 transition-all"
@@ -545,34 +534,24 @@ export default function ActiveOrders() {
   // Stage Categories for Board
   const columnsData = [
     {
-      id: "preparing",
-      title: "Preparing Line",
-      color: "bg-blue-500",
-      textColor: "text-blue-500",
-      bgCol: "bg-blue-50/30 dark:bg-blue-950/5",
-      borderCol: "border-blue-200 dark:border-blue-950/20",
-      icon: <ChefHat size={16} />,
-      statuses: ["confirmed", "preparing"]
-    },
-    {
-      id: "baking",
-      title: "Baking Oven",
+      id: "assign",
+      title: "Assign Staff",
       color: "bg-amber-500",
-      textColor: "text-amber-600",
-      bgCol: "bg-amber-50/20 dark:bg-amber-950/5",
+      textColor: "text-amber-500",
+      bgCol: "bg-amber-50/30 dark:bg-amber-950/5",
       borderCol: "border-amber-200 dark:border-amber-950/20",
-      icon: <Flame size={16} />,
-      statuses: ["baking"]
+      icon: <UserCheck size={16} />,
+      match: (o) => !(o.assignedStaffList || []).length
     },
     {
-      id: "packaging",
-      title: "Packaging Station",
-      color: "bg-purple-500",
-      textColor: "text-purple-600",
-      bgCol: "bg-purple-50/20 dark:bg-purple-950/5",
-      borderCol: "border-purple-200 dark:border-purple-950/20",
-      icon: <Package size={16} />,
-      statuses: ["packaging"]
+      id: "confirm",
+      title: "Staff Assigned - Confirm Order",
+      color: "bg-green-500",
+      textColor: "text-green-500",
+      bgCol: "bg-green-50/30 dark:bg-green-950/5",
+      borderCol: "border-green-200 dark:border-green-950/20",
+      icon: <CheckCircle2 size={16} />,
+      match: (o) => (o.assignedStaffList || []).length > 0
     }
   ];
 
@@ -725,21 +704,6 @@ export default function ActiveOrders() {
                 />
               </div>
 
-              {/* Stage Select */}
-              <div className="flex flex-col gap-1.5">
-                <span className="text-[10px] text-zinc-455 dark:text-zinc-450 font-bold uppercase">Kitchen Stage</span>
-                <Select
-                  value={selectedStage}
-                  onChange={(val) => setSelectedStage(val)}
-                  className="w-full h-10 rounded-xl"
-                >
-                  <Select.Option value="All">All Stages</Select.Option>
-                  <Select.Option value="preparing">Preparing</Select.Option>
-                  <Select.Option value="baking">Baking</Select.Option>
-                  <Select.Option value="packaging">Packaging</Select.Option>
-                </Select>
-              </div>
-
               {/* Priority Select */}
               <div className="flex flex-col gap-1.5">
                 <span className="text-[10px] text-zinc-455 dark:text-zinc-450 font-bold uppercase">Priority</span>
@@ -805,10 +769,10 @@ export default function ActiveOrders() {
           </div>
         ) : viewType === "board" ? (
           /* Kanban Board View */
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             {columnsData.map((col) => {
               // Filter orders belonging to this column stage
-              const columnOrders = orders.filter((o) => col.statuses.includes(o.status));
+              const columnOrders = orders.filter((o) => col.match(o));
               const isOver = dragOverColumn === col.id;
 
               return (

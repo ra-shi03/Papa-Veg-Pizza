@@ -114,11 +114,11 @@ export default function PrintReceiptPreviewModal({ visible, onClose, order }) {
         </Button>
       ]}
     >
-      <div className="py-4 flex justify-center bg-zinc-50 dark:bg-zinc-950/40 rounded-2xl border border-zinc-100 dark:border-zinc-900 p-4 max-h-[450px] overflow-y-auto">
+      <div className="py-4 flex justify-center items-start bg-zinc-50 dark:bg-zinc-950/40 rounded-2xl border border-zinc-100 dark:border-zinc-900 p-4 max-h-[450px] overflow-y-auto">
         {/* Receipt Container */}
         <div
           ref={receiptRef}
-          className="bg-white text-black p-4 shadow-sm w-[72mm] border border-zinc-200 text-xs font-mono select-text"
+          className="bg-white text-black p-4 pb-8 shadow-sm w-[72mm] shrink-0 border border-zinc-200 text-xs font-mono select-text"
         >
           <div className="text-center">
             <h2 className="font-bold text-sm">PAPA VEG PIZZA</h2>

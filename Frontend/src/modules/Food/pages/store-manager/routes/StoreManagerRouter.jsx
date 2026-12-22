@@ -13,9 +13,6 @@ import CompletedOrders from "../orders/CompletedOrders"
 import CancelledOrders from "../orders/CancelledOrders"
 import KitchenQueue from "../kitchenOperations/KitchenQueue"
 import PreparationBoard from "../kitchenOperations/PreparationBoard"
-import PizzaStation from "../kitchenOperations/PizzaStation"
-import BakingStation from "../kitchenOperations/BakingStation"
-import PackagingStation from "../kitchenOperations/PackagingStation"
 import DelayedOrders from "../kitchenOperations/DelayedOrders"
 import AssignRider from "../deliveryOperations/AssignRider"
 import RiderAvailability from "../deliveryOperations/RiderAvailability"
@@ -214,30 +211,12 @@ export default function StoreManagerRouter() {
               </RoleProtectedRoute>
             }
           />
-          <Route
-            path="kitchen/pizza-station"
-            element={
-              <RoleProtectedRoute allowedRoles={["store_manager"]}>
-                <PizzaStation />
-              </RoleProtectedRoute>
-            }
-          />
-          <Route
-            path="kitchen/baking-station"
-            element={
-              <RoleProtectedRoute allowedRoles={["store_manager"]}>
-                <BakingStation />
-              </RoleProtectedRoute>
-            }
-          />
-          <Route
-            path="kitchen/packaging-station"
-            element={
-              <RoleProtectedRoute allowedRoles={["store_manager"]}>
-                <PackagingStation />
-              </RoleProtectedRoute>
-            }
-          />
+          {/* Stations are gone (staff are assigned to the order itself): the old station pages open the Preparation Board */}
+          <Route path="kitchen/pizza-station" element={<Navigate to="/store-operations/kitchen/preparation" replace />} />
+          {/* Stations are gone (staff are assigned to the order itself): the old station pages open the Preparation Board */}
+          <Route path="kitchen/baking-station" element={<Navigate to="/store-operations/kitchen/preparation" replace />} />
+          {/* Stations are gone (staff are assigned to the order itself): the old station pages open the Preparation Board */}
+          <Route path="kitchen/packaging-station" element={<Navigate to="/store-operations/kitchen/preparation" replace />} />
           <Route
             path="kitchen/delayed-orders"
             element={

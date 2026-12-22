@@ -1,5 +1,6 @@
 import ComboComponents from "./ComboComponents";
 import React, { useState } from "react";
+import OrderStaff from "@food/components/orders/OrderStaff";
 import { Modal, Tabs, Collapse, Tag, Divider, Button, Timeline, Input } from "antd";
 import {
   ClipboardList,
@@ -346,64 +347,16 @@ export default function ActiveOrderDetailsModal({
       ),
       children: (
         <div className="space-y-4 text-xs">
-          <div className="grid grid-cols-3 gap-3">
-            {/* Pizza Chef */}
-            <div className="bg-slate-50 dark:bg-zinc-950 p-3 border border-zinc-150 dark:border-zinc-800 rounded-2xl text-center space-y-1.5 flex flex-col justify-between">
-              <div>
-                <span className="text-zinc-450 dark:text-zinc-400 font-bold block text-[10px] uppercase">Pizza Chef</span>
-                <p className="text-slate-800 dark:text-zinc-200 font-extrabold mt-1">
-                  {order.assignedStaff?.pizza_chef?.name || "Not Assigned"}
-                </p>
-              </div>
-              {isManager && (
-                <Button
-                  onClick={() => onAssignStaff(order)}
-                  size="small"
-                  className="rounded-full text-[10px] font-bold border border-zinc-200 hover:border-primary hover:text-primary active:scale-95 transition-all mt-2 w-full"
-                >
-                  Change
-                </Button>
-              )}
-            </div>
-
-            {/* Baking Chef */}
-            <div className="bg-slate-50 dark:bg-zinc-950 p-3 border border-zinc-150 dark:border-zinc-800 rounded-2xl text-center space-y-1.5 flex flex-col justify-between">
-              <div>
-                <span className="text-zinc-450 dark:text-zinc-400 font-bold block text-[10px] uppercase">Baking Chef</span>
-                <p className="text-slate-800 dark:text-zinc-200 font-extrabold mt-1">
-                  {order.assignedStaff?.baking_chef?.name || "Not Assigned"}
-                </p>
-              </div>
-              {isManager && (
-                <Button
-                  onClick={() => onAssignStaff(order)}
-                  size="small"
-                  className="rounded-full text-[10px] font-bold border border-zinc-200 hover:border-primary hover:text-primary active:scale-95 transition-all mt-2 w-full"
-                >
-                  Change
-                </Button>
-              )}
-            </div>
-
-            {/* Packaging Staff */}
-            <div className="bg-slate-50 dark:bg-zinc-950 p-3 border border-zinc-150 dark:border-zinc-800 rounded-2xl text-center space-y-1.5 flex flex-col justify-between">
-              <div>
-                <span className="text-zinc-450 dark:text-zinc-400 font-bold block text-[10px] uppercase">Packaging Staff</span>
-                <p className="text-slate-800 dark:text-zinc-200 font-extrabold mt-1">
-                  {order.assignedStaff?.packaging_staff?.name || "Not Assigned"}
-                </p>
-              </div>
-              {isManager && (
-                <Button
-                  onClick={() => onAssignStaff(order)}
-                  size="small"
-                  className="rounded-full text-[10px] font-bold border border-zinc-200 hover:border-primary hover:text-primary active:scale-95 transition-all mt-2 w-full"
-                >
-                  Change
-                </Button>
-              )}
-            </div>
-          </div>
+          <OrderStaff list={order.assignedStaffList} />
+          {isManager && (
+            <Button
+              onClick={() => onAssignStaff(order)}
+              size="small"
+              className="rounded-full text-[11px] font-bold border border-zinc-200 hover:border-primary hover:text-primary active:scale-95 transition-all"
+            >
+              {(order.assignedStaffList || []).length ? "Change staff" : "Assign staff"}
+            </Button>
+          )}
         </div>
       )
     },

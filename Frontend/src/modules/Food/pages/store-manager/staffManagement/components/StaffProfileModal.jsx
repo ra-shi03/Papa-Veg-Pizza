@@ -223,7 +223,7 @@ export default function StaffProfileModal({ isOpen, onClose, staffId }) {
 
                   <div className="flex flex-wrap justify-center sm:justify-start gap-1.5 self-center">
                     <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border ${getRoleBadgeColor(staff.role || "Kitchen Staff")}`}>
-                      {staff.role || "Kitchen Staff"}
+                      Kitchen Staff
                     </span>
                     <span className={`text-[9px] font-extrabold px-2 py-0.5 rounded-full border capitalize ${getStatusBadgeColor(staff.status)}`}>
                       {staff.status}

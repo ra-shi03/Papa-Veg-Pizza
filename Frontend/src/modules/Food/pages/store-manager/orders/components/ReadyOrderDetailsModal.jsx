@@ -1,5 +1,6 @@
 import ComboComponents from "./ComboComponents";
 import React from "react";
+import OrderStaff from "@food/components/orders/OrderStaff";
 import { Modal, Tabs, Collapse, Tag, Divider, Button, Timeline } from "antd";
 import {
   ClipboardList,
@@ -79,6 +80,7 @@ export default function ReadyOrderDetailsModal({
       ),
       children: (
         <div className="space-y-4 text-xs font-semibold">
+          <OrderStaff list={order.assignedStaffList} />
           <div className="flex items-center gap-3 bg-slate-50 dark:bg-zinc-950 p-4 rounded-2xl border border-zinc-150 dark:border-zinc-800">
             <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-black text-sm shrink-0">
               {order.customer?.name ? order.customer.name.charAt(0) : "C"}

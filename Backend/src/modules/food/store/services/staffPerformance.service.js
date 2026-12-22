@@ -43,11 +43,12 @@ async function orderFacts(storeId, from, to) {
   const orders = await FoodOrder.find({
     storeId: toId(storeId),
     'kitchen.readyAt': { $gte: from, $lte: to },
-  }).select('order_id kitchen.staff kitchen.acceptedAt kitchen.readyAt kitchen.expectedReadyAt kitchen.delayReason ratings.store.rating createdAt').lean();
+  }).select('order_id kitchen.staff kitchen.crew kitchen.acceptedAt kitchen.readyAt kitchen.expectedReadyAt kitchen.delayReason ratings.store.rating createdAt').lean();
   const byUser = new Map();
   for (const o of orders) {
     const k = o.kitchen || {};
-    const users = new Set(STATIONS.map((s) => personKey(k.staff?.[s])).filter(Boolean));
+    // everyone who worked the order: the staff put on it, and on older orders the people on its stations
+    const users = new Set([...(k.crew || []).map(personKey), ...STATIONS.map((s) => personKey(k.staff?.[s]))].filter(Boolean));
     const prep = minutesBetween(k.acceptedAt || o.createdAt, k.readyAt);
     const delayed = Boolean(k.delayReason) || (k.expectedReadyAt && k.readyAt && new Date(k.readyAt) > new Date(k.expectedReadyAt));
     for (const u of users) {
@@ -166,7 +167,7 @@ export async function staffPerformance(user, staffId, query = {}) {
     .sort((a, b) => new Date(b.kitchen?.readyAt || 0) - new Date(a.kitchen?.readyAt || 0))
     .slice(0, 10)
     .map((o) => {
-      const mine = STATIONS.filter((s) => [String(person._id), String(person.userId || '')].includes(personKey(o.kitchen?.staff?.[s]))).map((s) => label[s]).join(', ');
+      const mine = STATIONS.filter((s) => [String(person._id), String(person.userId || '')].includes(personKey(o.kitchen?.staff?.[s]))).map((s) => label[s]).join(', ');   // empty for an order worked as plain staff
       const late = Boolean(o.kitchen?.delayReason);
       return {
         id: String(o._id),

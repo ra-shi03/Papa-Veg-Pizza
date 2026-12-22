@@ -9,14 +9,14 @@ export default function ProfileStats({
     {
       title: "Orders Managed",
       value: performanceSummary?.ordersPrepared || performanceSummary?.ordersManaged || 0,
-      subtext: "Total orders processed",
+      subtext: "Orders received, last 30 days",
       icon: ShoppingBag,
       color: "text-rose-500 bg-rose-50 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/35",
     },
     {
       title: "Performance Rating",
-      value: `${performanceSummary?.personalRating || performanceSummary?.performanceRating || 0.0} / 5.0`,
-      subtext: "Quarterly manager rating",
+      value: Number(performanceSummary?.performanceRating) > 0 ? `${Number(performanceSummary.performanceRating).toFixed(1)} / 5.0` : "No ratings yet",
+      subtext: "Customer rating, last 30 days",
       icon: Star,
       color: "text-amber-500 bg-amber-50 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/35",
     },

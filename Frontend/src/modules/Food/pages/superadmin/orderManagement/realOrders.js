@@ -28,6 +28,21 @@ export const proofOf = (o) => ({
   deliveredAt: o.deliveryState?.deliveredAt || null,
 })
 
+/** The staff who worked an order, once each: [{ _id, name }] */
+export const staffOf = (kitchen = {}) => {
+  const seen = new Set()
+  const out = []
+  const add = (p) => {
+    const id = idOf(p?.staffId) || idOf(p?.userId)
+    if (!id || seen.has(id)) return
+    seen.add(id)
+    out.push({ _id: id, name: p.name || "" })
+  }
+  ;(kitchen.crew || []).forEach(add)
+  ;["pizza_chef", "baking_chef", "packaging_staff"].forEach((slot) => add(kitchen.staff?.[slot]))
+  return out
+}
+
 export function toAdminOrder(o, { franchises = new Map(), stores = new Map() } = {}) {
   const pricing = o.pricing || {}
   const pay = o.payment || {}
@@ -73,6 +88,8 @@ export function toAdminOrder(o, { franchises = new Map(), stores = new Map() } =
     store: { _id: storeId, name: st.storeName || st.name || "Store", phone: st.phone || "", address: st.address || [st.area, st.city].filter(Boolean).join(", "), city: st.city || "", manager: "", timings: "", prepEta: "", lat: st.latitude, lng: st.longitude },
     franchise: { _id: franchiseId, name: franchises.get(franchiseId)?.name || "", city: franchises.get(franchiseId)?.city || "" },
     deliveryPartner: partner ? { _id: String(partner._id || ""), name: partner.name || partner.fullName || "", phone: partner.phone || "", vehicleNumber: partner.vehicleNumber || "", currentLat: o.lastRiderLocation?.coordinates?.[1], currentLng: o.lastRiderLocation?.coordinates?.[0] } : {},
+    // who worked the order: the staff put on it, and on older orders the people on its stations
+    staff: staffOf(o.kitchen),
     items,
     itemsCount: items.reduce((s, i) => s + i.quantity, 0),
     payment: {

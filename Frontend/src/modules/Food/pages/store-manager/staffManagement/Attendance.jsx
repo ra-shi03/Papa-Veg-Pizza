@@ -73,7 +73,7 @@ export default function Attendance() {
     setLocalSearch(searchInput);
   }, [searchInput]);
 
-  const { data: staffList = [] } = useStaffList();
+  const { data: staffList = [], isLoading: staffLoading } = useStaffList();
 
   const filters = useMemo(() => ({
     date: dateFilter,
@@ -83,7 +83,12 @@ export default function Attendance() {
     search: debouncedSearch
   }), [dateFilter, shiftFilter, statusFilter, roleFilter, debouncedSearch]);
 
-  const { data: attendanceList = [], isLoading, isError, refetch } = useAttendanceList(filters);
+  const { data: allAttendance = [], isLoading, isError, refetch } = useAttendanceList(filters);
+  // Only kitchen staff records belong here (the manager's own clock-in or an old deleted account has no staff record)
+  const attendanceList = useMemo(
+    () => (staffLoading ? allAttendance : allAttendance.filter((log) => staffList.some((s) => s._id === log.staffId))),
+    [allAttendance, staffList, staffLoading],
+  );
 
   // Update a single filter query parameter
   const updateFilter = (key, value) => {
@@ -223,21 +228,6 @@ export default function Attendance() {
               <ChevronDown className="absolute right-2.5 top-2.5 text-zinc-450 pointer-events-none" size={12} />
             </div>
 
-            {/* Role dropdown */}
-            <div className="relative">
-              <select
-                value={roleFilter}
-                onChange={(e) => updateFilter("role", e.target.value)}
-                className="appearance-none pl-3 pr-8 py-1.5 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50/50 dark:bg-zinc-950 text-slate-800 dark:text-zinc-250 focus:outline-none text-xs font-semibold cursor-pointer"
-              >
-                <option value="All">All Roles</option>
-                <option value="Pizza Maker">Pizza Maker</option>
-                <option value="Baker">Baker</option>
-                <option value="Packager">Packager</option>
-              </select>
-              <ChevronDown className="absolute right-2.5 top-2.5 text-zinc-450 pointer-events-none" size={12} />
-            </div>
-
             {(searchInput || shiftFilter !== "All" || statusFilter !== "All" || roleFilter !== "All") && (
               <button
                 onClick={handleClearFilters}
@@ -326,7 +316,7 @@ export default function Attendance() {
                         {/* 2. Role */}
                         <td className="py-3 px-4">
                           <span className="text-[10px] text-zinc-500 font-extrabold uppercase tracking-wide">
-                            {staff?.role || "---"}
+                            Kitchen Staff
                           </span>
                         </td>
 

@@ -24,6 +24,7 @@ export const uploadPhoto = wrap('Profile photo updated', 200, (req) => profile.u
 export const getPermissions = wrap('Permissions fetched', 200, (req) => profile.permissions(req.user));
 export const getPerformance = wrap('Performance fetched', 200, (req) => profile.performance(req.user));
 export const getAttendance = wrap('Attendance fetched', 200, (req) => profile.attendance(req.user));
+export const getNotifications = wrap('Notification settings fetched', 200, (req) => profile.notifications(req.user));
 export const updateNotifications = wrap('Notification settings updated', 200, (req) => profile.updateNotifications(req.user, validateNotifications(req.body)));
 export const getActivityLogs = wrap('Activity fetched', 200, (req) => profile.activityLogs(req.user));
 export const deleteSession = wrap('Session terminated successfully.', 200, (req) => profile.deleteSession(req.user, req.params.id));

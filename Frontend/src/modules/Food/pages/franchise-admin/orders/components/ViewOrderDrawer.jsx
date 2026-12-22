@@ -4,6 +4,7 @@ import {
   MapPin, Phone, Mail, Clock, ExternalLink 
 } from "lucide-react";
 import { format } from "date-fns";
+import OrderStaff from "@food/components/orders/OrderStaff";
 
 export default function ViewOrderDrawer({ isOpen, onClose, order }) {
   const [activeTab, setActiveTab] = useState("details");
@@ -113,6 +114,7 @@ export default function ViewOrderDrawer({ isOpen, onClose, order }) {
           {activeTab === "details" && (
             <div className="space-y-4 animate-fade-in">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <OrderStaff list={order.staff} className="md:col-span-2" />
                 <div className="p-4 rounded-xl border border-zinc-150 dark:border-zinc-800 space-y-2.5">
                   <h4 className="font-extrabold text-xs text-zinc-900 dark:text-zinc-100 uppercase tracking-wider">
                     General Info

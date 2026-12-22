@@ -135,7 +135,7 @@ export default function AttendanceDetailsModal({ isOpen, onClose, attendanceReco
             <div className="w-full mt-4 space-y-2.5 border-t border-zinc-150 dark:border-zinc-800 pt-4 text-left">
               <div className="flex justify-between">
                 <span className="text-zinc-400 text-[10px] uppercase font-bold">Role</span>
-                <span className="text-slate-800 dark:text-zinc-200 font-extrabold">{staff?.role || "---"}</span>
+                <span className="text-slate-800 dark:text-zinc-200 font-extrabold">Kitchen Staff</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-zinc-400 text-[10px] uppercase font-bold">Shift</span>

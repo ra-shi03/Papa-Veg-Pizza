@@ -76,27 +76,6 @@ export const storeOperationsSidebarMenu = [
       },
       {
         type: "link",
-        label: "Pizza Station",
-        path: "/store-operations/kitchen/pizza-station",
-        icon: "Pizza",
-        allowedRoles: ["store_manager"]
-      },
-      {
-        type: "link",
-        label: "Baking Station",
-        path: "/store-operations/kitchen/baking-station",
-        icon: "CookingPot",
-        allowedRoles: ["store_manager"]
-      },
-      {
-        type: "link",
-        label: "Packaging Station",
-        path: "/store-operations/kitchen/packaging-station",
-        icon: "Package",
-        allowedRoles: ["store_manager"]
-      },
-      {
-        type: "link",
         label: "Delayed Orders",
         path: "/store-operations/kitchen/delayed-orders",
         icon: "Hourglass",

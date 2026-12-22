@@ -91,6 +91,13 @@ export default defineConfig(({ mode }) => ({
         // never proxied (and never logs ECONNREFUSED while the backend is starting or stopped).
         bypass: (req) => (req.url.startsWith('/api/v1/public/live') ? false : undefined),
       },
+      // Live order updates (socket.io). The screens connect to this same origin, so without this the socket never
+      // connects in development and the order lists only refresh on the slow poll.
+      '/socket.io': {
+        target: loadEnv(mode, __dirname).VITE_BACKEND_PROXY_TARGET || 'http://localhost:5005',
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
 }));

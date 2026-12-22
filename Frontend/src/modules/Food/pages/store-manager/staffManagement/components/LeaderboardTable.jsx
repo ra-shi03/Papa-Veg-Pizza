@@ -125,7 +125,7 @@ export default function LeaderboardTable({ leaderboard = [], isLoading, isError,
                 {/* 3. Role */}
                 <td className="py-3 px-4">
                   <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-650 dark:text-zinc-300 border border-zinc-150 dark:border-zinc-800">
-                    {item.role || "Kitchen Crew"}
+                    Kitchen Staff
                   </span>
                 </td>
 

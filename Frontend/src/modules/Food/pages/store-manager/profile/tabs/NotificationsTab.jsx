@@ -41,9 +41,9 @@ export default function NotificationsTab({ initialNotifications = {} }) {
     const fetchNotifications = async () => {
       try {
         setFetching(true);
-        const res = await profileApi.getProfile();
-        if (res.success && res.data?.notifications) {
-          setSettings(res.data.notifications);
+        const res = await profileApi.getNotifications();
+        if (res.success && res.data) {
+          setSettings(res.data);
         }
       } catch (err) {
         console.error("Failed to load notifications preferences", err);

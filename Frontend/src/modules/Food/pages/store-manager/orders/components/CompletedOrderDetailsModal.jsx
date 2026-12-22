@@ -1,6 +1,7 @@
 import DeliveryProof from "@food/components/DeliveryProof";
 import ComboComponents from "./ComboComponents";
 import React from "react";
+import OrderStaff from "@food/components/orders/OrderStaff";
 import { Drawer, Tabs, Collapse, Tag, Divider, Button, Timeline, Rate } from "antd";
 import {
   ClipboardList,
@@ -98,6 +99,9 @@ export default function CompletedOrderDetailsModal({
               </div>
             </div>
           </div>
+
+          {/* Who worked this order */}
+          <OrderStaff list={order.assignedStaffList} />
 
           {/* Box 2: Customer Details */}
           <div className="bg-slate-50 dark:bg-zinc-950 p-5 rounded-3xl border border-zinc-150 dark:border-zinc-800 space-y-4">

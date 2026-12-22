@@ -100,7 +100,7 @@ export default function Profile({ forcedRole }) {
       const res = await profileApi.uploadPhoto(file);
       if (!res?.success) throw new Error(res?.message || "Failed to upload photo.");
       const url = res.data?.profileImage;
-      setProfileData((prev) => (prev ? { ...prev, user: { ...prev.user, profileImage: url } } : prev));
+      setProfileData((prev) => (prev ? { ...prev, user: { ...prev.user, profileImage: url, missingFields: (prev.user.missingFields || []).filter((m) => m !== "Profile photo") } } : prev));
       toast.success("Profile photo uploaded successfully.", { id: "photo-upload" });
     } catch (err) {
       toast.error(err?.message || "Failed to upload photo.", { id: "photo-upload" });
@@ -184,6 +184,24 @@ export default function Profile({ forcedRole }) {
         }}
         loading={loading}
       />
+
+      {/* Anything still empty on the profile is listed here so it gets filled in */}
+      {!loading && profileData?.user?.missingFields?.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/20">
+          <div className="flex items-start gap-2 min-w-0">
+            <AlertCircle size={16} className="mt-0.5 shrink-0 text-amber-600" />
+            <p className="m-0 text-xs font-semibold text-amber-800 dark:text-amber-300">
+              Your profile is incomplete. Please add: {profileData.user.missingFields.join(", ")}.
+            </p>
+          </div>
+          <button
+            onClick={() => { setActiveTab("personal"); setTriggerPersonalEdit(true); }}
+            className="shrink-0 rounded-lg bg-[var(--primary)] px-3 py-1.5 text-[10px] font-extrabold text-white"
+          >
+            Complete profile
+          </button>
+        </div>
+      )}
 
       {/* 3. PROFILE DASHBOARD KPI CARDS */}
       <ProfileStats

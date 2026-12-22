@@ -247,8 +247,26 @@ async function build(ctx) {
         return { ...s, token: tokenFor(userId, 'KITCHEN_SUPERVISOR', { storeId: F[k].storeId, franchiseId: F[k].franchiseId }) };
     };
 
+    /**
+     * Takes an accepted order through the kitchen to "ready": a clocked-in staff member is put on it first (confirming
+     * needs the staff who made the order), then the manager moves it along. `stages` defaults to the whole path.
+     */
+    const crewCache = {};
+    const runKitchen = async (orderId, k = 'A', stages = ['preparing', 'baking', 'packaging', 'ready']) => {
+        const f = F[k];
+        crewCache[k] ||= await staff(k, 'Cook', `kitchencrew${k}`);
+        for (const s of stages) {
+            if (s === 'ready') {
+                const as = await call('PATCH', `/v1/food/store/orders/${orderId}/assign-staff`, f.managerToken, { staffIds: [crewCache[k].id] });
+                if (as.status !== 200) throw new Error(`fixture: assign staff -> ${as.status} ${JSON.stringify(as.body)}`);
+            }
+            const r = await call('PATCH', `/v1/food/store/orders/${orderId}/stage`, f.managerToken, { stage: s });
+            if (r.status !== 200) throw new Error(`fixture: stage ${s} -> ${r.status} ${JSON.stringify(r.body)}`);
+        }
+    };
+
     return {
-        api, baseUrl: `http://127.0.0.1:${ctx.server.address().port}`, call, bearer, tokenFor, models, ts, F, SA, superUser, roles, staff, legacyStaff, legacySupervisor,
+        runKitchen, api, baseUrl: `http://127.0.0.1:${ctx.server.address().port}`, call, bearer, tokenFor, models, ts, F, SA, superUser, roles, staff, legacyStaff, legacySupervisor,
         /** A real delivery partner record (status: approved | suspended | rejected | pending) and a token for it. */
         // with bank and payment details (needed to go online and accept); pass { payout: false } for a rider without them
         partner: async (status = 'approved', { payout = true, ...extra } = {}) => {

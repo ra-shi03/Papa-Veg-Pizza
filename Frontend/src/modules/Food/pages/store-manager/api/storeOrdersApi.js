@@ -53,9 +53,9 @@ export const apiErrorMessage = (err) =>
   err?.response?.data?.message || err?.response?.data?.error || err?.message || "Something went wrong";
 
 // Order changes are pushed over the socket ('order_event', sent to this store's room by the server from the signed
-// token), so the lists refetch the moment something changes. The slow poll below is only a safety net for a
-// dropped connection; it keeps the "live feed" indicator the screens already show.
-export const LIVE_POLL_MS = 60000;
+// token), so the lists refetch the moment something changes. The poll below is only a safety net for a
+// dropped connection (every 15 seconds); it keeps the "live feed" indicator the screens already show.
+export const LIVE_POLL_MS = 15000;
 
 // ONE signed-in socket for the whole store panel (order lists, kitchen stations, delivery screens). The server puts it in
 // this store's room from the signed token, so it only ever receives this store's events.

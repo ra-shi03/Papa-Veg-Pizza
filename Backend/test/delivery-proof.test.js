@@ -22,7 +22,7 @@ before(async () => {
     });
     id = String(placed.body.data.order._id);
     ok(await fx.call('PATCH', `/v1/food/store/orders/${id}/accept`, A.managerToken, { estimatedPreparationTime: 15 }));
-    for (const s of ['preparing', 'baking', 'packaging', 'ready']) ok(await fx.call('PATCH', `/v1/food/store/orders/${id}/stage`, A.managerToken, { stage: s }));
+    await fx.runKitchen(id);
     ok(await fx.call('POST', '/v1/store/delivery/assign', A.managerToken, { orderId: id, riderId: rider.id }));
     ok(await fx.call('PATCH', R(`${id}/accept`), rider.token, {}));
     ok(await fx.call('PATCH', R(`${id}/reached-pickup`), rider.token, {}));
@@ -61,7 +61,7 @@ describe('bill photo before the store hands the order over', () => {
         });
         const id2 = String(p2.body.data.order._id);
         ok(await fx.call('PATCH', `/v1/food/store/orders/${id2}/accept`, A.managerToken, { estimatedPreparationTime: 15 }));
-        for (const s of ['preparing', 'baking', 'packaging', 'ready']) ok(await fx.call('PATCH', `/v1/food/store/orders/${id2}/stage`, A.managerToken, { stage: s }));
+        await fx.runKitchen(id2);
         ok(await fx.call('POST', '/v1/store/delivery/assign', A.managerToken, { orderId: id2, riderId: rider.id }));
         ok(await fx.call('PATCH', R(`${id2}/accept`), rider.token, {}));
         assert.equal((await fx.call('PATCH', R(`${id2}/confirm-pickup`), rider.token, { confirmedOrderId: id2 })).status, 400);

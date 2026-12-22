@@ -140,12 +140,8 @@ export default function KitchenStaff() {
   };
 
   // Badge rendering helpers
-  const displayRole = (role) => {
-    if (!role) return "Staff";
-    return role
-      .replace(/_/g, " ")
-      .replace(/\b\w/g, (char) => char.toUpperCase());
-  };
+  // One kind of staff: they all do every job (no pizza maker / baker / packager), so everyone reads "Kitchen Staff"
+  const displayRole = () => "Kitchen Staff";
 
   const formatJoiningDate = (dateStr) => {
     if (!dateStr) return "--";
@@ -326,21 +322,6 @@ export default function KitchenStaff() {
 
         {/* Dropdown filters */}
         <div className="flex flex-wrap gap-2.5">
-          {/* Role Filter */}
-          <div className="flex flex-col gap-0.5 min-w-[120px]">
-            <label className="text-[9px] font-extrabold text-zinc-400 uppercase tracking-wider pl-1">Role</label>
-            <select
-              value={selectedRole}
-              onChange={(e) => setSelectedRole(e.target.value)}
-              className="h-9 px-2.5 border border-zinc-200 dark:border-zinc-850 rounded-xl text-xs font-semibold bg-zinc-50/50 dark:bg-zinc-950 text-slate-800 dark:text-zinc-250 focus:outline-none capitalize"
-            >
-              <option value="All">All Roles</option>
-              <option value="Pizza Maker">Pizza Maker</option>
-              <option value="Baker">Baker</option>
-              <option value="Packager">Packager</option>
-            </select>
-          </div>
-
           {/* Shift Filter */}
           <div className="flex flex-col gap-0.5 min-w-[120px]">
             <label className="text-[9px] font-extrabold text-zinc-400 uppercase tracking-wider pl-1">Shift</label>

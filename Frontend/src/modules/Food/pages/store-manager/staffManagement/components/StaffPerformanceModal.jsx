@@ -185,7 +185,7 @@ export default function StaffPerformanceModal({ isOpen, onClose, staffId, defaul
                 </p>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-650 dark:text-zinc-350 border border-zinc-150 dark:border-zinc-800">
-                    {staff?.role || "Kitchen Staff"}
+                    Kitchen Staff
                   </span>
                   <span className="text-[9px] font-bold px-2 py-0.5 rounded-full bg-orange-50 dark:bg-orange-950/20 text-orange-600 dark:text-orange-400 border border-orange-100 dark:border-orange-900/35">
                     {staff?.shiftId || "Morning"} Shift

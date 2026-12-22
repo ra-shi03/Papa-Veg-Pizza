@@ -1,5 +1,6 @@
 import { StoreManager } from '../../franchise/models/storeManager.model.js';
 import { FoodStore } from '../models/store.model.js';
+import { FoodFranchise } from '../../franchise/models/franchise.model.js';
 import { KitchenTask } from '../models/kitchenTask.model.js';
 import { StoreAttendance } from '../models/attendance.model.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
@@ -36,15 +37,26 @@ async function ownRecord(user) {
 
 const iso = (d) => (d ? new Date(d).toISOString() : null);
 
-function userDto(role, staff, store, lastLoginAt) {
+// What a complete profile holds. The Personal Info tab and the banner on the profile page list what is still missing.
+const REQUIRED = [
+    ['fullName', 'Full name'], ['phone', 'Phone number'], ['gender', 'Gender'], ['dateOfBirth', 'Date of birth'], ['address', 'Address'],
+    ['emergencyName', 'Emergency contact name'], ['emergencyPhone', 'Emergency contact phone'], ['emergencyRelation', 'Emergency contact relation'], ['profileImage', 'Profile photo'],
+];
+
+function userDto(role, staff, store, lastLoginAt, franchise) {
     const p = staff.personalDetails || {};
-    return {
+    const dto = {
         fullName: staff.name, email: staff.email, phone: staff.phone, gender: p.gender || '', dateOfBirth: p.dateOfBirth || '', address: p.address || '',
         employeeId: staff.employeeCode, designation: DESIGNATION[role], role: ROLE_KEY[role],
         storeName: store?.storeName || staff.storeName || '', joiningDate: iso(staff.joinedDate), status: staff.status, lastLogin: iso(lastLoginAt),
-        profileImage: staff.profileImage && !/placeholder/.test(staff.profileImage) ? staff.profileImage : '', reportingManager: staff.reportingManager || '',
+        profileImage: staff.profileImage && !/placeholder/.test(staff.profileImage) ? staff.profileImage : '',
+        // the person a store manager reports to is the franchise admin who owns the store (unless one was saved on the record)
+        reportingManager: staff.reportingManager || franchise?.ownerName || franchise?.name || '',
         emergencyContact: { name: p.emergencyContactName || '', phone: p.emergencyContact || '', relation: p.emergencyContactRelation || '' },
     };
+    const have = { ...dto, emergencyName: dto.emergencyContact.name, emergencyPhone: dto.emergencyContact.phone, emergencyRelation: dto.emergencyContact.relation };
+    dto.missingFields = REQUIRED.filter(([k]) => !String(have[k] || '').trim()).map(([, label]) => label);
+    return dto;
 }
 
 const prefsOf = (staff) => ({ ...PREF_DEFAULTS, ...(staff.notificationPrefs?.toObject?.() ?? staff.notificationPrefs ?? {}) });
@@ -106,6 +118,26 @@ export async function performance(user) {
     const done = tasks.filter((t) => t.status === 'completed');
     const minutes = done.filter((t) => t.startedAt && t.completedAt).map((t) => (new Date(t.completedAt) - new Date(t.startedAt)) / 60000).filter((m) => m >= 0);
     const avg = minutes.length ? round1(minutes.reduce((a, b) => a + b, 0) / minutes.length) : 0;
+    // Real store numbers for the last 30 days (the Performance tab shows these, nothing is made up)
+    const pct = (a, b) => (b ? Math.round((a / b) * 100) : null);
+    const [money, kitchen, tix, byWeek] = await Promise.all([
+        FoodOrder.aggregate([{ $match: { storeId, orderStatus: 'delivered', createdAt: { $gte: since } } }, { $group: { _id: null, revenue: { $sum: '$pricing.total' }, count: { $sum: 1 }, staffed: { $sum: { $cond: [{ $gt: [{ $size: { $ifNull: ['$kitchen.crew', []] } }, 0] }, 1, 0] } } } }]),
+        FoodOrder.find({ storeId, createdAt: { $gte: since }, 'kitchen.readyAt': { $ne: null }, 'kitchen.expectedReadyAt': { $ne: null } }).select('kitchen.readyAt kitchen.expectedReadyAt').lean(),
+        FoodSupportTicket.aggregate([{ $match: { storeId, createdAt: { $gte: since } } }, { $group: { _id: '$status', n: { $sum: 1 } } }]),
+        FoodOrder.find({ storeId, createdAt: { $gte: daysAgo(34) } }).select('createdAt').lean(),
+    ]);
+    const [cancelledCount, ratingCount] = await Promise.all([
+        FoodOrder.countDocuments({ storeId, orderStatus: 'cancelled', createdAt: { $gte: since } }),
+        FoodOrder.countDocuments({ storeId, 'ratings.store.rating': { $gte: 1 }, 'ratings.store.ratedAt': { $gte: since } }),
+    ]);
+    const delivered = money[0]?.count || 0;
+    const onTime = kitchen.filter((o) => new Date(o.kitchen.readyAt) <= new Date(o.kitchen.expectedReadyAt)).length;
+    const ticketTotal = tix.reduce((n, r) => n + r.n, 0);
+    const ticketResolved = tix.filter((r) => r._id === 'resolved').reduce((n, r) => n + r.n, 0);
+    const weekly = [4, 3, 2, 1, 0].map((w) => {
+        const to = daysAgo(w * 7 - 1); const from = daysAgo(w * 7 + 6);
+        return { week: w === 0 ? 'This week' : `${w}w ago`, orders: byWeek.filter((x) => x.createdAt >= from && (w === 0 || x.createdAt < to)).length };
+    });
     const years = staff.joinedDate ? round1((Date.now() - new Date(staff.joinedDate).getTime()) / (365.25 * 86400000)) : 0;
     return {
         ordersManaged: role === 'STORE_MANAGER' ? orders : 0,
@@ -117,6 +149,14 @@ export async function performance(user) {
         ordersPrepared: done.length,
         avgPizzaTime: avg ? `${avg} mins` : 'N/A',
         personalRating: 0,
+        revenueManaged: Math.round((money[0]?.revenue || 0) * 100) / 100,
+        deliveredOrders: delivered,
+        ratingCount,
+        onTimeRate: pct(onTime, kitchen.length),
+        completionRate: pct(delivered, delivered + cancelledCount),
+        complaintResolutionRate: pct(ticketResolved, ticketTotal),
+        staffAssignedRate: pct(money[0]?.staffed || 0, delivered),
+        weeklyOrders: weekly,
     };
 }
 
@@ -155,7 +195,7 @@ async function todaysHours(storeId) {
 export async function getProfile(user, refreshToken) {
     const { role, staff } = await ownRecord(user);
     const [store, account, attendance, perf, activities, sessions] = await Promise.all([
-        FoodStore.findById(toId(user.storeId)).select('storeName address').lean(),
+        FoodStore.findById(toId(user.storeId)).select('storeName address franchiseId').lean(),
         User.findById(toId(user.userId)).select('lastLoginAt').lean(),
         profileAttendance(user),
         performance(user),
@@ -163,9 +203,10 @@ export async function getProfile(user, refreshToken) {
         listSessions(user, refreshToken),
     ]);
     const address = store?.address;
+    const franchise = store?.franchiseId ? await FoodFranchise.findById(store.franchiseId).select('name ownerName').lean() : null;
     const { openingTime, closingTime } = await todaysHours(user.storeId);
     return {
-        user: userDto(role, staff, store, account?.lastLoginAt),
+        user: userDto(role, staff, store, account?.lastLoginAt, franchise),
         store: {
             name: store?.storeName || staff.storeName || '',
             address: typeof address === 'string' ? address : [address?.line1, address?.city, address?.state, address?.pincode].filter(Boolean).join(', '),
@@ -207,8 +248,9 @@ export async function updatePersonal(user, body) {
     staff.markModified('personalDetails');
     await account.save();
     await staff.save();
-    const store = await FoodStore.findById(toId(user.storeId)).select('storeName').lean();
-    return userDto(role, staff, store, account.lastLoginAt);
+    const store = await FoodStore.findById(toId(user.storeId)).select('storeName franchiseId').lean();
+    const franchise = store?.franchiseId ? await FoodFranchise.findById(store.franchiseId).select('name ownerName').lean() : null;
+    return userDto(role, staff, store, account.lastLoginAt, franchise);
 }
 
 /**
@@ -242,6 +284,11 @@ export async function uploadPhoto(user, file, upload = uploadImageBuffer) {
     await staff.save();
     await Profile.updateOne({ userId: toId(user.userId) }, { $set: { profilePhoto: url } });
     return { profileImage: url };
+}
+
+export async function notifications(user) {
+    const { staff } = await ownRecord(user);
+    return prefsOf(staff);
 }
 
 export async function updateNotifications(user, body) {

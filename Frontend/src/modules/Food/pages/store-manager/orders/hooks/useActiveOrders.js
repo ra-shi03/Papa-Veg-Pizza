@@ -40,14 +40,14 @@ export function useUpdateKitchenStage() {
   });
 }
 
-// The store manager assigns kitchen staff to a station.
+// The store manager puts staff on an order (a list of people, no stations).
 export function useAssignStaff() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ orderId, role, staffId }) => storeOrdersApi.assignStaff(orderId, { staffId, role }),
+    mutationFn: ({ orderId, staffIds }) => storeOrdersApi.assignStaff(orderId, { staffIds }),
     onSuccess: () => {
       refreshKitchen(queryClient);
-      toast.success("Kitchen staff assigned successfully");
+      toast.success("Staff assigned to the order");
     },
     onError: (err) => toast.error("Failed to assign staff: " + apiErrorMessage(err)),
   });
@@ -77,16 +77,16 @@ export function usePauseOrder() {
   });
 }
 
-// Marks the order packed and ready; it then shows under Ready Orders and goes to dispatch.
+// Confirms the order (needs staff on it); it then shows under Ready Orders and goes to the delivery partner.
 export function useMarkReady() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId }) => storeOrdersApi.stage(orderId, "ready"),
     onSuccess: () => {
       refreshKitchen(queryClient);
-      toast.success("Order marked as ready and sent to dispatch!");
+      toast.success("Order confirmed and sent to dispatch!");
     },
-    onError: (err) => toast.error("Failed to mark order ready: " + apiErrorMessage(err)),
+    onError: (err) => toast.error("Could not confirm the order: " + apiErrorMessage(err)),
   });
 }
 
