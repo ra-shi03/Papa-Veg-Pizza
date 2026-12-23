@@ -39,6 +39,7 @@ const RedirectToFood = () => {
 
 // const MasterLandingPage = lazy(() => import('./MasterLandingPage'))
 const WelcomeScreen = lazy(() => import('../modules/Food/pages/user/WelcomeScreen'))
+const LandingPage = lazy(() => import('../modules/Landing/LandingPage'))
 const FranchiseAdminRouter = lazy(() => import('../modules/Food/pages/franchise-admin/routes/FranchiseAdminRouter'))
 const SuperAdminRouter = lazy(() => import('../modules/Food/pages/superadmin/routes/SuperAdminRouter'))
 const StoreManagerRouter = lazy(() => import('../modules/Food/pages/store-manager/routes/StoreManagerRouter'))
@@ -47,6 +48,15 @@ const SuperAdminLogin = lazy(() => import('../modules/Food/pages/superadmin/auth
 const StoreLogin = lazy(() => import('../modules/Food/pages/store-manager/auth/StoreLogin'))
 const FranchiseAdminLogin = lazy(() => import('../modules/Food/pages/franchise-admin/auth/AdminLogin'))
 
+
+// papavegpizza.com opens the public landing page. The app shells (Flutter / React Native / Android webview) keep
+// going straight to the welcome screen, as before.
+const isNativeShell = () => {
+  if (typeof window === 'undefined') return false
+  const ua = String(window.navigator?.userAgent || '').toLowerCase()
+  return Boolean(window.flutter_inappwebview) || Boolean(window.ReactNativeWebView) || window.location.protocol === 'file:' || ua.includes(' wv') || ua.includes('; wv')
+}
+const RootPage = ({ page = 'home' }) => (isNativeShell() ? <Navigate to="/welcome" replace /> : <LandingPage key={page} page={page} />)
 
 export function AppRoutes() {
   const location = useLocation()
@@ -139,7 +149,10 @@ export function AppRoutes() {
         <Route path="/welcome" element={<Suspense fallback={<PageLoader />}><WelcomeScreen /></Suspense>} />
 
         {/* Handle root and other paths via FoodAppWrapper */}
-        <Route path="/" element={<Navigate to="/welcome" replace />} />
+        <Route path="/" element={<RootPage />} />
+        <Route path="/terms" element={<RootPage page="terms" />} />
+        <Route path="/privacy" element={<RootPage page="privacy" />} />
+        <Route path="/contact" element={<RootPage page="contact" />} />
         <Route path="/*" element={<FoodAppWrapper />} />
       </Routes>
     </Suspense>

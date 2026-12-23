@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
 import { Tag, Sparkles, ChevronRight, Lock, Check, Info } from "lucide-react"
-import { userAPI } from "@food/api"
 import { offerDiscount, offerLocked, offerLockText } from "./cartHelpers"
+import { userAPI } from "@food/api"
 
 /** Offers sorted for the cart: usable ones first (biggest saving first), then closest to unlock. */
 export function rankOffers(offers, subtotal) {
@@ -414,6 +414,74 @@ export function CheesyRewardsCard({ subtotal = 0, ui, onAddItems, isDarkMode }) 
           </button>
         )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * A Cheesy Rewards code applied in the cart: the free pizza is added to the order at no charge.
+ * The customer types the 6-digit code, or taps one of their unused codes (made on the Rewards page).
+ * The server checks the code (own, unused, not expired) when it prices the cart and when the order is placed.
+ */
+export function RewardCodeCard({ appliedCode, rewardLine, onApply, onRemove, ui }) {
+  const [codes, setCodes] = useState([])
+  const [typed, setTyped] = useState("")
+  useEffect(() => {
+    let on = true
+    userAPI.getMyRedemptions()
+      .then((res) => { if (on) setCodes((res?.data?.data?.redemptions || []).filter((r) => r.status === "PENDING" && new Date(r.expiresAt) > new Date())) })
+      .catch(() => {})
+    return () => { on = false }
+  }, [appliedCode])
+
+  const mine = codes.find((c) => c.code === appliedCode)
+  const freeName = rewardLine?.name || mine?.product?.name
+  const apply = (code) => { if (/^\d{6}$/.test(code)) { onApply(code); setTyped("") } }
+
+  // Only for a customer who has redeemed points and holds an unused code (or has one applied); nobody else sees this box
+  if (!appliedCode && codes.length === 0) return null
+
+  return (
+    <div className="rounded-2xl border p-4 shadow-sm text-left" style={{ backgroundColor: ui.card, borderColor: ui.line }}>
+      <span className="text-[14px] font-extrabold" style={{ color: ui.text }}>Free pizza reward code</span>
+      {appliedCode ? (
+        <div className="mt-2 flex items-center justify-between gap-3">
+          <p className="text-xs flex-1 min-w-0" style={{ color: ui.text }}>
+            <span className="text-[#16a34a] font-bold">Code {appliedCode} applied</span>
+            {freeName ? <> - {freeName}{rewardLine ? " (Reward)" : ""} is free on this order</> : null}
+          </p>
+          <button type="button" onClick={onRemove}
+            className="shrink-0 px-3 py-1.5 rounded-lg text-xs font-bold border border-[#E53935] text-[#E53935] bg-transparent cursor-pointer active:scale-95">
+            Remove
+          </button>
+        </div>
+      ) : (
+        <div className="mt-2 space-y-2">
+          <div className="flex items-center gap-2">
+            <input
+              inputMode="numeric" maxLength={6} placeholder="6-digit reward code" aria-label="Reward code" value={typed}
+              onChange={(e) => setTyped(e.target.value.replace(/\D/g, "").slice(0, 6))}
+              className="flex-1 min-w-0 h-10 px-3 rounded-lg border text-sm tracking-widest bg-transparent"
+              style={{ borderColor: ui.line, color: ui.text }}
+            />
+            <button type="button" disabled={typed.length !== 6} onClick={() => apply(typed)}
+              className="shrink-0 px-4 h-10 rounded-lg text-xs font-bold bg-[#E53935] text-white disabled:opacity-40 cursor-pointer active:scale-95">
+              Apply
+            </button>
+          </div>
+          {codes.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {codes.map((c) => (
+                <button key={c.id} type="button" onClick={() => apply(c.code)}
+                  className="px-3 py-1.5 rounded-full text-xs border cursor-pointer bg-transparent" style={{ borderColor: ui.line, color: ui.text }}>
+                  <b className="tracking-widest">{c.code}</b> - {c.product?.name}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] m-0" style={{ color: ui.muted }}>Tap your code above or type it in. A code works once, for 24 hours.</p>
+        </div>
+      )}
     </div>
   )
 }

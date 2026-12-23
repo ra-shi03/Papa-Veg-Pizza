@@ -261,6 +261,9 @@ const kitchenSchema = new mongoose.Schema(
             default: 'pending'
         },
         supervisor: { type: kitchenPersonSchema, default: undefined },
+        // The staff the store manager put on this order (no stations: just the people who worked it). Orders from before
+        // this existed name their people in `staff` below, which is still read for them.
+        crew: { type: [kitchenPersonSchema], default: [] },
         staff: {
             pizza_chef: { type: kitchenPersonSchema, default: undefined },
             baking_chef: { type: kitchenPersonSchema, default: undefined },

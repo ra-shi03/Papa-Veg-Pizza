@@ -7,6 +7,7 @@ import { RewardRedemption } from '../models/rewardRedemption.model.js';
 import { RewardConfig } from '../../admin/models/rewardConfig.model.js';
 import { getRewardRules } from './rewards.service.js';
 import { FoodUser } from '../../../../core/users/user.model.js';
+import { FoodOrder } from '../../orders/models/order.model.js';
 import { logger } from '../../../../utils/logger.js';
 
 // Redeeming Cheesy Rewards points for a free item (docs: Super Admin > Rewards sets the items and the points each costs).
@@ -155,8 +156,14 @@ export async function lookupByCode(code) {
     const row = await RewardRedemption.findOne({ code: String(code) }).lean();
     if (!row) throw new NotFoundError('This code was not found.');
     const user = await FoodUser.findById(row.userId).select('name mobile phone').lean();
+    // Many customers never fill in a profile name: the name they gave on their orders is the next best
+    let name = String(user?.name || '').trim();
+    if (!name) {
+        const lastOrder = await FoodOrder.findOne({ userId: row.userId, customerName: { $exists: true, $ne: '' } }).sort({ createdAt: -1 }).select('customerName').lean();
+        name = String(lastOrder?.customerName || '').trim();
+    }
     const [withStore] = await withStoreNames([shape(row)]);
-    return { ...withStore, customer: { id: String(row.userId), name: user?.name || '', phone: user?.mobile || user?.phone || '' } };
+    return { ...withStore, customer: { id: String(row.userId), name, phone: user?.mobile || user?.phone || '' } };
 }
 
 /** The store hands over the item: the code is used once. */

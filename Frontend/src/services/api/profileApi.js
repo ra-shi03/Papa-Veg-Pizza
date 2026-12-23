@@ -107,6 +107,16 @@ export const profileApi = {
     }
   },
 
+  // GET /api/profile/notifications: just the switches (the top bar reads them to hide alerts that are switched off)
+  getNotifications: async () => {
+    try {
+      const res = await adminClient.get("/profile/notifications");
+      return res.data;
+    } catch (err) {
+      return failed(err, "Could not load notification preferences.");
+    }
+  },
+
   // PUT /api/profile/notifications
   updateNotifications: async (notifications) => {
     try {

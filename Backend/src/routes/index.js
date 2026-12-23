@@ -32,7 +32,8 @@ import kitchenStaffRoutes from '../modules/food/store/routes/kitchenStaff.routes
 import storeBulkOrdersRoutes from '../modules/food/store/routes/storeBulkOrders.routes.js';
 import franchiseBulkOrdersRoutes from '../modules/food/franchise/routes/franchiseBulkOrders.routes.js';
 import { optionalCustomer } from '../core/auth/optionalCustomer.js';
-import { bulkOrderLimiters } from '../middleware/rateLimit.js';
+import { bulkOrderLimiters, franchiseInquiryLimiters } from '../middleware/rateLimit.js';
+import { createFranchiseInquiry, listFranchiseInquiries, updateFranchiseInquiry, deleteFranchiseInquiry } from '../modules/food/franchiseInquiry/controllers/franchiseInquiry.controller.js';
 import storeRewardsRoutes from '../modules/food/store/routes/storeRewards.routes.js';
 import franchiseRefundsRoutes from '../modules/food/franchise/routes/franchiseRefunds.routes.js';
 import franchiseOverviewRoutes from '../modules/food/franchise/routes/franchiseOverview.routes.js';
@@ -247,6 +248,12 @@ router.get(['/v1/food/orders/methods', '/v1/orders/methods', '/v1/food/order-met
 // Public Bulk Order routes (No Auth Required)
 router.post(['/v1/food/bulk-order/inquiry', '/v1/bulk-order/inquiry'], optionalCustomer, ...bulkOrderLimiters, submitInquiryPublic);
 router.get(['/v1/food/bulk-order/config', '/v1/bulk-order/config'], getConfigPublic);
+
+// "Buy a franchise" requests from the public website: anyone can send one, only the super admin reads and handles them
+router.post(['/v1/food/franchise-inquiry', '/v1/franchise-inquiry'], ...franchiseInquiryLimiters, createFranchiseInquiry);
+router.get('/v1/food/admin/franchise-inquiries', authMiddleware, requireSuperAdmin, listFranchiseInquiries);
+router.patch('/v1/food/admin/franchise-inquiries/:id', authMiddleware, requireSuperAdmin, updateFranchiseInquiry);
+router.delete('/v1/food/admin/franchise-inquiries/:id', authMiddleware, requireSuperAdmin, deleteFranchiseInquiry);
 
 // Admin Bulk Order routes (platform-wide: super admin only; requireRoles('ADMIN') would also let franchise admins in)
 router.get(['/v1/food/admin/bulk-orders', '/v1/admin/bulk-orders'], authMiddleware, requireSuperAdmin, listInquiriesAdmin);

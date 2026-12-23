@@ -566,6 +566,10 @@ export const adminAPI = {
   toggleCommissionRuleStatus: (id, status) =>
     adminClient.patch(`/food/admin/delivery/commission-rules/${String(id)}/status`, { status: Boolean(status) }),
 
+  /** Reward orders: free pizzas taken with Cheesy Rewards points. Franchise admin: own stores; super admin: all, ?franchiseId= to narrow. */
+  getRewardOrders: (params = {}) =>
+    adminClient.get("/food/admin/reward-orders", { params }),
+
   /** Fee Settings (admin) */
   getFeeSettings: () =>
     adminClient.get("/food/admin/fee-settings"),

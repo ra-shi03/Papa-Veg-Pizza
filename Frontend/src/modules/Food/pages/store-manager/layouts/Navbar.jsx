@@ -8,6 +8,7 @@ import { storeOperationsSidebarMenu } from "./storeOperationsSidebarMenu"
 import { useSystemTheme } from "@/shared/utils/themeSync"
 import { adminAPI } from "@food/api"
 import apiClient from "@/services/api/axios"
+import { profileApi } from "@food/api"
 
 // Store manager top bar (Jharkhand Rasoi admin header): maintenance status, search over the pages this role can
 // open, the store's low-stock alerts, the store open / closed switch, and the profile menu.
@@ -85,6 +86,8 @@ export default function Navbar({ onToggleSidebar, role }) {
       ]}
       loadAlerts={async () => {
         // Notices the super admin sent to stores (Broadcast Notification) come first, then low-stock alerts
+        // Profile > Notifications: a switched-off kind of alert stays out of the bell
+        const prefs = await profileApi.getNotifications().then((r) => r?.data || {}).catch(() => ({}))
         const [stock, inbox] = await Promise.allSettled([
           apiClient.get("/store/dashboard/inventory-alerts"),
           apiClient.get("/food/notifications/inbox", { params: { page: 1, limit: 10 }, contextModule: "admin" }),
@@ -93,7 +96,7 @@ export default function Navbar({ onToggleSidebar, role }) {
           .filter((n) => Date.now() - new Date(n.createdAt).getTime() < 3 * 24 * 3600 * 1000) // a notice stays in the bell for 3 days
           .map((n) => ({ id: `n-${n._id}`, title: n.title, detail: n.message, tag: "notice", critical: false }))
         const res = stock.status === "fulfilled" ? stock.value : null
-        const list = res?.data?.data?.lowStock || res?.data?.lowStock || []
+        const list = prefs.inventoryAlerts === false ? [] : res?.data?.data?.lowStock || res?.data?.lowStock || []
         return [
           ...notices,
           ...list.map((a) => ({

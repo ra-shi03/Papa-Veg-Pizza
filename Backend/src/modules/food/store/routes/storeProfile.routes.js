@@ -15,6 +15,7 @@ storeProfileRouter.post('/photo', safeUpload('image', 'file'), c.uploadPhoto);  
 storeProfileRouter.get('/permissions', c.getPermissions);
 storeProfileRouter.get('/performance', c.getPerformance);
 storeProfileRouter.get('/attendance', c.getAttendance);
+storeProfileRouter.get('/notifications', c.getNotifications);
 storeProfileRouter.put('/notifications', c.updateNotifications);
 storeProfileRouter.get('/activity-logs', c.getActivityLogs);
 storeProfileRouter.delete('/sessions', c.deleteSessions);       // ?scope=other|all

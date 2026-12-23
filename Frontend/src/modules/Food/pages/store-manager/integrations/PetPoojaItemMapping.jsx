@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
-import { Download, Loader2, Search, Wand2 } from "lucide-react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { Check, ChevronDown, Download, Loader2, Search, Wand2 } from "lucide-react"
 import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
 
@@ -18,6 +18,54 @@ const STATUS = {
 }
 const STATUS_TEXT = { mapped: "Mapped", unmapped: "Not mapped", missing: "Not in Pet Pooja menu" }
 const KIND_TEXT = { product: "Item", combo: "Combo", addon: "Add-on" }
+
+// A dropdown you can type in: Pet Pooja menus have hundreds of items, so the plain list is too long to scroll.
+function MapPicker({ value, onChange, options, disabled, missing }) {
+  const [open, setOpen] = useState(false)
+  const [text, setText] = useState("")
+  const box = useRef(null)
+  useEffect(() => {
+    if (!open) return undefined
+    const away = (e) => { if (box.current && !box.current.contains(e.target)) setOpen(false) }
+    document.addEventListener("mousedown", away)
+    return () => document.removeEventListener("mousedown", away)
+  }, [open])
+  const all = useMemo(() => (missing ? [{ value: missing, label: `${missing} (no longer in the menu)`, active: true }, ...options] : options), [options, missing])
+  const current = all.find((o) => o.value === value)
+  const needle = text.trim().toLowerCase()
+  const list = needle ? all.filter((o) => String(o.label).toLowerCase().includes(needle)) : all
+  const pick = (v) => { onChange(v); setOpen(false); setText("") }
+  return (
+    <div ref={box} className="relative flex-1">
+      <button type="button" disabled={disabled} onClick={() => setOpen((o) => !o)}
+        className="w-full h-9 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950 text-xs font-semibold text-left flex items-center justify-between gap-2 outline-none focus:border-[var(--primary)] disabled:opacity-50 cursor-pointer">
+        <span className={`truncate ${value ? "" : "text-zinc-400"}`}>{value ? (current ? `${current.label}${current.active ? "" : " (off in Pet Pooja)"}` : value) : "— Not mapped —"}</span>
+        <ChevronDown size={14} className="shrink-0 text-zinc-400" />
+      </button>
+      {open && (
+        <div className="absolute z-30 left-0 right-0 mt-1 rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-zinc-900 shadow-xl">
+          <label className="flex items-center gap-2 px-3 py-2 border-b border-zinc-100 dark:border-zinc-800">
+            <Search size={13} className="text-zinc-400" />
+            <input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="Search Pet Pooja items"
+              onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); if (e.key === "Enter" && list[0]) pick(list[0].value) }}
+              className="bg-transparent outline-none text-xs w-full" />
+          </label>
+          <div className="max-h-64 overflow-y-auto py-1">
+            <button type="button" onClick={() => pick("")} className="w-full text-left px-3 py-1.5 text-xs text-zinc-500 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer">— Not mapped —</button>
+            {list.map((o) => (
+              <button key={o.value} type="button" onClick={() => pick(o.value)}
+                className={`w-full text-left px-3 py-1.5 text-xs font-medium flex items-center justify-between gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer ${o.value === value ? "text-[var(--primary)] font-bold" : ""}`}>
+                <span className="truncate">{o.label}{o.active ? "" : " (off in Pet Pooja)"}</span>
+                {o.value === value && <Check size={13} className="shrink-0" />}
+              </button>
+            ))}
+            {list.length === 0 && <p className="px-3 py-3 text-xs text-zinc-500">No item matches "{text}".</p>}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function PetPoojaItemMapping() {
   const [d, setD] = useState(null)
@@ -125,18 +173,14 @@ export default function PetPoojaItemMapping() {
                     </span>
                   </p>
                 </div>
-                <select value={value} disabled={!d.menu}
-                  onChange={(e) => setEdits((x) => {
+                <MapPicker value={value} disabled={!d.menu} options={opts}
+                  missing={r.status === "missing" && edits[r.key] === undefined ? r.value : ""}
+                  onChange={(v) => setEdits((x) => {
                     const next = { ...x }
-                    if (e.target.value === r.value) delete next[r.key]
-                    else next[r.key] = e.target.value
+                    if (v === r.value) delete next[r.key]
+                    else next[r.key] = v
                     return next
-                  })}
-                  className="flex-1 h-9 px-2 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/60 dark:bg-zinc-950 text-xs font-semibold outline-none focus:border-[var(--primary)] disabled:opacity-50">
-                  <option value="">— Not mapped —</option>
-                  {r.status === "missing" && edits[r.key] === undefined && <option value={r.value}>{r.value} (no longer in the menu)</option>}
-                  {opts.map((o) => <option key={o.value} value={o.value}>{o.label}{o.active ? "" : " (off in Pet Pooja)"}</option>)}
-                </select>
+                  })} />
               </div>
             )
           })}

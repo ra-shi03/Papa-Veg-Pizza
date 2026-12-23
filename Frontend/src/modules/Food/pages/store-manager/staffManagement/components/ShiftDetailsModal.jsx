@@ -259,7 +259,7 @@ export default function ShiftDetailsModal({ isOpen, onClose, shiftId, onViewStaf
                               <p className="font-extrabold text-slate-900 dark:text-white text-xs flex items-center gap-1.5">
                                 {staff.fullName}
                                 <span className={`text-[8px] font-black uppercase px-2 py-0.5 rounded border ${getRoleBadgeStyle(staff.role)}`}>
-                                  {staff.role}
+                                  Kitchen Staff
                                 </span>
                               </p>
                               <p className="text-[9px] text-zinc-450 font-bold uppercase mt-0.5">Code: {staff.employeeCode} • {staff.experience} Years Exp</p>

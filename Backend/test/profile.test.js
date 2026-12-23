@@ -94,6 +94,17 @@ describe('view profile', () => {
         assert.deepEqual(d.notifications, { orderAlerts: true, inventoryAlerts: true, shiftAlerts: false, complaintAlerts: true, dailyReports: true, smsAlerts: false, pushNotifications: true });
         assert.equal(JSON.stringify(d).includes('password'), false, 'no password material anywhere');
     });
+    test('the profile lists what is still empty, and the reporting manager is the franchise admin', async () => {
+        const d = ok(await call('GET', '/', A.managerToken));
+        assert.ok(Array.isArray(d.user.missingFields));
+        assert.ok(d.user.missingFields.includes('Gender') && d.user.missingFields.includes('Date of birth'));
+        assert.ok(!d.user.missingFields.includes('Full name') && !d.user.missingFields.includes('Phone number'));
+        assert.ok(d.user.reportingManager, 'reports to the franchise admin of the store');
+        const saved = ok(await call('PUT', '/personal', A.managerToken, {
+            gender: 'Male', dateOfBirth: '1990-05-01', address: '1 Test Road, Pune', emergencyContact: { name: 'Kin', phone: '9876543210', relation: 'Brother' },
+        }));
+        assert.deepEqual(saved.missingFields, ['Profile photo']);
+    });
     test('another store manager sees their own', async () => {
         const s = ok(await call('GET', '/', sup.token));
         assert.equal(s.user.fullName, 'Name psup');
@@ -296,6 +307,11 @@ describe('attendance, performance and activity (own data only)', () => {
         for (const k of ['ordersManaged', 'avgPrepTime', 'delayedOrders', 'customerComplaints', 'performanceRating', 'yearsOfService', 'ordersPrepared', 'avgPizzaTime', 'personalRating']) assert.ok(k in p, k);
         for (const k of ['ordersManaged', 'delayedOrders', 'customerComplaints', 'performanceRating', 'yearsOfService', 'ordersPrepared', 'personalRating']) assert.equal(typeof p[k], 'number', k);
         assert.equal(p.avgPrepTime, 'N/A', 'no finished tasks yet: not a made-up figure');
+        const real = ok(await call('GET', '/performance', A.managerToken));
+        for (const k of ['revenueManaged', 'deliveredOrders', 'ratingCount']) assert.equal(typeof real[k], 'number', k);
+        assert.equal(real.weeklyOrders.length, 5);
+        assert.equal(real.weeklyOrders.reduce((n, w) => n + w.orders, 0), 1, 'the one order shows in the weekly trend');
+        assert.equal(real.revenueManaged, 0, 'revenue counts delivered orders only');
         assert.equal(ok(await call('GET', '/performance', A.managerToken)).ordersManaged, 1, 'the manager sees the store\'s orders of the last 30 days (store A has one)');
         assert.equal(ok(await call('GET', '/performance', B.managerToken)).ordersManaged, 1);
     });
@@ -309,6 +325,17 @@ describe('notification settings', () => {
         const rec = await fx.models.StoreManager.findById(chef.staffId).lean();
         assert.equal(rec.status, 'Active');
         assert.equal(String(rec.storeId), chef.storeId);
+    });
+    test('GET /notifications returns the switches, and a switched-off kind of alert is not pushed to that manager', async () => {
+        const got = ok(await call('GET', '/notifications', chef.token));
+        assert.equal(got.orderAlerts, false);
+        const { storeManagerUserIds, prefKeyForType } = await import('../src/core/notifications/firebase.service.js');
+        assert.equal(prefKeyForType('new_order'), 'orderAlerts');
+        assert.equal(prefKeyForType('something_else'), null);
+        const all = (await storeManagerUserIds(chef.storeId)).map(String);
+        const orders = (await storeManagerUserIds(chef.storeId, 'orderAlerts')).map(String);
+        assert.ok(all.includes(String(chef.id)), 'still gets alerts that are not switched off');
+        assert.ok(!orders.includes(String(chef.id)), 'order alerts are off for them');
     });
     test('other people\'s settings are untouched; wrong types are refused', async () => {
         assert.equal(ok(await call('GET', '/', sup.token)).notifications.orderAlerts, true);

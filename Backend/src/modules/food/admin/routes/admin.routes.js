@@ -7,6 +7,7 @@ import * as superAdminDesk from '../services/superAdminDesk.service.js';
 import * as orderActions from '../services/adminOrderActions.service.js';
 import * as staffController from '../controllers/staff.controller.js';
 import * as complaintDesk from '../controllers/complaintDesk.controller.js';
+import * as rewardOrders from '../controllers/rewardOrders.controller.js';
 import * as riderApproval from '../controllers/riderApproval.controller.js';
 import * as foodApprovalController from '../controllers/foodApproval.controller.js';
 import * as addonsApprovalController from '../controllers/addonsApproval.controller.js';
@@ -93,6 +94,9 @@ router.post('/stores/complaints/desk/:id/resolve', complaintDesk.resolveComplain
 router.post('/stores/complaints/desk/:id/close', complaintDesk.closeComplaintDesk);
 router.post('/stores/complaints/desk/:id/notes', complaintDesk.addComplaintDeskNote);
 router.delete('/stores/complaints/desk/:id/notes/:noteId', complaintDesk.deleteComplaintDeskNote);
+
+// Reward orders: free pizzas taken with Cheesy Rewards points (at a store or online), by store and by franchise
+router.get('/reward-orders', rewardOrders.listRewardOrders);
 
 // ----- Delivery partners list: super admin sees all; a franchise admin sees only riders near / working for its own stores (read only) -----
 router.get('/delivery/partners', adminController.getDeliveryPartners);

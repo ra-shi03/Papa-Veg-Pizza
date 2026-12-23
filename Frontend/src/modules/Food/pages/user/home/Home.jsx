@@ -22,11 +22,9 @@ import RewardsWalletLoading from "@food/components/user/RewardsWalletLoading"
 import PreviousRewardsView from "../rewards/PreviousRewardsView"
 import { ChevronsUp, ChevronRight, ShoppingCart, X } from "lucide-react"
 import apiClient from "@/services/api/axios"
-import { couponStoreParams } from "@food/utils/savedLocation"
 import { userAPI } from "@food/api"
 import { applySystemTheme } from "@/shared/utils/themeSync"
 import { useAppConfig } from "@food/context/AppConfigContext"
-import { HomePageSkeleton } from "@food/components/ui/loading-skeletons"
 
 const DEFAULT_REWARD_TERMS = [
   "The Papa Veg Pizza Cheesy Rewards Loyalty Program (Loyalty Program) is being conducted by Papa Veg Pizza.",
@@ -137,26 +135,80 @@ export default function Home() {
   const [showTrainModal, setShowTrainModal] = useState(false)
 
   // Dynamic Bottom Nav State (Domino's 5-button bar configured by superadmin)
-  const [bottomNavItems, setBottomNavItems] = useState(null)
-  // The page shows a skeleton until the server's home settings have arrived (no stored copy is painted first)
-  const [homeReady, setHomeReady] = useState(false)
+  const [bottomNavItems, setBottomNavItems] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_home_config")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (Array.isArray(parsed?.bottomNav) && parsed.bottomNav.length > 0) {
+          return parsed.bottomNav
+        }
+      }
+    } catch (_) {}
+    return null
+  })
 
   // Dynamic Home Page Config (delivery time set by superadmin)
-  const [deliveryTime, setDeliveryTime] = useState(30)
-  const [deliveryLabel, setDeliveryLabel] = useState("mins")
+  const [deliveryTime, setDeliveryTime] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_home_config")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (parsed?.deliveryTimeMinutes) return parsed.deliveryTimeMinutes
+      }
+    } catch (_) { }
+    return 30
+  })
+  const [deliveryLabel, setDeliveryLabel] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_home_config")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (parsed?.deliveryTimeLabel) return parsed.deliveryTimeLabel
+      }
+    } catch (_) { }
+    return "mins"
+  })
 
-  const [promoText, setPromoText] = useState("LOWEST PRICES ONLY ON APP | FREE DELIVERY ABOVE ₹99")
+  const [promoText, setPromoText] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_home_config")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (parsed?.promoText) return parsed.promoText
+      }
+    } catch (_) { }
+    return "LOWEST PRICES ONLY ON APP | FREE DELIVERY ABOVE ₹99"
+  })
 
-  const [cravingHeading, setCravingHeading] = useState("What are you craving for?")
+  const [cravingHeading, setCravingHeading] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_home_config")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (parsed?.cravingHeading) return parsed.cravingHeading
+      }
+    } catch (_) { }
+    return "What are you craving for?"
+  })
 
-  const [deliveryCardData, setDeliveryCardData] = useState({
-    enabled: true,
-    title: 'Lowest Prices on Papa Veg Pizza App & Free Delivery',
-    subtitle: 'Add items worth ₹99 to get FREE delivery!',
-    iconType: 'animation',
-    iconUrl: '',
-    animationType: 'scooter',
-    link: '/user/menu'
+  const [deliveryCardData, setDeliveryCardData] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_home_config")
+      if (stored) {
+        const parsed = JSON.parse(stored)
+        if (parsed?.deliveryCard) return parsed.deliveryCard
+      }
+    } catch (_) { }
+    return {
+      enabled: true,
+      title: 'Lowest Prices on Papa Veg Pizza App & Free Delivery',
+      subtitle: 'Add items worth ₹99 to get FREE delivery!',
+      iconType: 'animation',
+      iconUrl: '',
+      animationType: 'scooter',
+      link: '/user/menu'
+    }
   })
 
   // Helper to strictly sort categories according to superadmin configuration
@@ -175,10 +227,35 @@ export default function Home() {
   };
 
   // Dynamic Banners State (Zero hardcoded banners)
-  const [banners, setBanners] = useState([]);
+  const [banners, setBanners] = useState(() => {
+    try {
+      const homeConfig = localStorage.getItem("pvp_home_config");
+      if (homeConfig) {
+        const parsed = JSON.parse(homeConfig);
+        if (Array.isArray(parsed.banners)) {
+          return parsed.banners.filter(
+            (b) => b._id !== "ban-01" && b._id !== "ban-02" && b.title !== "Paneer Volcano"
+          );
+        }
+      }
+    } catch (_) {}
+    return [];
+  });
 
   // Dynamic Offers State
-  const [offers, setOffers] = useState([])
+  const [offers, setOffers] = useState(() => {
+    try {
+      const homeConfig = localStorage.getItem("pvp_home_config")
+      if (homeConfig) {
+        const parsed = JSON.parse(homeConfig)
+        if (parsed.offers && Array.isArray(parsed.offers) && parsed.offers.length > 0) {
+          return parsed.offers
+        }
+      }
+    } catch (e) { }
+
+    return []
+  })
 
   // Superadmin Dynamic Coupons State
   // Only what the server publishes from Marketing > Coupons; no cached or built-in coupons.
@@ -198,7 +275,32 @@ export default function Home() {
   const [logoUrl, setLogoUrl] = useState(() => localStorage.getItem("sa_logo") || logoNew)
 
   // Dynamic Categories State
-  const [categories, setCategories] = useState([])
+  const [categories, setCategories] = useState(() => {
+    try {
+      const stored = localStorage.getItem("pvp_categories");
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          const activeCats = parsed.filter(c => c.status !== "Inactive" && (c.type === "Category" || !c.type));
+          const sorted = sortCategoriesBySuperadmin(activeCats);
+          return sorted.map(c => {
+            const labelRaw = c.label || c.name || "";
+            const slug = c.slug || labelRaw.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-");
+            return {
+              id: c.slug || slug,
+              _id: c._id || c.id,
+              slug: slug,
+              label: labelRaw,
+              icon: c.icon || c.image || 'local_pizza',
+              borderColor: c.borderColor || '',
+              sort: Number(c.sort !== undefined && c.sort !== null ? c.sort : (c.order !== undefined && c.order !== null ? c.order : 999))
+            };
+          });
+        }
+      }
+    } catch (_) {}
+    return [];
+  });
   
 
   // Dynamic Products State (100% Real Dynamic Data from Backend / Database)
@@ -333,6 +435,7 @@ export default function Home() {
           const validBanners = Array.isArray(data.banners)
             ? data.banners.filter((b) => b._id !== "ban-01" && b._id !== "ban-02" && b.title !== "Paneer Volcano")
             : [];
+          localStorage.setItem("pvp_home_config", JSON.stringify({ ...data, banners: validBanners }));
           setBanners(validBanners);
           if (Array.isArray(data.offers)) {
             setOffers(data.offers.length > 0 ? data.offers : [])
@@ -349,8 +452,6 @@ export default function Home() {
         }
       } catch (err) {
         console.warn("Failed to load home page dynamic config:", err)
-      } finally {
-        setHomeReady(true)
       }
     }
 
@@ -390,6 +491,19 @@ export default function Home() {
           }
         } catch (_) {
           productsFailed = true;
+        }
+
+        // 3. Fallback to localStorage if needed
+        if (fetchedCats.length === 0) {
+          try {
+            const stored = localStorage.getItem("pvp_categories");
+            if (stored) {
+              const parsed = JSON.parse(stored);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                fetchedCats = parsed;
+              }
+            }
+          } catch (_) {}
         }
 
         if (fetchedCats.length > 0) {
@@ -498,7 +612,7 @@ export default function Home() {
         return;
       }
       try {
-        const res = await apiClient.get('/settings/coupons/public', { params: couponStoreParams() });
+        const res = await apiClient.get('/settings/coupons/public');
         const list = res?.data?.data || res?.data;
         if (Array.isArray(list) && list.length > 0) {
           setCoupons(list);
@@ -641,17 +755,16 @@ export default function Home() {
   }
 
   const handleOpenCouponModal = (c) => {
-    // Only what the coupon says: no invented code, cap or end time.
-    const code = c.code || c.couponCode || "";
+    const code = c.code || c.couponCode || "PVPDEAL";
     const minOrder = c.minimumOrderAmount || c.minOrderValue || 0;
-    const val = Number(c.value || c.discountValue || 0);
+    const maxDiscount = c.maximumDiscount || c.maxDiscount || c.value || c.discountValue || 80;
+    const val = c.value || c.discountValue || 80;
     const isPercentage = c.couponType === "Percentage" || c.discountType === "percentage";
-    const maxDiscount = Number(c.maximumDiscount || c.maxDiscount || 0) || (isPercentage ? 0 : val);
-    const discountText = isPercentage ? (maxDiscount ? `${val}% (up to ₹${maxDiscount})` : `${val}%`) : `₹${val}`;
+    const discountText = isPercentage ? `${val}% (up to ₹${maxDiscount})` : `₹${val}`;
 
     setSelectedCouponDetails({
-      title: c.title || (isPercentage ? (maxDiscount ? `Get up to ₹${maxDiscount} Off` : `Get ${val}% Off`) : `Flat ₹${val} Off`),
-      subtitle: c.description || (minOrder > 0 ? `${discountText} off on orders worth ₹${minOrder} or more` : `${discountText} off`),
+      title: c.title || (isPercentage ? `Get up to ₹${maxDiscount} Off` : `Flat ₹${val} Off`),
+      subtitle: c.description || `Up to ₹${maxDiscount} Off on orders worth ₹${minOrder} or more`,
       couponCode: code,
       code: code,
       minOrderValue: minOrder,
@@ -659,8 +772,8 @@ export default function Home() {
       discountText: discountText,
       value: val,
       isPercentage: isPercentage,
-      validTill: c.endDate ? new Date(c.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : "",
-      isFirstOrderOnly: c.customerScope === 'first-time' || Boolean(c.isFirstOrderOnly),
+      validTill: c.endDate ? new Date(c.endDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : "Today 11:00 PM",
+      isFirstOrderOnly: Boolean(c.isFirstOrderOnly || (Array.isArray(c.customerSegments) && c.customerSegments.includes('New Customers'))),
       rawCoupon: c,
       actionType: 'apply_coupon',
       actionValue: code
@@ -742,10 +855,57 @@ export default function Home() {
       }
     }
 
+    const handleOffersSync = () => {
+      try {
+        const homeConfig = localStorage.getItem("pvp_home_config")
+        if (homeConfig) {
+          const parsed = JSON.parse(homeConfig)
+          if (parsed.offers && Array.isArray(parsed.offers) && parsed.offers.length > 0) {
+            setOffers(parsed.offers)
+            return
+          }
+        }
+      } catch (e) { }
+
+    }
+
     // handleOrderMethodsSync removed
 
     const handleBrandingSync = () => {
       setLogoUrl(localStorage.getItem("sa_logo") || logoNew)
+    }
+
+    const handleCategoriesSync = () => {
+      try {
+        const stored = localStorage.getItem("pvp_categories")
+        if (stored) {
+          const parsed = JSON.parse(stored)
+          if (parsed.length > 0) {
+            const activeCats = parsed.filter(c => c.status !== "Inactive" && (c.type === "Category" || !c.type));
+            const sortedCats = sortCategoriesBySuperadmin(activeCats);
+            const uniqueCatsMap = new Map();
+            sortedCats.forEach(c => {
+              const labelRaw = c.label || c.name;
+              if (!labelRaw) return;
+              const label = labelRaw.toLowerCase().split(' ').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ');
+              
+              if (!uniqueCatsMap.has(label)) {
+                const slug = c.slug || labelRaw.toLowerCase().trim().replace(/[^a-z0-9]+/g, "-");
+                uniqueCatsMap.set(label, {
+                  id: c.slug || slug,
+                  _id: c._id || c.id,
+                  slug: slug,
+                  label: label,
+                  icon: c.icon || c.image || 'local_pizza',
+                  borderColor: c.borderColor || '',
+                  sort: Number(c.sort !== undefined && c.sort !== null ? c.sort : (c.order !== undefined && c.order !== null ? c.order : 999))
+                });
+              }
+            });
+            setCategories(Array.from(uniqueCatsMap.values()));
+          }
+        }
+      } catch (e) { }
     }
 
     const handleHomeConfigSync = (e) => {
@@ -757,13 +917,19 @@ export default function Home() {
 
     window.addEventListener("franchise_banners_changed", handleBannersSync)
     window.addEventListener("pvp_banners_changed", handleBannersSync)
+    window.addEventListener("franchise_coupons_changed", handleOffersSync)
+    window.addEventListener("pvp_coupons_changed", handleOffersSync)
     window.addEventListener("systemThemeChanged", handleBrandingSync)
+    window.addEventListener("pvp_categories_changed", handleCategoriesSync)
     window.addEventListener("homePageConfigUpdated", handleHomeConfigSync)
 
     return () => {
       window.removeEventListener("franchise_banners_changed", handleBannersSync)
       window.removeEventListener("pvp_banners_changed", handleBannersSync)
+      window.removeEventListener("franchise_coupons_changed", handleOffersSync)
+      window.removeEventListener("pvp_coupons_changed", handleOffersSync)
       window.removeEventListener("systemThemeChanged", handleBrandingSync)
+      window.removeEventListener("pvp_categories_changed", handleCategoriesSync)
       window.removeEventListener("homePageConfigUpdated", handleHomeConfigSync)
     }
   }, [])
@@ -930,8 +1096,6 @@ export default function Home() {
     }
     return sum + (Number(qty) || 0);
   }, 0)
-
-  if (!homeReady) return <HomePageSkeleton />
 
   return (
     <div className={`min-h-screen flex justify-center transition-colors duration-300 ${isDarkMode ? "bg-[#0a0a0a]" : "bg-gray-100"}`}>
@@ -1184,12 +1348,10 @@ export default function Home() {
               >
                 {coupons.map((c) => {
                   const minOrder = c.minimumOrderAmount || c.minOrderValue || 0;
-                  const val = Number(c.value || c.discountValue || 0);
+                  const maxDiscount = c.maximumDiscount || c.maxDiscount || c.value || c.discountValue || 80;
                   const isPercentage = c.couponType === 'Percentage' || c.discountType === 'percentage';
-                  const maxDiscount = Number(c.maximumDiscount || c.maxDiscount || 0) || (isPercentage ? 0 : val);
-                  const saving = isPercentage ? (maxDiscount ? `Up to ₹${maxDiscount} Off` : `${val}% Off`) : `Flat ₹${val} Off`;
-                  const titleText = c.title || (isPercentage && maxDiscount ? `Get up to ₹${maxDiscount} Off` : saving);
-                  const subText = c.description || (minOrder > 0 ? `${saving} on orders worth ₹${minOrder} or more` : saving);
+                  const titleText = c.title || (isPercentage ? `Get up to ₹${maxDiscount} Off` : `Flat ₹${c.value || c.discountValue || maxDiscount} Off`);
+                  const subText = c.description || `Up to ₹${maxDiscount} Off on orders worth ₹${minOrder} or more`;
 
                   return (
                     <div
@@ -1406,12 +1568,12 @@ export default function Home() {
                 code: code,
                 couponCode: code,
                 title: offer.title,
-                value: offer.value || 0,
-                discountValue: offer.value || 0,
+                value: offer.value || offer.maxDiscount || 80,
+                discountValue: offer.value || offer.maxDiscount || 80,
                 discountType: offer.isPercentage ? 'percentage' : 'flat-price',
                 minOrder: offer.minOrderValue || 0,
                 minimumOrderAmount: offer.minOrderValue || 0,
-                maxDiscount: offer.maxDiscount || null
+                maxDiscount: offer.maxDiscount || 80
               };
               localStorage.setItem("pvp_applied_coupon", JSON.stringify(couponObj));
               localStorage.setItem("cart_applied_coupon", JSON.stringify(couponObj));

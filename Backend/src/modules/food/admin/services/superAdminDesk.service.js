@@ -95,11 +95,15 @@ export async function kitchenStaffList() {
     FoodOrder.aggregate([
       { $match: { orderStatus: 'delivered' } },
       // the staff record on newer orders, the User id on older ones
-      { $project: { who: [
-        { $ifNull: ['$kitchen.staff.pizza_chef.staffId', '$kitchen.staff.pizza_chef.userId'] },
-        { $ifNull: ['$kitchen.staff.baking_chef.staffId', '$kitchen.staff.baking_chef.userId'] },
-        { $ifNull: ['$kitchen.staff.packaging_staff.staffId', '$kitchen.staff.packaging_staff.userId'] },
-      ] } },
+      { $project: { who: { $concatArrays: [
+        [
+          { $ifNull: ['$kitchen.staff.pizza_chef.staffId', '$kitchen.staff.pizza_chef.userId'] },
+          { $ifNull: ['$kitchen.staff.baking_chef.staffId', '$kitchen.staff.baking_chef.userId'] },
+          { $ifNull: ['$kitchen.staff.packaging_staff.staffId', '$kitchen.staff.packaging_staff.userId'] },
+        ],
+        // the staff put on the order (no stations)
+        { $map: { input: { $ifNull: ['$kitchen.crew', []] }, as: 'c', in: { $ifNull: ['$$c.staffId', '$$c.userId'] } } },
+      ] } } },
       { $unwind: '$who' }, { $match: { who: { $ne: null } } }, { $group: { _id: { order: '$_id', who: '$who' } } },
       { $group: { _id: '$_id.who', n: { $sum: 1 } } },
     ]),

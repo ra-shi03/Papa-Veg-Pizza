@@ -36,7 +36,12 @@ const step = {
     complete: (id, body = {}, who = rider) => fx.call('PATCH', R(`${id}/complete`), who.token, { handoverPhotoUrl: 'https://example.com/proof.jpg', ...body }),
 };
 const storeAccept = (id) => fx.call('PATCH', `/v1/food/store/orders/${id}/accept`, A.managerToken, { estimatedPreparationTime: 15 });
-const stage = (id, s) => fx.call('PATCH', `/v1/food/store/orders/${id}/stage`, A.managerToken, { stage: s });   // the manager runs the kitchen here
+let crewMember;
+// the manager runs the kitchen here; confirming an order (ready) needs the staff who made it, so one is put on it first
+const stage = async (id, s) => {
+    if (s === 'ready') await fx.call('PATCH', `/v1/food/store/orders/${id}/assign-staff`, A.managerToken, { staffIds: [crewMember.id] });
+    return fx.call('PATCH', `/v1/food/store/orders/${id}/stage`, A.managerToken, { stage: s });
+};
 const assignRider = (id, who = rider) => fx.call('POST', '/v1/store/delivery/assign', A.managerToken, { orderId: id, riderId: who.id });
 
 /** What the customer sees (GET /food/orders/:id with their own token). */
@@ -78,6 +83,7 @@ before(async () => {
     const { Product } = await import('../src/modules/food/admin/models/product.model.js');
     ({ FoodTransaction } = await import('../src/modules/food/orders/models/foodTransaction.model.js'));
     pizza = await Product.create({ name: 'Margherita', categoryId: new mongoose.Types.ObjectId(), status: 'Active', sizes: [{ size: 'Regular', price: 200 }], price: 200 });
+    crewMember = await fx.staff('A', 'Cook', 'rfcrew');
     sup = await makeStaff('Kitchen Supervisor', 'rfsup');   // a legacy (removed) supervisor account: refused everywhere
     rider = await fx.partner();
     otherRider = await fx.partner();

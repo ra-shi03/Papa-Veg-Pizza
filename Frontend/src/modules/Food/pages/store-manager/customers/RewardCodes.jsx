@@ -1,7 +1,11 @@
 import React, { useState } from "react";
 import { Gift, Search, CheckCircle2, XCircle } from "lucide-react";
 import { toast } from "sonner";
+import RewardOrdersPanel from "@food/components/rewardOrders/RewardOrdersPanel";
+import apiClient from "@/services/api/axios";
 import { lookupRewardCode, useConfirmRewardCode, useCancelRewardCode, rewardCodeError } from "./hooks/useRewardCodes";
+
+const fetchRewardOrders = (params) => apiClient.get("/food/store/rewards/orders", { params }).then((res) => res?.data?.data);
 
 const fmt = (d) => (d ? new Date(d).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : "-");
 
@@ -62,6 +66,7 @@ export default function RewardCodes() {
   const status = found ? STATUS_TEXT[found.status] || { label: found.status, cls: "text-zinc-500" } : null;
 
   return (
+    <>
     <div className="max-w-xl mx-auto p-4 space-y-5">
       <div className="flex items-center gap-3">
         <Gift className="text-primary" size={22} />
@@ -127,5 +132,8 @@ export default function RewardCodes() {
         </div>
       )}
     </div>
+    {/* Every free pizza handed over here or added to this store's online orders */}
+    <RewardOrdersPanel fetcher={fetchRewardOrders} groupBy="none" title="Reward Orders of this store" />
+    </>
   );
 }

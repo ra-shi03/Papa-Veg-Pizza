@@ -1,5 +1,6 @@
 // ViewOrderDrawer.jsx
 import DeliveryProof from '@food/components/DeliveryProof';
+import OrderStaff from '@food/components/orders/OrderStaff';
 import React, { useState, useEffect } from 'react';
 import { 
   X, Info, User, Pizza, CreditCard, Store, Truck, Clock, 
@@ -201,6 +202,7 @@ export default function ViewOrderDrawer({
               {/* TAB 1: BASIC DETAILS */}
               {activeTab === 'basic' && (
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  <OrderStaff list={order.staff} className="md:col-span-2 lg:col-span-3" />
                   <div className="bg-white dark:bg-zinc-900 p-4 rounded-xl border border-zinc-205 dark:border-zinc-800 space-y-3 shadow-sm">
                     <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest">Metadata</h3>
                     <div className="space-y-2 text-xs font-semibold">

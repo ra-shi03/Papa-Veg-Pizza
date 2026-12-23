@@ -118,7 +118,16 @@ const menu = [
     label: "Support",
     items: [
       { label: "Customer Complaints", icon: ShieldAlert, path: "/customer-complaints" },
+      { label: "Reward Orders", icon: Gift, path: "/reward-orders" },
       { label: "Feedback & Reviews", icon: Star, path: "/feedback-reviews" },
+    ],
+  },
+  {
+    type: "section",
+    label: "Website",
+    items: [
+      { label: "Landing Page", icon: Globe, path: "/website/landing-page" },
+      { label: "Franchise Requests", icon: Store, path: "/website/franchise-requests" },
     ],
   },
   {

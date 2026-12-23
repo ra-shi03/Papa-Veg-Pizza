@@ -1458,9 +1458,22 @@ export async function getFeeSettings() {
     return { feeSettings: doc || null };
 }
 
-const EXTRA_FEE_FIELDS = ['handlingFee', 'cancellationFee', 'cancellationFreeMinutes', 'riderSearchRadiusKm'];
+const EXTRA_FEE_FIELDS = ['handlingFee', 'cancellationFee', 'cancellationFreeMinutes', 'riderSearchRadiusKm', 'perKmFee'];
+
+// Zone fee rows must point at real zones; the zone name is stored with the row so the list reads without a lookup.
+async function resolveZoneDeliveryFees(rows) {
+    if (!Array.isArray(rows) || !rows.length) return [];
+    const zones = await FoodZone.find({ _id: { $in: rows.map((r) => r.zoneId) } }).select('name zoneName').lean();
+    const byId = new Map(zones.map((z) => [String(z._id), z]));
+    return rows.map((r) => {
+        const z = byId.get(String(r.zoneId));
+        if (!z) throw new ValidationError('One of the zones for the delivery fee no longer exists');
+        return { zoneId: r.zoneId, zoneName: z.name || z.zoneName || '', baseFee: r.baseFee, perKmFee: r.perKmFee };
+    });
+}
 
 export async function upsertFeeSettings(body) {
+    if (body.zoneDeliveryFees !== undefined) body = { ...body, zoneDeliveryFees: await resolveZoneDeliveryFees(body.zoneDeliveryFees) };
     // Single active doc pattern: keep only one active record.
     const existing = await FoodFeeSettings.findOne({ isActive: true }).sort({ createdAt: -1 });
     if (existing) {
@@ -1471,6 +1484,7 @@ export async function upsertFeeSettings(body) {
         else if (body.deliveryFee !== undefined) $set.deliveryFee = body.deliveryFee;
 
         if (body.deliveryFeeRanges !== undefined) $set.deliveryFeeRanges = body.deliveryFeeRanges;
+        if (body.zoneDeliveryFees !== undefined) $set.zoneDeliveryFees = body.zoneDeliveryFees;
 
         if (body.freeDeliveryUpTo === null) $unset.freeDeliveryUpTo = 1;
         else if (body.freeDeliveryUpTo !== undefined) $set.freeDeliveryUpTo = body.freeDeliveryUpTo;
@@ -1507,6 +1521,7 @@ export async function upsertFeeSettings(body) {
 
     const payload = {
         deliveryFeeRanges: body.deliveryFeeRanges ?? [],
+        zoneDeliveryFees: body.zoneDeliveryFees ?? [],
         feeToggles: body.feeToggles ?? {},
         isActive: body.isActive !== false
     };

@@ -121,11 +121,11 @@ export default function PrintReceiptModal({ visible, onClose, order }) {
         </Button>
       ]}
     >
-      <div className="py-4 flex justify-center bg-muted rounded-2xl p-4 overflow-y-auto max-h-[60vh]">
+      <div className="py-4 flex justify-center items-start bg-muted rounded-2xl p-4 overflow-y-auto max-h-[60vh]">
         {/* Receipt Wrapper (Looks like real thermal paper) */}
         <div
           ref={receiptRef}
-          className="w-full max-w-[300px] bg-white text-zinc-900 p-5 shadow-lg border border-zinc-200 font-mono text-xs select-none"
+          className="w-full max-w-[300px] shrink-0 bg-white text-zinc-900 p-5 pb-8 shadow-lg border border-zinc-200 font-mono text-xs select-none"
           style={{ fontFamily: "'Courier New', Courier, monospace" }}
         >
           {/* Header */}

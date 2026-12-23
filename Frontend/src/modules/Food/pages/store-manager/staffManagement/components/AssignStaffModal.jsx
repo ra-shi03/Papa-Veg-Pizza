@@ -203,7 +203,7 @@ export default function AssignStaffModal({ isOpen, onClose, shiftId }) {
                               {staff.employeeCode}
                             </span>
                           </p>
-                          <p className="text-[9px] text-zinc-450 font-bold uppercase">{staff.role} • {staff.experience} Years Exp</p>
+                          <p className="text-[9px] text-zinc-450 font-bold uppercase">Kitchen Staff • {staff.experience} Years Exp</p>
                         </div>
                       </div>
 

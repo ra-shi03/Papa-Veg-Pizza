@@ -25,7 +25,7 @@ const placeReadyOrder = async (paymentMethod = 'cash') => {
     assert.equal(res.status, 201, JSON.stringify(res.body));
     const id = String(res.body.data.order._id);
     ok(await fx.call('PATCH', `/v1/food/store/orders/${id}/accept`, A.managerToken, { estimatedPreparationTime: 15 }));
-    for (const s of ['preparing', 'baking', 'packaging', 'ready']) ok(await fx.call('PATCH', `/v1/food/store/orders/${id}/stage`, A.managerToken, { stage: s }));
+    await fx.runKitchen(id);
     return id;
 };
 const recharge = (riderId, amount, purpose = 'wallet_recharge') => deposits().insertOne({

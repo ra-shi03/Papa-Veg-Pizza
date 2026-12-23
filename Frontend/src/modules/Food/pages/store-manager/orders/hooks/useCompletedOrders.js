@@ -29,12 +29,21 @@ export function useCompletedOrders(filters = {}) {
   const query = useQuery({
     queryKey: ["completedOrders", filters],
     queryFn: async () => {
-      let list = (await storeOrdersApi.list("completed", { search: filters.search })).filter((o) => inDateRange(o, filters));
+      // The customer's rating of the store on each order (feedback.store.rating); null until they rate it.
+      let list = (await storeOrdersApi.list("completed", { search: filters.search }))
+        .filter((o) => inDateRange(o, filters))
+        .map((o) => ({ ...o, customerRating: Number(o.feedback?.store?.rating) || null }));
       if (filters.paymentType && filters.paymentType !== "All") {
         list = list.filter((o) => o.paymentMethod.toLowerCase() === String(filters.paymentType).toLowerCase());
       }
 
+      if (filters.rating && filters.rating !== "All") {
+        list = list.filter((o) => o.customerRating === Number(filters.rating));
+      }
+
       const totalOrders = list.length;
+      const rated = list.filter((o) => o.customerRating);
+      const timed = list.filter((o) => Number(o.totalDuration) > 0);
       const totalRevenue = list.reduce((sum, o) => sum + o.grandTotal, 0);
       const page = parseInt(filters.page) || 1;
       const limit = parseInt(filters.limit) || 10;
@@ -43,8 +52,8 @@ export function useCompletedOrders(filters = {}) {
         totalOrders,
         totalRevenue,
         averageOrderValue: totalOrders ? Math.round(totalRevenue / totalOrders) : 0,
-        averageDeliveryTime: 0,
-        averageCustomerRating: 0,
+        averageDeliveryTime: timed.length ? Math.round(timed.reduce((sum, o) => sum + Number(o.totalDuration), 0) / timed.length) : 0,
+        averageCustomerRating: rated.length ? Math.round((rated.reduce((sum, o) => sum + o.customerRating, 0) / rated.length) * 10) / 10 : 0,
         highValueOrdersCount: list.filter((o) => o.grandTotal > 1000).length,
         pagination: { total: totalOrders, page, limit },
       };

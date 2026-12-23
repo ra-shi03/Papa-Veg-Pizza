@@ -64,6 +64,7 @@ export const franchiseAdminSidebarMenu = [
       { type: "link", label: "Customer Complaints", path: "/franchise-admin/customer-complaints", icon: "ShieldAlert" },
       { type: "link", label: "Reviews & Ratings", path: "/franchise-admin/reviews-ratings", icon: "Star" },
       { type: "link", label: "Loyalty Members", path: "/franchise-admin/loyalty-members", icon: "Trophy" },
+      { type: "link", label: "Reward Orders", path: "/franchise-admin/reward-orders", icon: "Gift" },
     ],
   },
   {

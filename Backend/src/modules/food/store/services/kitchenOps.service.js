@@ -279,7 +279,7 @@ export async function escalateOrder(user, orderId, { severity, reason, assignedT
 export async function reassignOrderStaff(user, orderId, { staffId } = {}) {
   const { order } = await findVisibleOrder(user, orderId);
   requireManager(user);   // assigning people is the store manager's
-  await assignStaff(user, orderId, { staffId });
+  await assignStaff(user, orderId, { staffId, station: true });
   return { orderId: String(order._id), staffId: String(staffId) };
 }
 

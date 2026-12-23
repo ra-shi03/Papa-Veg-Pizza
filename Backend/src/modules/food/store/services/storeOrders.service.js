@@ -12,7 +12,7 @@ import { FoodCoupon } from '../../settings/models/foodCoupon.model.js';
 import { FoodOfferUsage } from '../../admin/models/offerUsage.model.js';
 import { getIO, rooms } from '../../../../config/socket.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
-import { onDutyStaffIds, requirePresent } from './attendancePresence.js';
+import { onDutyStaffIds, assignableStaffIds, requirePresent } from './attendancePresence.js';
 
 // ---------------------------------------------------------------------------------------------
 // Roles & vocabulary
@@ -44,6 +44,24 @@ export const uiRoleOf = (title) => {
   if (t.includes('bak')) return 'baking_chef';
   if (t.includes('packag')) return 'packaging_staff';
   return 'pizza_chef';
+};
+
+/**
+ * Everyone who worked on the order, once each: the staff put on it (`kitchen.crew`), and for an order from before crews
+ * the people on its pizza / baking / packaging stations. [{ _id, name, assignedAt }]
+ */
+export const crewOf = (kitchen = {}) => {
+  const seen = new Set();
+  const out = [];
+  const add = (p) => {
+    const key = personKey(p);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push({ _id: key, name: p.name || '', assignedAt: p.assignedAt || null });
+  };
+  (kitchen.crew || []).forEach(add);
+  STAFF_SLOTS.forEach((slot) => add(kitchen.staff?.[slot]));
+  return out;
 };
 
 export const toObjectId = (id) => new mongoose.Types.ObjectId(String(id));
@@ -231,6 +249,8 @@ export const toOpsOrder = (order) => {
     kitchenNote: k.notes || '',
     isPaused: !!k.isPaused,
     pauseReason: k.pauseReason || '',
+    // the staff who worked this order (the store, franchise and super admin screens list them by name)
+    assignedStaffList: crewOf(k),
     assignedStaff: {
       pizza_chef: person(k.staff?.pizza_chef),
       baking_chef: person(k.staff?.baking_chef),
@@ -458,7 +478,10 @@ export async function listStoreOrders(user, query = {}) {
   if (query.assignedStaff && query.assignedStaff !== 'All' && mongoose.Types.ObjectId.isValid(query.assignedStaff)) {
     const who = toObjectId(query.assignedStaff);
     filter.$and = [...(filter.$and || []), {
-      $or: STAFF_SLOTS.flatMap((slot) => [{ [`kitchen.staff.${slot}.staffId`]: who }, { [`kitchen.staff.${slot}.userId`]: who }]),
+      $or: [
+        { 'kitchen.crew.staffId': who }, { 'kitchen.crew.userId': who },
+        ...STAFF_SLOTS.flatMap((slot) => [{ [`kitchen.staff.${slot}.staffId`]: who }, { [`kitchen.staff.${slot}.userId`]: who }]),
+      ],
     }];
   }
   if (String(query.delayedOnly) === 'true') filter['kitchen.expectedReadyAt'] = { $lt: new Date() };
@@ -498,13 +521,12 @@ export async function listTeam(user, { role, q } = {}) {
 
   const load = new Map();
   const bump = (id) => id && load.set(String(id), (load.get(String(id)) || 0) + 1);
-  live.forEach((o) => {
-    STAFF_SLOTS.forEach((slot) => bump(personKey(o.kitchen?.staff?.[slot])));
-  });
+  live.forEach((o) => crewOf(o.kitchen).forEach((p) => bump(p._id)));
   // an older order names the person by their User id: count it for their record too
   const loadOf = (m) => (load.get(String(m._id)) || 0) + (m.userId ? load.get(String(m.userId)) || 0 : 0);
 
-  const onDuty = await onDutyStaffIds(toObjectId(storeId), members.map((m) => m._id));
+  // present = clocked in AND inside their shift: the only people who can be put on an order
+  const onDuty = await assignableStaffIds(toObjectId(storeId), members);
   const wanted = String(role || '').toLowerCase();
   const needle = String(q || '').trim().toLowerCase();
   return members
@@ -526,7 +548,8 @@ export async function listTeam(user, { role, q } = {}) {
     }))
     // the store manager, and left-over kitchen supervisor records, are not kitchen staff to pick
     .filter((m) => m.role !== 'store_manager' && m.role !== 'kitchen_supervisor')
-    .filter((m) => !wanted || wanted === 'all' || m.role === wanted)
+    // 'crew' = any staff member (no station): the picker for the order's staff
+    .filter((m) => !wanted || wanted === 'all' || wanted === 'crew' || m.role === wanted)
     // The pickers (a role is always asked for) list only people who are in; the unfiltered team still shows everyone, flagged
     .filter((m) => !wanted || wanted === 'all' || m.present)
     .filter((m) => !needle || m.name.toLowerCase().includes(needle) || String(m.employeeId || '').toLowerCase().includes(needle));
@@ -576,7 +599,7 @@ export async function acceptOrder(user, orderId, payload = {}) {
     acceptedAt: now,
     expectedReadyAt: new Date(now.getTime() + prepMinutes * 60000),
   };
-  logStep(fresh, user, 'Accepted into the kitchen. The store manager assigns the stations.');
+  logStep(fresh, user, 'Accepted into the kitchen. The store manager assigns the staff.');
   await fresh.save();
   return toOpsOrder(await reload(order._id, storeId));
 }
@@ -635,7 +658,32 @@ export async function assignStaff(user, orderId, payload = {}) {
     throw new ValidationError('Staff can only be assigned to orders in the kitchen');
   }
 
-  // An active kitchen staff record of this store, clocked in by the manager (findKitchenStaff -> requirePresent)
+  // The order's staff: no stations, just the people who work the order. `staffIds` is the whole list (it replaces
+  // the current one); `staffId` alone adds one person. Each must be an active kitchen staff record of this store that
+  // the manager has clocked in (findKitchenStaff -> requirePresent).
+  if (!STAFF_SLOTS.includes(payload.role) && !payload.station) {
+    const wanted = Array.isArray(payload.staffIds) ? payload.staffIds : payload.staffId ? [payload.staffId] : null;
+    if (!wanted) throw new ValidationError('Choose the staff for this order');
+    const ids = [...new Set(wanted.map(String))];
+    if (ids.length > 15) throw new ValidationError('An order can have at most 15 staff members');
+    const members = [];
+    for (const id of ids) members.push((await findKitchenStaff(id, storeId)).member);
+
+    const current = (order.kitchen.crew || []).filter((p) => personKey(p));
+    const keep = Array.isArray(payload.staffIds) ? [] : current.filter((p) => !members.some((m) => String(m._id) === personKey(p)));
+    const added = members.filter((m) => !current.some((p) => personKey(p) === String(m._id)));
+    order.kitchen.crew = [
+      ...keep.map((p) => (p.toObject ? p.toObject() : p)),
+      ...members.map((m) => current.find((p) => personKey(p) === String(m._id))?.toObject?.() || slotOf(m)),
+    ];
+    order.markModified('kitchen');
+    const names = (order.kitchen.crew || []).map((p) => p.name).filter(Boolean).join(', ');
+    logStep(order, user, added.length ? `Staff assigned: ${names}` : names ? `Staff: ${names}` : 'Staff cleared');
+    await order.save();
+    return toOpsOrder(await reload(order._id, storeId));
+  }
+
+  // Old callers that still name a station (reassigning on the Delayed Orders screen passes `station: true`): one person on one station
   const { member, uiRole } = await findKitchenStaff(payload.staffId, storeId);
   const slot = STAFF_SLOTS.includes(payload.role) ? payload.role : uiRole;
 
@@ -675,6 +723,11 @@ export async function updateKitchenStage(user, orderId, payload = {}) {
 
   // The store manager moves the kitchen along (kitchen staff have no login)
   if (role !== 'STORE_MANAGER') throw new ForbiddenError('Only the store manager can do this.');
+
+  // Confirming the order (ready for the rider) needs the people who made it: no staff, no confirmation
+  if (stage === 'ready' && !crewOf(order.kitchen).length) {
+    throw new ValidationError('Assign the staff who prepared this order first.');
+  }
 
   const current = order.kitchen?.stage || 'pending';
   if (STAGE_ORDER.indexOf(stage) <= STAGE_ORDER.indexOf(current)) {

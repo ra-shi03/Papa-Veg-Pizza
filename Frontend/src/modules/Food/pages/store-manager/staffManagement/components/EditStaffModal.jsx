@@ -40,7 +40,7 @@ const staffSchema = z.object({
   // optional: kitchen staff have no login
   email: z.union([z.literal(""), z.string().email("Invalid email address")]).optional(),
   phone: z.string().regex(/^(?:\+91)?(?:[6-9]\d{9})$/, "Invalid Indian phone number. Enter 10 digits."),
-  role: z.enum(["Pizza Maker", "Baker", "Packager"], {
+  role: z.enum(["Kitchen Staff", "Pizza Maker", "Baker", "Packager"], {
     errorMap: () => ({ message: "Please select a valid role" })
   }),
   experience: z.preprocess((val) => (val === "" ? undefined : Number(val)), z.number().min(0, "Experience cannot be negative")),
@@ -74,7 +74,7 @@ export default function EditStaffModal({ isOpen, onClose, staffId }) {
       setValue("fullName", staff.name || staff.fullName);
       setValue("email", staff.email || "");
       setValue("phone", staff.phone);
-      setValue("role", staff.role || "Pizza Maker");
+      setValue("role", staff.role || "Kitchen Staff");
       setValue("experience", staff.personalDetails?.experience ?? staff.experience ?? 0);
       setValue("salaryType", staff.personalDetails?.salaryType || staff.salaryType || "Monthly");
       setValue("salary", staff.personalDetails?.salary ?? staff.salary ?? "");
@@ -288,9 +288,9 @@ export default function EditStaffModal({ isOpen, onClose, staffId }) {
                     {...register("role")}
                     className="w-full h-10 px-2.5 border border-zinc-200 dark:border-zinc-850 rounded-xl text-xs font-semibold bg-zinc-50/50 dark:bg-zinc-950 text-slate-900 dark:text-white focus:outline-none focus:border-primary transition-all"
                   >
-                    <option value="Pizza Maker">Pizza Maker</option>
-                    <option value="Baker">Baker</option>
-                    <option value="Packager">Packager</option>
+                    <option value="Kitchen Staff">Kitchen Staff</option>
+                    {/* a title given before staff stopped having stations stays selectable */}
+                    {["Pizza Maker", "Baker", "Packager"].includes(staff?.role) && <option value={staff.role}>{staff.role}</option>}
                   </select>
                   {errors.role && (
                     <span className="text-[10px] font-bold text-red-600 flex items-center gap-0.5 mt-0.5">

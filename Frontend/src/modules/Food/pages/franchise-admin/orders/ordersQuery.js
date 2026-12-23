@@ -85,6 +85,8 @@ const toFranchiseOrder = (o) => {
   return {
     id: o._id,
     orderNumber: o.orderNumber,
+    // the staff who worked the order (named on the order details)
+    staff: o.assignedStaffList || [],
     customer: {
       name: o.customer?.name || "Customer",
       phone: o.customer?.phone || "",
