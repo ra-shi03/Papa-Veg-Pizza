@@ -578,7 +578,7 @@ export default function LandingPage({ page = "home" }) {
             {c.steps.items.map((s, i) => (
               <li key={i} className="lp-step" data-reveal style={{ "--i": i }}>
                 <span className="lp-step__num">{i + 1}</span>
-                {i < c.steps.items.length - 1 ? <svg className="lp-wave" viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true"><path className="lp-wave__body" d="M0 40 C20 0 40 0 50 40 S80 80 100 40 S140 0 150 40 S180 80 200 40" /><path className="lp-wave__dots" d="M0 40 C20 0 40 0 50 40 S80 80 100 40 S140 0 150 40 S180 80 200 40" /></svg> : null}
+                {i < c.steps.items.length - 1 ? <svg className="lp-wave" viewBox="0 0 200 80" preserveAspectRatio="none" aria-hidden="true"><path className="lp-wave__body" d="M0 40 L200 40" /><path className="lp-wave__dots" d="M0 40 L200 40" /></svg> : null}
                 <h3>{s.title}</h3>
                 <p>{s.description}</p>
               </li>
