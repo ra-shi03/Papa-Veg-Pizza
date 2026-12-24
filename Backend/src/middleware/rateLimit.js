@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import rateLimit from 'express-rate-limit';
 import { config } from '../config/env.js';
 import { SharedRateLimitStore } from './rateLimitStore.js';
@@ -9,19 +10,41 @@ const sharedStore = (name) => new SharedRateLimitStore(`${name}${++storeSeq}`);
 
 const windowMs = config.rateLimitWindowMinutes * 60 * 1000;
 
-export const apiRateLimiter = rateLimit({
+// Global limit for every /api call, in two layers (both skip CORS preflight):
+//  1. one signed-in person (their token) gets API_RATE_LIMIT_MAX per window. Riders, store managers and customers poll for
+//     orders and status all day, and many of them share one IP (a store's wifi, a mobile carrier), so counting by IP alone
+//     locked everybody out with 429.
+//  2. one IP gets API_RATE_LIMIT_IP_MAX per window as a ceiling, so rotating made-up tokens does not get around layer 1.
+// Sign-in / OTP routes keep their own, stricter limits (authRateLimiter and the per-account limiters below).
+const isDev = config.nodeEnv === 'development';
+const tokenKey = (req) => {
+    const m = /^Bearer\s+(\S{20,})$/i.exec(String(req.headers?.authorization || ''));
+    return m ? `t:${createHash('sha1').update(m[1]).digest('hex')}` : null;
+};
+const apiLimiterOptions = {
     windowMs,
-    // Dev UX: local UI can generate lots of background API calls (location, polling, etc).
-    // Keep production strict, but avoid blocking local development.
-    max: config.nodeEnv === 'development' ? Math.max(config.rateLimitMaxRequests, 2000) : config.rateLimitMaxRequests,
-    store: sharedStore('api'),
     standardHeaders: true,
     legacyHeaders: false,
+    skip: (req) => req.method === 'OPTIONS',
     message: {
         success: false,
         message: 'Too many requests, please try again later.'
     }
+};
+const perClientLimiter = rateLimit({
+    ...apiLimiterOptions,
+    max: isDev ? Math.max(config.rateLimitMaxRequests, 2000) : config.rateLimitMaxRequests,
+    store: sharedStore('api'),
+    // Signed-in calls count per person; anonymous calls count per IP.
+    keyGenerator: (req) => tokenKey(req) || `ip:${req.ip}`
 });
+const perIpCeiling = rateLimit({
+    ...apiLimiterOptions,
+    max: isDev ? 10000 : config.rateLimitIpMaxRequests,
+    store: sharedStore('api-ip'),
+    keyGenerator: (req) => `ip:${req.ip}`
+});
+export const apiRateLimiter = [perIpCeiling, perClientLimiter];
 
 const authWindowMs = config.authRateLimitWindowMinutes * 60 * 1000;
 

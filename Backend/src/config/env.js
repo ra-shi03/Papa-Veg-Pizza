@@ -64,7 +64,9 @@ return {
 
     // Rate limiting
     rateLimitWindowMinutes: Number(process.env.RATE_LIMIT_WINDOW || 15),
-    rateLimitMaxRequests: Number(process.env.RATE_LIMIT_MAX || 100),
+    // Per signed-in person (or per IP when anonymous) per window; the IP ceiling is higher because a store or carrier shares one IP.
+    rateLimitMaxRequests: Number(process.env.RATE_LIMIT_MAX || 600),
+    rateLimitIpMaxRequests: Number(process.env.API_RATE_LIMIT_IP_MAX || 3000),
     authRateLimitWindowMinutes: Number(process.env.AUTH_RATE_LIMIT_WINDOW || 15),
     authRateLimitMax: Number(process.env.AUTH_RATE_LIMIT_MAX || 30),
     // Per-account limits (failed attempts per AUTH_RATE_LIMIT_WINDOW minutes, from any IP)
