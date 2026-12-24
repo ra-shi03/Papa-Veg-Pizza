@@ -57,3 +57,6 @@ CLAUDE.md
 
 # Pet Pooja API documents: kept on this computer only
 petpooja-api-docs*
+
+# Personal helper scripts (SSH tunnel to the live server): never commit
+petpooja.bat
