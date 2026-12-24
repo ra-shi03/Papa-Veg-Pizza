@@ -20,7 +20,7 @@ const SECTIONS = [
   {
     id: "payments", title: "Payments", icon: CreditCard, source: "db",
     subtitle: "Choose Test or Live mode for Razorpay, then fill in that mode's keys.",
-    keys: ["RAZORPAY_MODE", "RAZORPAY_LIVE_KEY_ID", "RAZORPAY_LIVE_KEY_SECRET", "RAZORPAY_TEST_KEY_ID", "RAZORPAY_TEST_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
+    keys: ["RAZORPAY_MODE", "RAZORPAY_LIVE_KEY_ID", "RAZORPAY_LIVE_KEY_SECRET", "RAZORPAY_TEST_KEY_ID", "RAZORPAY_TEST_KEY_SECRET", "RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "PAYMENT_SECRETS_KEY"],
     providerKey: "RAZORPAY_MODE",
     defaultProvider: "test",
     providers: {
