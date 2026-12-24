@@ -15,7 +15,7 @@ const SECTIONS = [
   {
     id: "server", title: "Server (.env file)", icon: Server, source: "server",
     subtitle: "Startup settings kept in the server's .env file. Needed before the database connects.",
-    keys: ["NODE_ENV", "PORT", "MONGODB_URI", "JWT_ACCESS_SECRET", "JWT_ACCESS_EXPIRES", "JWT_REFRESH_SECRET", "JWT_REFRESH_EXPIRES", "FRONTEND_URL", "SOCKET_CORS_ORIGIN", "REDIS_ENABLED", "REDIS_URL", "BULLMQ_ENABLED", "ENV_ENCRYPTION_KEY"],
+    keys: ["NODE_ENV", "PORT", "MONGODB_URI", "JWT_ACCESS_SECRET", "JWT_ACCESS_EXPIRES", "JWT_REFRESH_SECRET", "JWT_REFRESH_EXPIRES", "REDIS_ENABLED", "REDIS_URL", "BULLMQ_ENABLED", "ENV_ENCRYPTION_KEY"],
   },
   {
     id: "payments", title: "Payments", icon: CreditCard, source: "db",
@@ -28,7 +28,12 @@ const SECTIONS = [
       live: ["RAZORPAY_LIVE_KEY_ID", "RAZORPAY_LIVE_KEY_SECRET"],
     },
     // Shown in both modes
-    sharedKeys: ["RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET"],
+    sharedKeys: ["RAZORPAY_WEBHOOK_SECRET", "RAZORPAY_KEY_ID", "RAZORPAY_KEY_SECRET", "PAYMENT_SECRETS_KEY"],
+  },
+  {
+    id: "cors", title: "Website access (CORS)", icon: Server, source: "db",
+    subtitle: "Which websites may call the API and open live-update connections.",
+    keys: ["FRONTEND_URL", "SOCKET_CORS_ORIGIN"],
   },
   {
     id: "otp", title: "OTP & Login", icon: KeyRound, source: "db",
@@ -138,6 +143,7 @@ const FIELDS = {
   RAZORPAY_TEST_KEY_SECRET: { label: "Test key secret", type: "secret" },
   RAZORPAY_WEBHOOK_SECRET: { label: "Webhook secret", type: "secret", hint: "Razorpay Dashboard → Webhooks." },
   RAZORPAY_KEY_ID: { label: "Active key ID (override)", ph: "rzp_test_xxxxxxxxxxxx", hint: "Optional. Used when it matches the mode." },
+  PAYMENT_SECRETS_KEY: { label: "Saved-keys encryption key", type: "secret", hint: "Locks the payment gateway and Pet Pooja keys saved in the database. Set once; it cannot be changed or removed here, or those keys become unreadable. Paste the same value the server .env has now." },
   RAZORPAY_KEY_SECRET: { label: "Active key secret (override)", type: "secret" },
   // OTP
   ORDER_OVERLAY_PUSH: { label: "Order pop-up over other apps", type: "bool", hint: "On: a new order opens the countdown card (Accept / Reject) over other apps, and rings on a locked phone. Turn on only after the new restaurant and delivery apps are installed; old apps would miss orders. Default off." },
@@ -247,8 +253,8 @@ const FIELDS = {
   JWT_ACCESS_EXPIRES: { label: "Access token lifetime", ph: "365d", hint: "Default 365d. Leave empty to keep the default." },
   JWT_REFRESH_SECRET: { label: "Refresh token secret", type: "secret", hint: "Changing it logs everyone out." },
   JWT_REFRESH_EXPIRES: { label: "Refresh token lifetime", ph: "365d", hint: "Default 365d. Leave empty to keep the default." },
-  FRONTEND_URL: { label: "Website URL(s)", ph: "https://yourdomain.com, https://admin.yourdomain.com", hint: "Production: only these sites can call the API (CORS). Comma separated, include https://. Empty = any site is allowed." },
-  SOCKET_CORS_ORIGIN: { label: "Extra allowed sites", ph: "https://app.yourdomain.com", hint: "Optional, same rule as above. Comma separated." },
+  FRONTEND_URL: { label: "Website URL(s)", ph: "https://yourdomain.com, https://admin.yourdomain.com", hint: "Only these sites can call the API (CORS). Comma separated, include https://. Production will not start without it. Applies at once." },
+  SOCKET_CORS_ORIGIN: { label: "Extra allowed sites", ph: "https://app.yourdomain.com", hint: "Optional. Live-update connections use this list instead of the one above. Comma separated. Needs a server restart." },
   REDIS_ENABLED: { label: "Redis", type: "bool" },
   REDIS_URL: { label: "Redis URL", type: "secret", ph: "redis://127.0.0.1:6379", hint: "Default redis://127.0.0.1:6379. Only used when Redis is on." },
   BULLMQ_ENABLED: { label: "Background queues (BullMQ)", type: "bool" },
@@ -274,7 +280,7 @@ const FIELD_DEFAULTS = {
   // Server (.env)
   NODE_ENV: "development", PORT: "5000",
   JWT_ACCESS_EXPIRES: "365d", JWT_REFRESH_EXPIRES: "365d",
-  SOCKET_CORS_ORIGIN: "*", REDIS_ENABLED: "false", BULLMQ_ENABLED: "false",
+  REDIS_ENABLED: "false", BULLMQ_ENABLED: "false",
 };
 
 const fieldOf = (key) => FIELDS[key] || { label: key };
@@ -525,14 +531,22 @@ function Field({ envKey, value, original, isSet, masked, readOnly, usingDefault,
 }
 
 /* ───────────────────────────── Page ───────────────────────────── */
-/* Frontend/.env template for a new developer (example values) */
-const FRONTEND_TEMPLATE = [
-  "VITE_API_BASE_URL=http://localhost:5000/api/v1",
-  "VITE_PLATFORM_MODE=single_vendor",
-].join("\n");
+/* Frontend/.env as THIS running site was built. Only VITE_ values: they are baked into the public bundle (every visitor's
+   browser has them), so showing them leaks nothing. Server secrets are never in here. */
+const buildFrontendTemplate = () => {
+  const env = import.meta.env || {};
+  const lines = [];
+  const api = String(env.VITE_API_BASE_URL || "").trim();
+  // a build without VITE_API_BASE_URL talks to this same site's /api/v1 (see shared/utils/publicEnv.js)
+  lines.push(`VITE_API_BASE_URL=${api || `${window.location.origin}/api/v1`}`);
+  const maps = String(env.VITE_GOOGLE_MAPS_API_KEY || "").trim();
+  if (maps) lines.push(`VITE_GOOGLE_MAPS_API_KEY=${maps}`);
+  return lines.join("\n");
+};
 
 function FrontendEnvSection() {
   const [open, setOpen] = useState(false);
+  const FRONTEND_TEMPLATE = buildFrontendTemplate();
   const copyText = async (value, message) => {
     try {
       await navigator.clipboard.writeText(value + "\n");
@@ -590,28 +604,38 @@ function FrontendEnvSection() {
   );
 }
 
-/* Backend/.env template for a new developer. Example values only: never real secrets. */
-const randomSecret = () => {
-  const bytes = new Uint8Array(32);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
-};
-
-const buildBackendTemplate = (jwtAccess, jwtRefresh) => [
-  "NODE_ENV=development",
-  "PORT=5000",
-  "MONGODB_URI=mongodb+srv://USER:PASSWORD@CLUSTER.mongodb.net/DATABASE",
-  `JWT_ACCESS_SECRET=${jwtAccess}`,
-  `JWT_REFRESH_SECRET=${jwtRefresh}`,
-  "ENV_ENCRYPTION_KEY=ASK_ADMIN_FOR_THE_SAME_KEY",
-  "PLATFORM_MODE=single_vendor",
-  "DEFAULT_RESTAURANT_ID=ASK_ADMIN",
-].join("\n");
+/* Backend/.env as the live server has it. Same source and rules as the ".env format" view above: the main admin only,
+   fetched with reveal=1 (Cache-Control: no-store) when the template is opened, and dropped from memory when it is hidden. */
+// ENV_ENCRYPTION_KEY is never shown: it unlocks every key saved in the database, so it is handed over privately, not from this page.
+const BACKEND_TEMPLATE_KEYS = ["NODE_ENV", "PORT", "MONGODB_URI", "JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"];
 
 function BackendEnvSetupSection() {
   const [open, setOpen] = useState(false);
-  const [secrets] = useState(() => [randomSecret(), randomSecret()]);
-  const text = buildBackendTemplate(secrets[0], secrets[1]);
+  const [state, setState] = useState({ loading: false, text: "", error: "" });
+  const text = state.text;
+
+  const toggle = async () => {
+    if (open) {
+      setOpen(false);
+      setState({ loading: false, text: "", error: "" }); // do not keep real secrets in memory while hidden
+      return;
+    }
+    setOpen(true);
+    setState({ loading: true, text: "", error: "" });
+    try {
+      const res = await adminAPI.getServerEnv(true);
+      const data = res?.data?.data || {};
+      const lines = BACKEND_TEMPLATE_KEYS.map((k) => {
+        const v = data[k]?.isSecret ? data[k]?.secretValue ?? "" : data[k]?.value ?? "";
+        return `${k}=${formatEnvValue(v)}`;
+      });
+      lines.push("ENV_ENCRYPTION_KEY=ASK_ADMIN_FOR_THE_SAME_KEY");
+      setState({ loading: false, text: lines.join("\n"), error: "" });
+    } catch (error) {
+      const forbidden = error?.response?.status === 403;
+      setState({ loading: false, text: "", error: forbidden ? "Only the main admin can see the server .env values." : (error?.response?.data?.message || "Could not load the server .env values.") });
+    }
+  };
 
   const copy = async () => {
     try {
@@ -639,7 +663,7 @@ function BackendEnvSetupSection() {
         </div>
         <button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={toggle}
           className="inline-flex items-center gap-2 rounded-lg border border-teal-300 bg-white px-3 py-1.5 text-sm font-medium text-teal-700 hover:bg-teal-50 dark:border-teal-500/40 dark:bg-slate-800 dark:text-teal-300"
         >
           <FileText className="h-4 w-4" />
@@ -652,16 +676,17 @@ function BackendEnvSetupSection() {
           <div className="flex items-start gap-2 rounded-lg border border-teal-200 bg-teal-50 px-4 py-3 text-xs text-teal-900 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-100">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-teal-600" />
             <span>
-              Add this env to <code className="font-semibold">Backend/.env</code> to start the server.
-              Fill in <code className="font-semibold">MONGODB_URI</code> and <code className="font-semibold">ENV_ENCRYPTION_KEY</code> (ask the admin).
+              These are the live values from <code className="font-semibold">Backend/.env</code>, secrets included. Share them only
+              privately, never in a chat or screenshot, and use a separate database and JWT secrets on a developer machine.
             </span>
           </div>
           <div className="overflow-hidden rounded-xl border border-teal-200 dark:border-teal-500/30">
             <div className="flex items-start justify-between gap-3 bg-slate-950 px-4 py-3">
-              <pre className="overflow-x-auto font-mono text-[13px] leading-6 text-teal-50">{text}</pre>
+              <pre className="overflow-x-auto font-mono text-[13px] leading-6 text-teal-50">{state.loading ? "Loading..." : state.error || text}</pre>
               <button
                 type="button"
                 onClick={copy}
+                disabled={!text}
                 className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-teal-700 px-2.5 py-1.5 text-xs font-medium text-teal-100 hover:bg-teal-900"
               >
                 <Copy className="h-3.5 w-3.5" />

@@ -40,6 +40,11 @@ const EDITABLE = [
   { key: 'LOGIN_FAIL_MAX', group: 'Rate limits', label: 'Failed logins before lock', ...num(1, 100) },
   { key: 'OTP_VERIFY_FAIL_MAX', group: 'Rate limits', label: 'Failed OTP checks before lock', ...num(1, 100) },
   { key: 'FORGOT_OTP_MAX', group: 'Rate limits', label: 'Password-reset OTPs', ...num(1, 100) },
+  // Websites allowed to call the API (CORS) and open sockets. Read after the database is up, so they live here, not in the .env.
+  { key: 'FRONTEND_URL', group: 'Website access (CORS)', label: 'Website URL(s)', type: 'origins' },
+  { key: 'SOCKET_CORS_ORIGIN', group: 'Website access (CORS)', label: 'Extra allowed sites (live updates)', type: 'origins' },
+  // Encrypts the payment gateway and Pet Pooja keys saved in the database. It can be set once, never changed from the admin.
+  { key: 'PAYMENT_SECRETS_KEY', group: 'Payments', label: 'Saved-keys encryption key', type: 'secret', minLength: 32 },
   // Public URL (Pet Pooja callbacks, locally stored images)
   { key: 'PUBLIC_API_URL', group: 'Server', label: 'Public API URL', type: 'url' },
   // Truecaller login (customers). The callback URL is registered in the Truecaller dashboard: <site>/api/auth/truecaller/callback
@@ -108,12 +113,20 @@ const READ_ONLY = [
   ['JWT_ACCESS_SECRET', 'JWT access secret', ['JWT_ACCESS_SECRET', 'JWT_SECRET']],
   ['JWT_REFRESH_SECRET', 'JWT refresh secret'],
   ['REDIS_URL', 'Redis URL'],
-  ['FRONTEND_URL', 'Frontend URLs (CORS)'],
   ['USE_DEFAULT_OTP', 'Fixed test OTP'],
 ];
 
 // Razorpay is saved in Settings > Payment Gateways (encrypted); these are the keys of the .env, used only until one is saved
 const PAYMENT_GATEWAY_NOTE = 'Razorpay keys are managed in Settings > Payment Gateways';
+
+// Saved payment gateway and Pet Pooja keys are encrypted with PAYMENT_SECRETS_KEY: a different value makes them unreadable.
+function guardPaymentSecretsKey(key, value) {
+  if (key !== 'PAYMENT_SECRETS_KEY') return;
+  const current = process.env.PAYMENT_SECRETS_KEY;
+  if (value === null || (current && value !== current)) {
+    throw new ValidationError('PAYMENT_SECRETS_KEY cannot be changed or removed here: the saved payment gateway and Pet Pooja keys would become unreadable. It can only be set once.');
+  }
+}
 
 const lastFour = (value) => {
   const v = String(value || '');
@@ -139,6 +152,7 @@ function validate(entry, raw) {
     return JSON.stringify(parsed);
   }
   if (value.length > 500) throw new ValidationError(`${entry.label} is too long`);
+  if (entry.minLength && value.length < entry.minLength) throw new ValidationError(`${entry.label} must be at least ${entry.minLength} characters`);
   if (/[\r\n]/.test(value)) throw new ValidationError(`${entry.label} cannot contain line breaks`);
   if (entry.type === 'number') {
     const n = Number(value);
@@ -146,6 +160,12 @@ function validate(entry, raw) {
   }
   // a plain address, or the form mail programs use: Papa Veg Pizza <orders@example.com>
   if (entry.type === 'email' && !/^([^<>@\r\n]+<[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+>|[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+)$/.test(value)) throw new ValidationError(`${entry.label} must be an email address, or Name <email address>`);
+  if (entry.type === 'origins') {
+    // comma separated website addresses, each http(s)://host[:port]
+    const list = value.split(',').map((o) => o.trim()).filter(Boolean);
+    if (!list.length || list.some((o) => !/^https?:\/\/[^\s,/]+\/*$/i.test(o))) throw new ValidationError(`${entry.label} must be website addresses starting with http:// or https://, separated by commas`);
+    return list.join(',');
+  }
   if (entry.type === 'url' && !/^https?:\/\/[^\s]+$/i.test(value)) throw new ValidationError(`${entry.label} must start with http:// or https://`);
   return value;
 }
@@ -239,6 +259,7 @@ export async function updateEnvSettings(changes = {}, adminName = '') {
   for (const [key, raw] of entries) {
     const entry = EDITABLE_BY_KEY.get(key);
     if (raw === null) {
+      guardPaymentSecretsKey(key, null);
       await EnvSetting.deleteOne({ key });
       if (ORIGINAL.get(key) === undefined) delete process.env[key];
       else process.env[key] = ORIGINAL.get(key);
@@ -247,6 +268,7 @@ export async function updateEnvSettings(changes = {}, adminName = '') {
     }
     if ((entry.type === 'secret' || entry.type === 'json') && String(raw).trim() === '') continue; // keep the current secret
     const value = validate(entry, raw);
+    guardPaymentSecretsKey(key, value);
     if (value === '') throw new ValidationError(`${entry.label} cannot be empty (use "Reset" to go back to the .env value)`);
     await EnvSetting.findOneAndUpdate({ key }, { value: seal(value), updatedBy: adminName }, { upsert: true, new: true });
     process.env[key] = value;
@@ -333,6 +355,7 @@ export async function updateEnvFlat(changes = {}, adminName = '') {
   }
   // check everything first: nothing is saved when one value is wrong
   const clean = entries.map(([key, raw]) => [key, raw === null || raw === undefined || String(raw).trim() === '' ? null : validateFlat(key, raw)]);
+  clean.forEach(([key, value]) => guardPaymentSecretsKey(key, value));
   const touched = [];
   const apply = async (key, value) => {
     if (value === null) {

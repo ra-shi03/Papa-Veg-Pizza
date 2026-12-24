@@ -5,7 +5,7 @@ import { logger } from '../utils/logger.js';
  * Validates required environment configuration on startup.
  * Logs clear errors and exits if critical variables are missing.
  */
-export const validateConfig = () => {
+export const validateConfig = ({ deferCors = false } = {}) => {
     const missing = [];
 
     if (!config.mongodbUri) {
@@ -44,6 +44,15 @@ export const validateConfig = () => {
         } else if (config.allowDefaultOtpInProduction) {
             logger.warn('ALLOW_DEFAULT_OTP_IN_PRODUCTION=true has no effect without USE_DEFAULT_OTP=true: real OTPs are generated and sent by SMS.');
         }
+    }
+    // FRONTEND_URL can be saved in Env Managements, so server.js checks it again once those are loaded (deferCors)
+    if (!deferCors) validateCorsConfig();
+};
+
+/** Production needs the website address(es) that may call the API. Runs at start-up, or after the saved settings load. */
+export const validateCorsConfig = () => {
+    if (config.nodeEnv !== 'production') return;
+    {
         if (config.corsOrigins.length === 0) {
             logger.error('FRONTEND_URL is not set. In production it must list the site origin(s) that may call this API and open sockets, e.g. FRONTEND_URL=https://app.example.com,https://admin.example.com. Refusing to start.');
             process.exit(1);

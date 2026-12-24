@@ -1,7 +1,7 @@
 import http from 'http';
 import app from './src/app.js';
 import { config } from './src/config/env.js';
-import { validateConfig, validatePaymentSecrets } from './src/config/validateEnv.js';
+import { validateConfig, validateCorsConfig, validatePaymentSecrets } from './src/config/validateEnv.js';
 import { connectDB, disconnectDB } from './src/config/db.js';
 import { refreshGatewayCredentials } from './src/modules/food/settings/services/paymentGateway.service.js';
 import { FoodPaymentGateway } from './src/modules/food/settings/models/paymentGateway.model.js';
@@ -60,7 +60,7 @@ const gracefulShutdown = async (signal) => {
 
 const startServer = async () => {
     try {
-        validateConfig();
+        validateConfig({ deferCors: true }); // the website addresses (CORS) may be saved in Env Managements: checked below
 
         // 1. Connect to Database (MongoDB)
         await connectDB();
@@ -71,6 +71,7 @@ const startServer = async () => {
         } catch (err) {
             logger.error(`Env Managements: could not load saved settings: ${err.message}`);
         }
+        validateCorsConfig();
         // Firebase credentials can be saved in Env Managements, so start Firebase only after those are loaded
         initializeFirebaseRealtime();
         await (await import('./src/core/notifications/models/notification.model.js')).dropLegacyNotificationIndex();

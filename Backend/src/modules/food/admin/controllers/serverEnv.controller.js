@@ -28,8 +28,6 @@ export const SERVER_ENV_FIELDS = {
   JWT_ACCESS_EXPIRES: {},
   JWT_REFRESH_SECRET: { secret: true, minLength: 16 },
   JWT_REFRESH_EXPIRES: {},
-  FRONTEND_URL: {},
-  SOCKET_CORS_ORIGIN: {},
   REDIS_ENABLED: { options: ['true', 'false'] },
   REDIS_URL: { secret: true },
   BULLMQ_ENABLED: { options: ['true', 'false'] },
