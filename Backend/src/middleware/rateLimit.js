@@ -33,7 +33,11 @@ const apiLimiterOptions = {
 };
 const perClientLimiter = rateLimit({
     ...apiLimiterOptions,
-    max: isDev ? Math.max(config.rateLimitMaxRequests, 2000) : config.rateLimitMaxRequests,
+    // Read on every request, so a change saved in Env Managements applies at once (no restart).
+    max: () => {
+        const n = Number(process.env.RATE_LIMIT_MAX) || config.rateLimitMaxRequests;
+        return isDev ? Math.max(n, 2000) : n;
+    },
     store: sharedStore('api'),
     // Signed-in calls count per person; anonymous calls count per IP.
     keyGenerator: (req) => tokenKey(req) || `ip:${req.ip}`
