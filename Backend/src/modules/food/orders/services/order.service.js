@@ -44,6 +44,7 @@ import * as paymentService from './order-payment.service.js';
 import { spendOfferClaims, releaseOfferClaims } from './order-offer.service.js';
 import { getOrderableStore, resolveTrainStore } from './order-store.service.js';
 import { getAppFlags } from '../../settings/services/appConfig.service.js';
+import { splitOrder } from '../../revenue/services/orderSplit.js';
 import {
   enqueueOrderEvent,
   haversineKm,
@@ -310,6 +311,13 @@ export async function createOrder(userId, dto) {
   });
 
   normalizedPricing.storeCommission = storeCommission || 0;
+  // The super admin's commission (Fees & Charges), cut from the franchise revenue: kept with the order so a later change
+  // does not touch it. storeCommission then carries its amount for a delivered order (the older dashboards read it).
+  if (priced.commission) {
+    normalizedPricing.commissionType = priced.commission.type;
+    normalizedPricing.commissionValue = priced.commission.value;
+    normalizedPricing.storeCommission = splitOrder({ orderStatus: 'delivered', pricing: normalizedPricing }).commission;
+  }
 
   const platformProfit = Math.max(
     0,

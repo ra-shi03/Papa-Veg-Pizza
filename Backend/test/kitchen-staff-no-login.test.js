@@ -134,7 +134,7 @@ describe('the store manager runs the kitchen staff', () => {
         assert.equal((await fx.models.FoodOrder.findById(o.id).lean()).orderStatus, 'ready_for_pickup');
     });
 
-    test('salary: the manager keeps the payout details and records the salary', async () => {
+    test('salary: the manager keeps the payout details and asks the franchise admin to pay the salary', async () => {
         const acc = await fx.call('PUT', `/v1/food/store/payouts/staff/${chef.staffId}/account`, A.managerToken, { accountHolderName: 'Chef', accountNumber: '123456789012', ifscCode: 'HDFC0001234', bankName: 'HDFC' });
         assert.equal(acc.status, 200, JSON.stringify(acc.body));
         assert.equal((await fx.call('PUT', `/v1/food/store/payouts/staff/${chef.staffId}/account`, B.managerToken, { upiId: 'x@upi' })).status, 404);
@@ -143,8 +143,12 @@ describe('the store manager runs the kitchen staff', () => {
         assert.ok(row?.account, 'the account shows on the staff salary card');
         const now = new Date();
         const period = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        const paid = await fx.call('POST', '/v1/food/store/payouts/salaries', A.managerToken, { staffId: chef.staffId, period, amount: 1000, method: 'upi', reference: `UTRKS${fx.ts}` });
-        assert.equal(paid.status, 201, JSON.stringify(paid.body));
+        // online payment flow (2026-12-25): the franchise admin pays; the manager asks for the month (amount from attendance)
+        assert.equal((await fx.call('POST', '/v1/food/store/payouts/salaries', A.managerToken, { staffId: chef.staffId, period, amount: 1000, method: 'upi', reference: `UTRKS${fx.ts}` })).status, 410);
+        await fx.models.StoreManager.updateOne({ _id: new mongoose.Types.ObjectId(chef.staffId) }, { $set: { 'personalDetails.salary': 31000 } });
+        const asked = await fx.call('POST', `/v1/food/store/payouts/staff/${chef.staffId}/request`, A.managerToken, { period });
+        assert.equal(asked.status, 201, JSON.stringify(asked.body));
+        assert.deepEqual([asked.body.data.payout.kind, asked.body.data.payout.payer.type], ['staff_salary', 'franchise']);
     });
 });
 

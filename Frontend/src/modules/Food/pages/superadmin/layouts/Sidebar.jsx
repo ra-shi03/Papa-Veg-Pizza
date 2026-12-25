@@ -92,6 +92,8 @@ const menu = [
       { label: "Order Tracking", icon: Truck, path: "/order-tracking" },
       { label: "Bulk Orders", icon: Users, path: "/bulk-orders" },
       { label: "Refund Requests", icon: FileX, path: "/refund-requests" },
+      { label: "Revenue", icon: Receipt, path: "/revenue" },
+      { label: "GST Report", icon: FileText, path: "/gst-report" },
       { label: "Payouts", icon: CreditCard, path: "/payouts" },
     ],
   },

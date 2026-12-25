@@ -11,17 +11,18 @@ import { emitStoreEvent } from '../../../../config/socket.js';
 // Who hears about each step of a payout. Never throws: a failed notice must not undo a payment.
 //   requested -> whoever pays it (store managers / franchise admins / super admins)
 //   paid, rejected, reversed, confirmed -> whoever receives it (rider: push + in-app notice)
-//   disputed ("not received") -> whoever decides it (franchise admins for rider / staff payouts, else super admins) and the payer
+//   disputed ("not received") -> whoever decides it (one level above the payer) and the payer
 
 const LINKS = {
   rider: '/food/delivery/pocket/payout',
-  staff: '/store-operations/my-salary',
+  staff: '/store-operations/payouts',
   store: '/store-operations/payouts',
+  manager: '/store-operations/payouts',
   franchise: '/franchise-admin/payouts',
   platform: '/food/superadmin/payouts',
 };
 const rupees = (n) => `₹${Number(n || 0).toLocaleString('en-IN')}`;
-const KIND_TEXT = { rider_withdrawal: 'withdrawal', staff_salary: 'salary', store_payout: 'payout', franchise_payout: 'payout' };
+const KIND_TEXT = { rider_withdrawal: 'withdrawal', staff_salary: 'salary', manager_salary: 'salary', store_payout: 'payout', franchise_payout: 'payout' };
 
 const users = (ids, ownerType) => ids.map((id) => ({ ownerType, ownerId: id }));
 
@@ -35,12 +36,14 @@ async function payeeTargets(p) {
   if (p.payeeType === 'rider') return { targets: [{ ownerType: 'DELIVERY_PARTNER', ownerId: String(p.payeeId) }], link: LINKS.rider, rider: true };
   // kitchen staff have no login (docs/kitchen-staff-removal.md): nobody to push a salary notice to
   if (p.payeeType === 'staff') return { targets: [], link: LINKS.staff };
+  if (p.payeeType === 'manager') return { targets: p.staffUserId ? [{ ownerType: 'STORE_MANAGER', ownerId: String(p.staffUserId) }] : [], link: LINKS.manager };
   if (p.payeeType === 'store') return { targets: users(await storeManagerUserIds(String(p.payeeId)), 'STORE_MANAGER'), link: LINKS.store };
   return { targets: users(await franchiseAdminUserIds(String(p.payeeId)), 'FRANCHISE_ADMIN'), link: LINKS.franchise };
 }
 
+// one level above the payer: a franchise for what its stores paid before the change, else the super admin
 async function resolverTargets(p) {
-  if (p.kind === 'rider_withdrawal' || p.kind === 'staff_salary') {
+  if (p.payerType === 'store') {
     return { targets: users(await franchiseAdminUserIds(String(p.franchiseId)), 'FRANCHISE_ADMIN'), link: LINKS.franchise };
   }
   return { targets: users(await superAdminUserIds(), 'SUPER_ADMIN'), link: LINKS.platform };

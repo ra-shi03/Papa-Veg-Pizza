@@ -5,16 +5,17 @@ import { FoodStore } from '../../store/models/store.model.js';
 import { DeliveryBonusTransaction } from '../../admin/models/deliveryBonusTransaction.model.js';
 import { FoodDeliveryWithdrawal } from '../../delivery/models/foodDeliveryWithdrawal.model.js';
 import { FoodPayout } from '../models/payout.model.js';
+import { splitOrder, settledAtOf, MONEY_ORDER_FILTER, SPLIT_FIELDS } from '../../revenue/services/orderSplit.js';
 
-// What each level is owed, worked out only from delivered orders (never from an amount someone typed):
+// What each level is owed, worked out only from orders (never from an amount someone typed):
 //   rider, per store  = the rider's pay on orders delivered for that store + bonuses counted to that store
-//   store             = for each of its delivered orders: the store's share (food + packaging - commission, after any
-//                       item the kitchen could not make) + the rider's pay (the store pays its riders) + rider bonuses
-//                       counted to it
-//   franchise         = what all its stores are owed (no royalty is kept)
-// minus every payout already paid or still waiting. An order counts once it was delivered more than HOLD_HOURS ago
-// (time for a cancellation or full refund to land); until then it shows as "on hold". A fully refunded order counts
-// for nothing.
+//                       (paid by that store's franchise admin)
+//   franchise         = for each order of its stores: the franchise revenue after the super admin's commission
+//                       (revenue/services/orderSplit.js) + the rider bonuses the franchise pays for the super admin
+// minus every payout already paid or still waiting. An order counts once it was delivered (or cancelled with a fee kept)
+// more than HOLD_HOURS ago (time for a cancellation or full refund to land); until then it shows as "on hold". A fully
+// refunded order counts for nothing. Salaries and rider pay are the franchise's own costs: they do not change what the
+// super admin owes it.
 
 export const HOLD_HOURS = 24;
 const HOLD_MS = HOLD_HOURS * 60 * 60 * 1000;
@@ -132,54 +133,35 @@ export async function riderBalances(riderId, now = new Date()) {
   }));
 }
 
-/** What a set of stores is owed from their delivered orders and rider bonuses (before any payout): Map storeId -> { earned, onHold }. */
-async function storeEarnings(storeIds, now) {
-  const ids = storeIds.map(oid);
-  const out = new Map(storeIds.map((id) => [String(id), { earned: 0, onHold: 0 }]));
+/** The franchise's earnings from its stores' orders (before any payout): { earned, onHold, revenue, commission }. */
+export async function franchiseEarnings(franchiseId, now = new Date()) {
+  const stores = await FoodStore.find({ franchiseId: oid(franchiseId) }).select('_id').lean();
+  const ids = stores.map((s) => s._id);
+  const out = { earned: 0, onHold: 0, revenue: 0, commission: 0 };
   if (!ids.length) return out;
-  const orders = await FoodOrder.find({ storeId: { $in: ids }, orderStatus: 'delivered' }).select(DELIVERED_FIELDS).lean();
+  const orders = await FoodOrder.find({ storeId: { $in: ids }, ...MONEY_ORDER_FILTER }).select(SPLIT_FIELDS).lean();
   const txs = await transactionsFor(orders.map((o) => o._id));
   for (const o of orders) {
-    const { storeShare, riderShare } = sharesOf(o, txs.get(String(o._id)));
-    const row = out.get(String(o.storeId));
-    if (!row) continue;
-    if (cleared(o, now)) row.earned += storeShare + riderShare;
-    else row.onHold += storeShare + riderShare;
+    const s = splitOrder(o, txs.get(String(o._id)));
+    if (!s.counted) continue;
+    const at = settledAtOf(o);
+    const isCleared = at ? now.getTime() - new Date(at).getTime() >= HOLD_MS : false;
+    if (isCleared) { out.earned += s.franchiseNet; out.revenue += s.franchiseRevenue; out.commission += s.commission; } else out.onHold += s.franchiseNet;
   }
-  // bonuses the store pays its riders on the super admin's behalf
+  // bonuses the super admin gave riders of these stores: the franchise pays them, so the super admin owes them back
+  const storeSet = new Set(ids.map(String));
   const riders = await FoodOrder.distinct('dispatch.deliveryPartnerId', { storeId: { $in: ids }, orderStatus: 'delivered' });
   if (riders.length) {
     for (const b of await attributedBonuses({ deliveryPartnerId: { $in: riders.filter(Boolean) } })) {
-      const row = out.get(b.storeId);
-      if (row) row.earned += b.amount;
+      if (storeSet.has(b.storeId)) out.earned += b.amount;
     }
   }
-  return out;
+  return { earned: r2(out.earned), onHold: r2(out.onHold), revenue: r2(out.revenue), commission: r2(out.commission) };
 }
 
-/** A store's balance with its franchise: { earned, onHold, paid, pending, available, owedAfterPayouts }. */
-export async function storeBalance(storeId, now = new Date()) {
-  const earnings = (await storeEarnings([storeId], now)).get(String(storeId)) || { earned: 0, onHold: 0 };
-  const held = (await heldBy({ kind: 'store_payout', payeeId: oid(storeId) })).get('null') || { paid: 0, pending: 0 };
-  return summary({ ...earnings, ...held });
-}
-
-/** Balances of several stores at once (the franchise's list): Map storeId -> summary. */
-export async function storeBalances(storeIds, now = new Date()) {
-  const earnings = await storeEarnings(storeIds, now);
-  const held = await heldBy({ kind: 'store_payout', payeeId: { $in: storeIds.map(oid) } }, 'payeeId');
-  return new Map(storeIds.map((id) => {
-    const k = String(id);
-    return [k, summary({ ...(earnings.get(k) || {}), ...(held.get(k) || { paid: 0, pending: 0 }) })];
-  }));
-}
-
-/** A franchise's balance with the platform: what all its stores are owed, minus the platform's payouts to it. */
+/** A franchise's balance with the platform: its revenue after commission, minus the platform's payouts to it. */
 export async function franchiseBalance(franchiseId, now = new Date()) {
-  const stores = await FoodStore.find({ franchiseId: oid(franchiseId) }).select('_id').lean();
-  const earnings = await storeEarnings(stores.map((s) => String(s._id)), now);
-  let earned = 0; let onHold = 0;
-  for (const e of earnings.values()) { earned += e.earned; onHold += e.onHold; }
+  const e = await franchiseEarnings(franchiseId, now);
   const held = (await heldBy({ kind: 'franchise_payout', payeeId: oid(franchiseId) })).get('null') || { paid: 0, pending: 0 };
-  return summary({ earned, onHold, ...held });
+  return { ...summary({ earned: e.earned, onHold: e.onHold, ...held }), revenue: e.revenue, commission: e.commission };
 }

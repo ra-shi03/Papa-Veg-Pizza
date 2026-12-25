@@ -5,6 +5,7 @@ import { StoreManager } from '../../franchise/models/storeManager.model.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 import { isId, toId } from '../../dashboard/services/dashboardAccess.js';
 import { escapeRegex } from '../../../../utils/helpers.js';
+import { assertAttendanceOpen } from './attendanceLock.js';
 import { attendanceScope, assertCanMark, kitchenStaffRecords, storePeopleRecords, displayNameOf, conflict } from './attendanceAccess.js';
 import { notifyUsers } from './kitchenTasks.service.js';
 import { parseClock, clockOf, dateKeyOf, atClock, hoursBetween, scheduledHours, minutesLate, round2 } from './attendanceTime.js';
@@ -192,6 +193,7 @@ export async function markLeaveRange(user, body = {}, query = {}) {
     if (from < dayAdd(dateKeyOf(), -7)) throw new ValidationError('from: leave can only be marked from the last 7 days onwards');
 
     const staff = await personFor(scope, body.staffId);
+    await assertAttendanceOpen(staff._id, days, staff.name);   // a month whose salary is paid is locked
     const by = await displayNameOf(user);
     const written = [];
     const skipped = [];
@@ -235,6 +237,7 @@ export async function markAttendance(user, body = {}, query = {}) {
     if (reason.length > 300) throw new ValidationError('notes: keep it under 300 characters');
     const person = await personFor(scope, body.staffId);
     if (!scope.isAdmin && scope.me && String(person._id) === String(scope.me._id)) throw new ForbiddenError('You cannot mark your own attendance. Clock in yourself.');
+    await assertAttendanceOpen(person._id, [date], person.name);   // a month whose salary is paid is locked
     const by = await displayNameOf(user);
     const existing = await StoreAttendance.findOne({ storeId: scope.store._id, staffId: person._id, date });
     if (existing && existing.source === 'self' && existing.checkInAt) throw conflict('This person clocked in themselves that day. Their record cannot be replaced.');
@@ -331,6 +334,8 @@ export async function deleteAttendance(user, id, query = {}) {
     assertCanMark(scope);
     if (!isId(id)) throw new NotFoundError('Attendance record not found');
     const filter = { _id: toId(id), storeId: scope.store._id, source: scope.isAdmin ? { $in: ['manager', 'admin'] } : 'manager' };
+    const target = await StoreAttendance.findOne(filter).select('staffId date').lean();
+    if (target) await assertAttendanceOpen(target.staffId, [target.date]);   // a month whose salary is paid is locked
     const rec = await StoreAttendance.findOneAndDelete(filter);
     if (!rec) {
         if (await StoreAttendance.exists({ _id: toId(id), storeId: scope.store._id })) throw new ForbiddenError('That record was made by the person themselves or by someone above you, so it cannot be removed here.');

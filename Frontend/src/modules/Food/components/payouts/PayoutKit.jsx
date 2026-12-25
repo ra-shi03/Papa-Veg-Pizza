@@ -3,7 +3,8 @@ import { Loader2, X, Clock, Upload, ShieldCheck, AlertTriangle, Landmark, CheckC
 import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
 
-// Shared pieces of the Payouts pages (store manager, kitchen staff, franchise admin, super admin).
+// Shared pieces of the Payouts pages (store manager, franchise admin, super admin).
+// Online payment flow: the super admin pays franchises; the franchise admin pays riders, store managers and kitchen staff.
 // Every amount here comes from the server; the screens never work one out. The server decides who may pay, reject,
 // report or decide; these screens only show the buttons that apply.
 
@@ -26,7 +27,8 @@ export const STATUS = {
 export const KIND = {
   rider_withdrawal: "Rider withdrawal",
   staff_salary: "Staff salary",
-  store_payout: "Store payout",
+  manager_salary: "Store manager salary",
+  store_payout: "Store payout (old)",
   franchise_payout: "Franchise payout",
 }
 const METHOD = { bank_transfer: "Bank transfer", upi: "UPI", cash: "Cash" }
@@ -180,7 +182,8 @@ export function PayoutDrawer({ payout, base, canPay, canReject, canReport, canRe
   if (!payout) return null
   const p = payout
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
-  const isSalary = p.kind === "staff_salary"
+  const isSalary = p.kind === "staff_salary" || p.kind === "manager_salary"
+  const sheet = p.salarySheet
   const disputeOpen = p.dispute?.status === "open"
 
   const run = async (path, body, done) => {
@@ -234,6 +237,14 @@ export function PayoutDrawer({ payout, base, canPay, canReject, canReport, canRe
           {!b.accountNumber && !b.upiId && <p className="text-zinc-500 font-medium">No bank account or UPI saved. Pay in person and record the receipt.</p>}
           <p className="text-[10px] text-zinc-400 font-medium">Details as saved when the request was made.</p>
         </div>
+
+        {sheet && (
+          <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 p-3 text-xs space-y-1">
+            <p className={label}>Attendance for the month</p>
+            <p className="font-bold text-zinc-800 dark:text-zinc-200">{sheet.paidDays} paid days of {sheet.workingDays} working days · suggested {money(sheet.suggested)}</p>
+            <p className="text-zinc-500 font-medium">Present {sheet.present} · Half days {sheet.halfDay} · Leave {sheet.leave} · Absent {sheet.absent} · Salary {money(sheet.monthlySalary)}</p>
+          </div>
+        )}
 
         {p.note && <div><p className={label}>Note</p><p className="text-xs text-zinc-700 dark:text-zinc-300">{p.note}</p></div>}
         {p.payment?.reference && (

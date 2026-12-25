@@ -446,7 +446,7 @@ export default function StoreManagerRouter() {
             }
           />
 
-          {/* Payouts: the store manager pays riders and kitchen staff (kitchen staff have no login) */}
+          {/* Salaries: the store manager's own and the kitchen staff's, paid by the franchise admin (online payment flow) */}
           <Route
             path="payouts"
             element={

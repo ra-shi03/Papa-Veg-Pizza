@@ -254,7 +254,7 @@ export const storeOperationsSidebarMenu = [
   },
   {
     type: "link",
-    label: "Payouts",
+    label: "Salaries",
     path: "/store-operations/payouts",
     icon: "Wallet",
     allowedRoles: ["store_manager"]

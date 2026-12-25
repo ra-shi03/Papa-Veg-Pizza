@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import mongoose from 'mongoose';
 import { FoodOrder } from '../../../modules/food/orders/models/order.model.js';
 import * as foodTransactionService from '../../../modules/food/orders/services/foodTransaction.service.js';
+import { FoodTransaction } from '../../../modules/food/orders/models/foodTransaction.model.js';
 import { config } from '../../../config/env.js';
 import { getRazorpayWebhookSecret, safeEqual } from '../../../modules/food/orders/helpers/razorpay.helper.js';
 import { logger } from '../../../utils/logger.js';
@@ -71,6 +72,20 @@ export const handleRazorpayWebhook = async (req, res) => {
             } else {
                 // ✅ ADDED: Log warn if order not found but payment was captured
                 logger.warn(`Webhook [payment.captured]: Order not found or already paid for RZ-Order: ${rzOrderId}`);
+            }
+        }
+
+        // --- COD paid online at the door: the rider's QR is a payment link on the super admin's Razorpay account ---
+        // The rider app also polls for it; this marks it paid even when nobody is polling. The order itself becomes
+        // 'razorpay_qr' paid when the rider completes the delivery (order-delivery.service.js).
+        if (event === 'payment_link.paid') {
+            const linkId = payload?.payment_link?.entity?.id;
+            if (linkId) {
+                const r = await FoodTransaction.updateOne(
+                    { 'payment.qr.paymentLinkId': linkId, 'payment.status': { $ne: 'paid' } },
+                    { $set: { 'payment.status': 'paid', 'payment.qr.status': 'paid' } },
+                );
+                logger.info(`Webhook [payment_link.paid]: link ${linkId} ${r.modifiedCount ? 'marked paid' : 'already paid or unknown'}`);
             }
         }
 

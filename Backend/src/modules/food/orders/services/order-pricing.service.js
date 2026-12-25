@@ -25,7 +25,17 @@ const DEFAULT_FEES = {
   cancellationFee: 0,
   cancellationFreeMinutes: 0,
   gstRate: 0,
+  feeTypes: {},
 };
+
+const round2 = (n) => Math.round(n * 100) / 100;
+// A charge the super admin set as a percentage (feeTypes[key] === 'percent') is that % of `base`; otherwise the fixed amount.
+export function chargeAmount(feeSettings, key, base) {
+  const value = Number(feeSettings?.[key]);
+  if (!Number.isFinite(value) || value <= 0) return 0;
+  if (feeSettings?.feeTypes?.[key] === 'percent') return round2(Math.max(0, Number(base) || 0) * (value / 100));
+  return value;
+}
 
 // Delivery fee, km wise and zone wise (set by the super admin):
 //   fee = base fee (covers the first km) + (distance - 1) x per km fee, rounded up to a whole rupee.
@@ -91,6 +101,8 @@ export async function getPublicFeeConfig() {
     cancellationFreeMinutes: pick('cancellationFreeMinutes'),
     // which charges the customer should see; a switched-off one is already 0 above
     feeToggles: f.feeToggles || {},
+    // 'percent' = the value above is a % (of the food total; cancellation: of the order total), else a fixed ₹ amount
+    feeTypes: f.feeTypes || {},
   };
 }
 
@@ -122,8 +134,9 @@ export async function buildOrderPricing(userId, dto) {
 
   const feeSettings = await loadFeeSettings();
 
-  const packagingFee = feeSettings.packagingFee != null ? Number(feeSettings.packagingFee) : 0;
-  const platformFee = feeSettings.platformFee != null ? Number(feeSettings.platformFee) : 0;
+  // Fixed ₹ or a % of the food total (Fees & Charges)
+  const packagingFee = chargeAmount(feeSettings, 'packagingFee', subtotal);
+  const platformFee = chargeAmount(feeSettings, 'platformFee', subtotal);
 
   const freeUpTo = Number(feeSettings.freeDeliveryUpTo || 0);
   const freeThreshold = Number(feeSettings.freeDeliveryThreshold || 0);
@@ -157,8 +170,7 @@ export async function buildOrderPricing(userId, dto) {
     deliveryFeeBreakdown = quote.breakdown;
   }
 
-  const handlingFee = Number(feeSettings.handlingFee) > 0 ? Number(feeSettings.handlingFee) : 0;
-  const cancellationFee = Number(feeSettings.cancellationFee) > 0 ? Number(feeSettings.cancellationFee) : 0;
+  const handlingFee = chargeAmount(feeSettings, 'handlingFee', subtotal);
   const cancellationFreeMinutes = Number(feeSettings.cancellationFreeMinutes) > 0 ? Number(feeSettings.cancellationFreeMinutes) : 0;
   const gstRate = feeSettings.gstRate != null ? Number(feeSettings.gstRate) : 0;
 
@@ -199,10 +211,20 @@ export async function buildOrderPricing(userId, dto) {
     subtotal + packagingFee + deliveryFee + platformFee + handlingFee + tax - discount,
   );
 
+  // Kept from a late cancellation: fixed ₹, or a % of this order's total (stored on the order as a ₹ amount)
+  const cancellationFee = chargeAmount(feeSettings, 'cancellationFee', total);
+
+  // The super admin's commission rule, kept on the order when it is placed (not part of the customer's bill)
+  const commissionValue = Number(feeSettings.commissionFee) > 0 ? Number(feeSettings.commissionFee) : 0;
+  const commission = commissionValue > 0
+    ? { type: feeSettings.feeTypes?.commissionFee === 'percent' ? 'percent' : 'fixed', value: commissionValue }
+    : null;
+
   return {
     items,
     reward,
     offerClaims,
+    commission,
     pricing: {
       subtotal,
       tax,

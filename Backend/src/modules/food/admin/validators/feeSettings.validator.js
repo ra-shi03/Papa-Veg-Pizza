@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { ValidationError } from '../../../../core/auth/errors.js';
+import { FEE_TYPE_KEYS } from '../models/feeSettings.model.js';
 
 const rangeSchema = z.object({
     min: z.number().min(0),
@@ -28,6 +29,9 @@ const feeSettingsUpsertSchema = z.object({
     cancellationFreeMinutes: z.number().min(0).nullable().optional(),
     riderSearchRadiusKm: z.number({ invalid_type_error: 'Rider search radius must be a number of km' })
         .min(1, 'Rider search radius must be at least 1 km').max(200, 'Rider search radius can be at most 200 km').nullable().optional(),
+    commissionFee: z.number({ invalid_type_error: 'Commission must be a number' }).min(0, 'Commission cannot be negative').nullable().optional(),
+    feeTypes: z.object(Object.fromEntries(FEE_TYPE_KEYS.map((k) => [k, z.enum(['fixed', 'percent']).optional()])))
+        .strict('Unknown charge in fee types').optional(),
     feeToggles: z.record(z.boolean()).optional(),
     isActive: z.boolean().optional()
 });
@@ -73,18 +77,27 @@ export const validateFeeSettingsUpsertDto = (body) => {
             body?.packagingFee === null ? null : body?.packagingFee !== undefined ? Number(body.packagingFee) : undefined,
         gstRate:
             body?.gstRate === null ? null : body?.gstRate !== undefined ? Number(body.gstRate) : undefined,
+        feeTypes: body?.feeTypes && typeof body.feeTypes === 'object' ? body.feeTypes : undefined,
         feeToggles: body?.feeToggles && typeof body.feeToggles === 'object'
             ? Object.fromEntries(Object.entries(body.feeToggles).map(([k, v]) => [k, Boolean(v)]))
             : undefined,
         isActive: body?.isActive !== undefined ? Boolean(body.isActive) : undefined
     };
-    for (const key of ['handlingFee', 'cancellationFee', 'cancellationFreeMinutes', 'riderSearchRadiusKm']) {
+    for (const key of ['handlingFee', 'cancellationFee', 'cancellationFreeMinutes', 'riderSearchRadiusKm', 'commissionFee']) {
         normalized[key] = body?.[key] === null ? null : body?.[key] !== undefined ? Number(body[key]) : undefined;
     }
 
     const result = feeSettingsUpsertSchema.safeParse(normalized);
     if (!result.success) {
         throw new ValidationError(result.error.errors[0].message);
+    }
+
+    // A charge set as a percentage cannot be more than 100%.
+    const LABELS = { handlingFee: 'Handling charge', platformFee: 'Platform fee', packagingFee: 'Packaging fee', cancellationFee: 'Cancellation fee', commissionFee: 'Commission' };
+    for (const k of FEE_TYPE_KEYS) {
+        if (result.data.feeTypes?.[k] === 'percent' && Number(result.data[k]) > 100) {
+            throw new ValidationError(`${LABELS[k]} can be at most 100%`);
+        }
     }
 
     const zoneFees = result.data.zoneDeliveryFees;

@@ -38,6 +38,7 @@ import storeRewardsRoutes from '../modules/food/store/routes/storeRewards.routes
 import franchiseRefundsRoutes from '../modules/food/franchise/routes/franchiseRefunds.routes.js';
 import franchiseOverviewRoutes from '../modules/food/franchise/routes/franchiseOverview.routes.js';
 import { riderPayoutsRouter, storePayoutsRouter, mySalaryRouter, franchisePayoutsRouter, platformPayoutsRouter } from '../modules/food/payouts/routes/payout.routes.js';
+import { platformRevenueRouter, franchiseRevenueRouter, gstReportRouter } from '../modules/food/revenue/routes/revenue.routes.js';
 import { storePosRouter, posCallbackRouter } from '../modules/food/pos/routes/pos.routes.js';
 import storeOrderRoutes from '../modules/food/store/routes/storeOrders.routes.js';
 import storeOpenStatusRoutes from '../modules/food/store/routes/storeOpenStatus.routes.js';
@@ -99,8 +100,8 @@ router.use('/v1/food/store/bulk-orders', storeBulkOrdersRoutes);
 router.use('/v1/food/franchise/bulk-orders', franchiseBulkOrdersRoutes);
 router.use('/v1/food/franchise/refunds', franchiseRefundsRoutes);
 router.use('/v1/food/franchise/overview', franchiseOverviewRoutes);
-// Payouts: super admin -> franchise -> store -> riders / kitchen staff (modules/food/payouts). my-salary is retired (410):
-// kitchen staff have no login, the store manager records their salary.
+// Payouts: super admin -> franchise -> riders / store managers / kitchen staff (modules/food/payouts). my-salary is
+// retired (410): kitchen staff have no login; the store manager asks the franchise admin for their salary.
 router.use('/v1/food/store/payouts', storePayoutsRouter);
 router.use('/v1/food/store/my-salary', mySalaryRouter);
 // Pet Pooja, one setup per store (modules/food/pos): the store manager's settings, and Pet Pooja's status callbacks
@@ -108,6 +109,10 @@ router.use('/v1/food/store/pos', storePosRouter);
 router.use('/v1/pos', posCallbackRouter);
 router.use('/v1/food/franchise/payouts', franchisePayoutsRouter);
 router.use('/v1/food/admin/payouts', platformPayoutsRouter);
+// Revenue: the super admin's share and the franchise's revenue after commission (modules/food/revenue)
+router.use('/v1/food/admin/revenue', platformRevenueRouter);
+router.use('/v1/food/admin/gst-report', gstReportRouter);
+router.use('/v1/food/franchise/revenue', franchiseRevenueRouter);
 router.use('/v1/food/delivery/payouts', riderPayoutsRouter);
 router.use('/v1/food/store/complaints', storeComplaintsRoutes);
 router.use('/v1/food/store/rider-tickets', storeRiderTicketsRoutes);

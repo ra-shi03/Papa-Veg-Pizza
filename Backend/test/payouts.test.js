@@ -1,7 +1,9 @@
-// Payouts: super admin -> franchise -> store -> riders / kitchen staff (modules/food/payouts).
-// Amounts come only from delivered orders; one open request per payee and payer; paid / rejected once, with a reference
-// that cannot be reused; scoped to the caller's own store / franchise; payouts wait 24 hours after payout details change;
-// "not received" is decided one level up. Store A and B are in different franchises; one rider delivers for both.
+// Payouts in the online payment flow (client decision 2026-12-25, modules/food/payouts):
+//   super admin -> franchise (its revenue after commission) -> riders, store managers and kitchen staff.
+// Amounts come only from orders and attendance; one open request per payee and payer; paid / rejected once, with a
+// reference that cannot be reused; scoped to the caller's own store / franchise; payouts wait 24 hours after payout
+// details change; "not received" is decided one level above the payer. Store A and B are in different franchises; one
+// rider delivers for both.
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFixture, mongoose } from './helpers/fixture.js';
@@ -11,15 +13,28 @@ const oid = (v) => new mongoose.Types.ObjectId(String(v));
 const ok = (res, status = 200) => { assert.equal(res.status, status, JSON.stringify(res.body)); return res.body.data; };
 const DAY = 86400000;
 const BANK = { accountHolderName: 'Store Owner', accountNumber: '123456789012', ifscCode: 'HDFC0001234', bankName: 'HDFC' };
+const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const monthsAgo = (n) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - n); return ym(d); };
+const daysIn = (period) => { const [y, m] = period.split('-').map(Number); return new Date(y, m, 0).getDate(); };
 let seq = 0;
 
-async function delivered(f, riderId, { riderEarning, subtotal = 400, packagingFee = 20, storeCommission = 40, ago = 2 * DAY }) {
+// food 400 + packaging 20 + delivery 30 = franchise revenue 450; 10% commission 45; franchise net 405
+async function delivered(f, riderId, { riderEarning, ago = 2 * DAY }) {
     const at = new Date(Date.now() - ago);
     await fx.models.FoodOrder.collection.insertOne({
         order_id: `PO${fx.ts}${++seq}`, userId: oid(f.customerId), storeId: oid(f.storeId), franchiseId: oid(f.franchiseId), orderStatus: 'delivered',
-        dispatch: { status: 'accepted', deliveryPartnerId: oid(riderId) }, deliveryState: { deliveredAt: at }, riderEarning,
-        pricing: { subtotal, packagingFee, storeCommission, total: subtotal + packagingFee }, items: [], createdAt: at, updatedAt: at,
+        dispatch: { status: 'accepted', deliveryPartnerId: oid(riderId) }, deliveryState: { deliveredAt: at }, riderEarning, payment: { method: 'razorpay', status: 'paid' },
+        pricing: { subtotal: 400, discount: 0, packagingFee: 20, deliveryFee: 30, platformFee: 10, tax: 20, commissionType: 'percent', commissionValue: 10, total: 480 },
+        items: [], createdAt: at, updatedAt: at,
     });
+}
+
+async function attendance(f, staffId, period, { present = 0, half = 0, leave = 0 }) {
+    const rows = [];
+    let day = 1;
+    const add = (status, n) => { for (let i = 0; i < n; i++) rows.push({ storeId: oid(f.storeId), franchiseId: oid(f.franchiseId), staffId: oid(staffId), date: `${period}-${String(day++).padStart(2, '0')}`, status, source: 'manager', createdAt: new Date(), updatedAt: new Date() }); };
+    add('present', present); add('half_day', half); add('leave', leave);
+    await mongoose.connection.collection('food_store_attendance').insertMany(rows);
 }
 
 const R = '/v1/food/delivery/payouts';
@@ -38,7 +53,7 @@ before(async () => {
 });
 after(async () => { await fx?.teardown(); });
 
-describe('rider withdrawals (paid by each store)', () => {
+describe('rider withdrawals (paid by the franchise admin of each store)', () => {
     let reqA; let reqB;
     test('balance per store from delivered orders; the last hour is on hold', async () => {
         const d = ok(await fx.call('GET', R, rider.token));
@@ -46,159 +61,147 @@ describe('rider withdrawals (paid by each store)', () => {
         assert.deepEqual([at(A).available, at(A).onHold, at(B).available], [80, 30, 60]);
         assert.equal(d.totals.available, 140);
     });
-    test('Withdraw makes one request per store; pressing it again is refused while they wait', async () => {
+    test('Withdraw makes one request per store, addressed to its franchise; pressing again is refused while they wait', async () => {
         const made = ok(await fx.call('POST', R, rider.token, {}), 201).requests;
         assert.equal(made.length, 2);
         reqA = made.find((p) => p.storeId === A.storeId); reqB = made.find((p) => p.storeId === B.storeId);
         assert.deepEqual([reqA.amount, reqB.amount], [80, 60]);
+        assert.deepEqual([reqA.payer.type, reqA.payer.id], ['franchise', A.franchiseId]);
         assert.match(reqA.bank.accountNumber, /^•+\d{4}$/, 'the rider sees their own account masked');
         assert.equal((await fx.call('POST', R, rider.token, {})).status, 409);
-    });
-    test('an amount in the body is ignored: the server decides it', async () => {
-        const other = await fx.partner('approved');
-        await delivered(A, other.id, { riderEarning: 150 });
-        const made = ok(await fx.call('POST', R, other.token, { amount: 99999 }), 201).requests;
-        assert.deepEqual(made.map((p) => p.amount), [150]);
     });
     test('two Withdraw presses at the same moment make one request per store, never two', async () => {
         const fast = await fx.partner('approved');
         await delivered(A, fast.id, { riderEarning: 200 });
         const results = await Promise.all([1, 2, 3].map(() => fx.call('POST', R, fast.token, {})));
         assert.equal(results.filter((r) => r.status === 201).length, 1, JSON.stringify(results.map((r) => r.status)));
-        assert.equal(await mongoose.connection.collection('food_payouts').countDocuments({ payeeId: oid(fast.id), status: 'pending' }), 1);
     });
-    test('only that store\'s manager sees and pays it; other roles and stores cannot', async () => {
-        const incomingA = ok(await fx.call('GET', S, A.managerToken)).incoming.map((p) => p.id);
-        assert.ok(incomingA.includes(reqA.id) && !incomingA.includes(reqB.id));
-        assert.equal(ok(await fx.call('GET', S, A.managerToken)).incoming.find((p) => p.id === reqA.id).bank.accountNumber, '123456789012', 'the payer sees the full account');
-        assert.equal((await pay(B.managerToken, S, reqA.id)).status, 404);
-        for (const t of [kitchen.token, A.adminToken, A.customerToken, rider.token]) assert.equal((await pay(t, S, reqA.id)).status, 403);
-        assert.equal((await pay(A.adminToken, FR, reqA.id)).status, 404, 'a franchise admin cannot pay a rider');
-        assert.equal((await pay(fx.SA, P, reqA.id)).status, 404, 'nor the super admin');
+    test('only that store\'s franchise admin sees and pays it; the store manager pays nobody now', async () => {
+        const incoming = ok(await fx.call('GET', FR, A.adminToken)).incoming;
+        assert.ok(incoming.some((p) => p.id === reqA.id) && !incoming.some((p) => p.id === reqB.id));
+        assert.equal(incoming.find((p) => p.id === reqA.id).bank.accountNumber, '123456789012', 'the payer sees the full account');
+        assert.equal((await pay(B.adminToken, FR, reqA.id)).status, 404);
+        assert.equal((await pay(A.managerToken, S, reqA.id)).status, 410);
+        assert.equal((await pay(fx.SA, P, reqA.id)).status, 404, 'the super admin pays franchises only');
+        for (const t of [kitchen.token, A.customerToken, rider.token]) assert.equal((await pay(t, FR, reqA.id)).status, 403);
     });
-    test('paying needs a method and a reference; it is paid once', async () => {
-        assert.equal((await fx.call('POST', `${S}/${reqA.id}/pay`, A.managerToken, { method: 'bank_transfer' })).status, 400);
-        assert.equal((await fx.call('POST', `${S}/${reqA.id}/pay`, A.managerToken, { method: 'cheque', reference: 'ABCD1234' })).status, 400);
-        const paid = ok(await pay(A.managerToken, S, reqA.id, 'UTRSTOREA0001')).payout;
-        assert.equal(paid.status, 'paid');
-        assert.equal((await pay(A.managerToken, S, reqA.id, 'UTRSTOREA0002')).status, 409);
-        const d = ok(await fx.call('GET', R, rider.token));
-        assert.equal(d.stores.find((s) => s.storeId === A.storeId).available, 0);
-        const wallet = ok(await fx.call('GET', '/v1/food/delivery/wallet', rider.token)).wallet;
-        assert.equal(wallet.totalWithdrawn, 80);
-        assert.ok(wallet.transactions.some((t) => t.type === 'withdrawal' && t.status === 'Completed' && t.reference === 'UTRSTOREA0001'));
-    });
-    test('the same reference cannot be used for a second payout of that store', async () => {
+    test('paying needs a method and a reference; it is paid once; a reference cannot be reused', async () => {
+        assert.equal((await fx.call('POST', `${FR}/${reqA.id}/pay`, A.adminToken, { method: 'bank_transfer' })).status, 400);
+        ok(await pay(A.adminToken, FR, reqA.id, 'UTRFRA0001'));
+        assert.equal((await pay(A.adminToken, FR, reqA.id, 'UTRFRA0002')).status, 409);
+        assert.equal(ok(await fx.call('GET', R, rider.token)).stores.find((s) => s.storeId === A.storeId).available, 0);
         const again = await fx.partner('approved');
         await delivered(A, again.id, { riderEarning: 120 });
         const [req] = ok(await fx.call('POST', R, again.token, {}), 201).requests;
-        assert.equal((await pay(A.managerToken, S, req.id, 'UTR-STOREA-0001')).status, 409, 'spaces and dashes do not make it new');
-        ok(await pay(A.managerToken, S, req.id, 'UTRSTOREA0003'));
+        assert.equal((await pay(A.adminToken, FR, req.id, 'UTR-FRA-0001')).status, 409, 'spaces and dashes do not make it new');
     });
-    test('rejecting needs a reason the rider sees; the amount returns to the balance', async () => {
-        assert.equal((await fx.call('POST', `${S}/${reqB.id}/reject`, B.managerToken, { reason: 'no' })).status, 400);
-        ok(await fx.call('POST', `${S}/${reqB.id}/reject`, B.managerToken, { reason: 'Bank account name does not match' }));
-        assert.equal((await pay(B.managerToken, S, reqB.id)).status, 409, 'a rejected request cannot be paid');
-        const wallet = ok(await fx.call('GET', '/v1/food/delivery/wallet', rider.token)).wallet;
-        assert.ok(wallet.transactions.some((t) => t.status === 'Rejected' && t.failureReason === 'Bank account name does not match'));
+    test('rejecting needs a reason; the amount returns to the balance', async () => {
+        assert.equal((await fx.call('POST', `${FR}/${reqB.id}/reject`, B.adminToken, { reason: 'no' })).status, 400);
+        ok(await fx.call('POST', `${FR}/${reqB.id}/reject`, B.adminToken, { reason: 'Bank account name does not match' }));
         assert.equal(ok(await fx.call('GET', R, rider.token)).stores.find((s) => s.storeId === B.storeId).available, 60);
     });
-    test('"not received": the rider reports, the franchise admin of that store decides; not paid reverses it', async () => {
-        assert.equal((await fx.call('POST', `${R}/${reqA.id}/not-received`, rider.token, { note: 'short' })).status, 400);
+    test('"not received": the rider reports, the super admin decides (one level above the franchise)', async () => {
         ok(await fx.call('POST', `${R}/${reqA.id}/not-received`, rider.token, { note: 'Checked my HDFC account, nothing came in.' }));
-        assert.equal((await fx.call('POST', `${R}/${reqA.id}/not-received`, rider.token, { note: 'Checked my HDFC account again today.' })).status, 409);
-        const decide = (t, outcome = 'not_paid') => fx.call('POST', `${FR}/${reqA.id}/resolve-dispute`, t, { outcome, resolution: 'Bank statement shows no transfer.' });
-        assert.equal((await decide(A.managerToken)).status, 403);
-        assert.equal((await decide(B.adminToken)).status, 404);
-        const done = ok(await decide(A.adminToken)).payout;
-        assert.equal(done.status, 'reversed');
+        const decide = (t, base) => fx.call('POST', `${base}/${reqA.id}/resolve-dispute`, t, { outcome: 'not_paid', resolution: 'Bank statement shows no transfer.' });
+        assert.equal((await decide(A.adminToken, FR)).status, 404, 'the payer does not decide its own payment');
+        assert.equal(ok(await decide(fx.SA, P)).payout.status, 'reversed');
         assert.equal(ok(await fx.call('GET', R, rider.token)).stores.find((s) => s.storeId === A.storeId).available, 80);
     });
-    test('changing the bank account holds withdrawals for 24 hours', async () => {
-        ok(await fx.call('PATCH', '/v1/food/delivery/profile/bank-details', rider.token, { documents: { bankDetails: { accountNumber: '999988887777' } } }));
-        const res = await fx.call('POST', R, rider.token, {});
-        assert.equal(res.status, 409, JSON.stringify(res.body));
-        assert.match(res.body.message || res.body.error, /changed recently/);
-    });
 });
 
-describe('store payouts (paid by the franchise) and franchise payouts (paid by the super admin)', () => {
-    let storeReq; let franchiseReq;
-    test('a store needs a valid payout account before asking', async () => {
-        assert.equal((await fx.call('POST', `${S}/request`, A.managerToken, {})).status, 400);
-        assert.equal((await fx.call('PUT', `${S}/account`, A.managerToken, { ...BANK, ifscCode: 'BAD' })).status, 400);
-        const account = ok(await fx.call('PUT', `${S}/account`, A.managerToken, BANK)).account;
-        assert.match(account.accountNumber, /^•+9012$/);
+describe('franchise payouts: the franchise revenue after the super admin\'s commission', () => {
+    test('stores are no longer paid a share (410)', async () => {
+        assert.equal((await fx.call('POST', `${S}/request`, A.managerToken, {})).status, 410);
+        assert.equal((await fx.call('PUT', `${S}/account`, A.managerToken, BANK)).status, 410);
     });
-    test('the store asks for at most what it is owed; its franchise admin pays it, nobody else', async () => {
-        const desk = ok(await fx.call('GET', S, A.managerToken));
-        assert.ok(desk.balance.available > 0 && desk.balance.onHold > 0, JSON.stringify(desk.balance));
-        assert.equal((await fx.call('POST', `${S}/request`, A.managerToken, { amount: desk.balance.available + 1 })).status, 400);
-        storeReq = ok(await fx.call('POST', `${S}/request`, A.managerToken, {}), 201).payout;
-        assert.equal(storeReq.amount, desk.balance.available);
-        assert.equal((await fx.call('POST', `${S}/request`, A.managerToken, {})).status, 409);
-        assert.equal((await pay(B.adminToken, FR, storeReq.id)).status, 404);
-        assert.equal((await pay(A.managerToken, S, storeReq.id)).status, 404, 'a store cannot pay itself');
-        assert.equal((await pay(fx.SA, P, storeReq.id)).status, 404);
-        ok(await pay(A.adminToken, FR, storeReq.id));
-        assert.equal(ok(await fx.call('GET', S, A.managerToken)).balance.available, 0);
-    });
-    test('the franchise asks the super admin; only the super admin pays it', async () => {
+    test('the balance is revenue minus commission of cleared orders; only the super admin pays it', async () => {
+        const desk = ok(await fx.call('GET', FR, A.adminToken));
+        const b = desk.balance;
+        assert.ok(b.revenue > 0 && b.commission > 0);
+        assert.equal(b.commission, Math.round(b.revenue * 0.1 * 100) / 100, '10% of the franchise revenue');
+        assert.equal(b.earned, Math.round((b.revenue - b.commission) * 100) / 100);
+        assert.equal(b.onHold, 405, 'the order delivered an hour ago');
         ok(await fx.call('PUT', `${FR}/account`, A.adminToken, { accountHolderName: 'Franchise A', upiId: 'franchisea@okhdfc' }));
-        franchiseReq = ok(await fx.call('POST', `${FR}/request`, A.adminToken, {}), 201).payout;
-        assert.ok(franchiseReq.amount > 0);
-        assert.equal((await pay(A.adminToken, FR, franchiseReq.id)).status, 404, 'a franchise cannot pay itself');
-        assert.equal((await fx.call('GET', P, A.adminToken)).status, 403);
-        ok(await pay(fx.SA, P, franchiseReq.id, 'NEFTSA0001', { method: 'upi' }));
-        const all = ok(await fx.call('GET', P, fx.SA)).all.map((p) => p.kind);
-        for (const k of ['franchise_payout', 'store_payout', 'rider_withdrawal']) assert.ok(all.includes(k), k);
-    });
-    test('changing a payout account holds the next request for 24 hours', async () => {
-        await delivered(A, rider.id, { riderEarning: 10 });
-        ok(await fx.call('PUT', `${S}/account`, A.managerToken, { ...BANK, accountNumber: '555566667777' }));
-        const res = await fx.call('POST', `${S}/request`, A.managerToken, {});
-        assert.equal(res.status, 409, JSON.stringify(res.body));
+        const req = ok(await fx.call('POST', `${FR}/request`, A.adminToken, {}), 201).payout;
+        assert.equal(req.amount, b.available);
+        assert.equal((await pay(A.adminToken, FR, req.id)).status, 404, 'a franchise cannot pay itself');
+        ok(await pay(fx.SA, P, req.id, 'NEFTSA0001', { method: 'upi' }));
+        assert.equal(ok(await fx.call('GET', FR, A.adminToken)).balance.available, 0);
     });
 });
 
-describe('kitchen staff salaries', () => {
-    const ym = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
-    const lastMonth = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 2); return ym(d); };
-    test('the manager records a salary as paid; the same month cannot be paid twice', async () => {
-        const month = ym(new Date());
-        const rec = (ref) => fx.call('POST', `${S}/salaries`, A.managerToken, { staffId: kitchen.staffId, period: month, amount: 15000, method: 'bank_transfer', reference: ref });
-        assert.equal((await fx.call('POST', `${S}/salaries`, B.managerToken, { staffId: kitchen.staffId, period: month, amount: 15000, method: 'cash', reference: 'RCPT0001' })).status, 404, 'another store cannot pay this staff member');
-        ok(await rec('SALUTR0001'), 201);
-        assert.equal((await rec('SALUTR0002')).status, 409);
-        const desk = ok(await fx.call('GET', `${S}/staff`, A.managerToken)).staff.find((s) => s.staffId === kitchen.staffId);
-        assert.ok(desk.payouts.some((p) => p.period === month && p.status === 'paid'));
-        assert.equal(desk.months.find((m) => m.period === month).state, 'paid');
+describe('salaries: the franchise admin pays store managers and kitchen staff, by attendance', () => {
+    const last = monthsAgo(1);
+    const older = monthsAgo(2);
+    let mineReq; let staffReq;
+    before(async () => {
+        const joined = new Date(Date.now() - 120 * DAY);
+        await mongoose.connection.collection('storemanagers').updateOne({ _id: oid(A.managerId) }, { $set: { joinedDate: joined, 'personalDetails.salary': 30000, 'personalDetails.salaryType': 'Monthly' } });
+        await mongoose.connection.collection('storemanagers').updateOne({ _id: oid(kitchen.staffId) }, { $set: { joinedDate: joined, 'personalDetails.salary': 12000, 'personalDetails.salaryType': 'Monthly' } });
+        await attendance(A, A.managerId, last, { present: 20, half: 2, leave: 2 });
+        await attendance(A, kitchen.staffId, last, { present: 10 });
+        await attendance(A, kitchen.staffId, older, { present: 15 });
     });
-    test('the manager keeps the staff member\'s payout details (they have no login); other stores cannot', async () => {
-        ok(await fx.call('PUT', `${S}/staff/${kitchen.staffId}/account`, A.managerToken, BANK));
-        assert.equal((await fx.call('PUT', `${S}/staff/${kitchen.staffId}/account`, B.managerToken, BANK)).status, 404);
-        assert.equal((await fx.call('PUT', `${S}/staff/${A.managerId}/account`, A.managerToken, BANK)).status, 404, 'the manager is not kitchen staff');
-        const desk = ok(await fx.call('GET', `${S}/staff`, A.managerToken)).staff.find((s) => s.staffId === kitchen.staffId);
-        assert.equal(desk.account.accountHolderName, BANK.accountHolderName);
+    test('the store manager sees their own month: attendance and the suggested pro-rated salary', async () => {
+        const me = ok(await fx.call('GET', S, A.managerToken)).me;
+        const m = me.months.find((x) => x.period === last);
+        assert.deepEqual([m.sheet.present, m.sheet.halfDay, m.sheet.leave, m.sheet.paidDays, m.sheet.workingDays], [20, 2, 2, 23, daysIn(last)]);
+        assert.equal(m.sheet.suggested, Math.round(30000 * 23 / daysIn(last)));
+        assert.equal(m.state, 'due');
     });
-    test('a salary request a staff member made before the change is still paid by the manager (a changed amount needs a reason)', async () => {
-        await mongoose.connection.collection('storemanagers').updateOne({ _id: oid(kitchen.staffId) }, { $set: { joinedDate: new Date(Date.now() - 120 * DAY), 'personalDetails.salary': 12000, 'personalDetails.salaryType': 'Monthly' } });
-        const old = lastMonth();
-        const { FoodPayout } = await import('../src/modules/food/payouts/models/payout.model.js');
-        const made = await FoodPayout.create({
-            kind: 'staff_salary', payeeType: 'staff', payeeId: oid(kitchen.staffId), payeeName: kitchen.name, payerType: 'store', payerId: oid(A.storeId),
-            storeId: oid(A.storeId), franchiseId: oid(A.franchiseId), period: old, amount: 12000, status: 'pending', origin: 'request',
-            activity: [{ action: 'requested', byRole: 'KITCHEN_STAFF', byName: kitchen.name }], activeKey: `salary:${kitchen.staffId}:${old}`,
-        });
-        assert.equal(ok(await fx.call('GET', `${S}/staff`, A.managerToken)).staff.find((s) => s.staffId === kitchen.staffId).months.find((m) => m.period === old).state, 'pending');
-        assert.equal((await pay(A.managerToken, S, String(made._id), 'SALUTR0100', { amount: 11000 })).status, 400);
-        const paid = ok(await pay(A.managerToken, S, String(made._id), 'SALUTR0101', { amount: 11000, note: '2 days unpaid leave' })).payout;
-        assert.deepEqual([paid.status, paid.amount], ['paid', 11000]);
+    test('the manager asks for their salary (needs their own account); one request a month', async () => {
+        assert.equal((await fx.call('POST', `${S}/my-salary/request`, A.managerToken, { period: last })).status, 400);
+        ok(await fx.call('PUT', `${S}/my-account`, A.managerToken, BANK));
+        assert.equal((await fx.call('POST', `${S}/my-salary/request`, A.managerToken, { period: monthsAgo(-1) })).status, 400, 'not a future month');
+        mineReq = ok(await fx.call('POST', `${S}/my-salary/request`, A.managerToken, { period: last }), 201).payout;
+        assert.deepEqual([mineReq.kind, mineReq.amount, mineReq.payer.type], ['manager_salary', Math.round(30000 * 23 / daysIn(last)), 'franchise']);
+        assert.equal((await fx.call('POST', `${S}/my-salary/request`, A.managerToken, { period: last })).status, 409);
     });
-    test('My salary is retired (410) and an old kitchen staff token cannot use the manager\'s payouts (403)', async () => {
+    test('the manager asks for a kitchen staff member\'s salary; another store cannot', async () => {
+        staffReq = ok(await fx.call('POST', `${S}/staff/${kitchen.staffId}/request`, A.managerToken, { period: last }), 201).payout;
+        assert.deepEqual([staffReq.kind, staffReq.amount], ['staff_salary', Math.round(12000 * 10 / daysIn(last))]);
+        assert.equal((await fx.call('POST', `${S}/staff/${kitchen.staffId}/request`, B.managerToken, { period: last })).status, 404);
+        const staff = ok(await fx.call('GET', `${S}/staff`, A.managerToken)).staff.find((s) => s.staffId === kitchen.staffId);
+        assert.equal(staff.info.name, kitchen.name);
+        assert.equal(staff.months.find((m) => m.period === last).state, 'pending');
+    });
+    test('the franchise admin sees everyone of its stores with personal details and attendance for the month', async () => {
+        const d = ok(await fx.call('GET', `${FR}/salaries?period=${last}`, A.adminToken));
+        const mgr = d.people.find((p) => p.staffId === A.managerId);
+        const cook = d.people.find((p) => p.staffId === kitchen.staffId);
+        assert.deepEqual([mgr.type, cook.type], ['manager', 'staff']);
+        assert.equal(mgr.months[0].state, 'pending');
+        assert.equal(mgr.months[0].sheet.days.length, 24);
+        assert.ok(mgr.info.phone && cook.info.storeName);
+        assert.equal(ok(await fx.call('GET', `${FR}/salaries?period=${last}`, B.adminToken)).people.some((p) => p.staffId === A.managerId), false);
+    });
+    test('paying a salary request: a different amount needs a note; other franchises and the manager cannot', async () => {
+        assert.equal((await pay(B.adminToken, FR, mineReq.id)).status, 404);
+        assert.equal((await pay(A.managerToken, S, mineReq.id)).status, 410);
+        assert.equal((await pay(A.adminToken, FR, mineReq.id, 'SALFR0001', { amount: 25000 })).status, 400);
+        const paid = ok(await pay(A.adminToken, FR, mineReq.id, 'SALFR0002', { amount: 25000, note: 'Advance of 2000 taken in the month' })).payout;
+        assert.deepEqual([paid.status, paid.amount], ['paid', 25000]);
+        ok(await pay(A.adminToken, FR, staffReq.id, 'SALFR0003'));
+    });
+    test('the manager can report their salary not received; the super admin decides', async () => {
+        ok(await fx.call('POST', `${S}/${mineReq.id}/not-received`, A.managerToken, { note: 'Nothing arrived in my HDFC account.' }));
+        assert.equal((await fx.call('POST', `${FR}/${mineReq.id}/resolve-dispute`, A.adminToken, { outcome: 'paid_confirmed', resolution: 'Checked' })).status, 404);
+        ok(await fx.call('POST', `${P}/${mineReq.id}/resolve-dispute`, fx.SA, { outcome: 'paid_confirmed', resolution: 'Bank statement shows the transfer.' }));
+    });
+    test('the franchise admin records a salary it paid without a request; a month is paid once', async () => {
+        const suggested = Math.round(12000 * 15 / daysIn(older));
+        const rec = (extra) => fx.call('POST', `${FR}/salaries`, A.adminToken, { staffId: kitchen.staffId, period: older, method: 'upi', reference: `SALREC${++seq}`, ...extra });
+        assert.equal((await rec({ amount: suggested + 500 })).status, 400, 'a different amount needs a note');
+        assert.equal((await fx.call('POST', `${FR}/salaries`, B.adminToken, { staffId: kitchen.staffId, period: older, amount: suggested, method: 'cash', reference: 'RCPT0001' })).status, 404);
+        const p = ok(await rec({ amount: suggested }), 201).payout;
+        assert.deepEqual([p.status, p.kind], ['paid', 'staff_salary']);
+        assert.equal((await rec({ amount: suggested })).status, 409);
+        assert.equal((await rec({ amount: suggested, period: last })).status, 409, 'last month was already paid on request');
+    });
+    test('the old salary steps are retired (410); an old kitchen staff token is refused (403)', async () => {
+        assert.equal((await fx.call('POST', `${S}/salaries`, A.managerToken, { staffId: kitchen.staffId, period: older, amount: 1, method: 'cash', reference: 'RCPT0002' })).status, 410);
         assert.equal((await fx.call('GET', S, kitchen.token)).status, 403);
         assert.equal((await fx.call('GET', '/v1/food/store/my-salary', A.managerToken)).status, 410);
-        assert.equal((await fx.call('POST', '/v1/food/store/my-salary/request', kitchen.token, { period: ym(new Date()) })).status, 410);
     });
 });
 

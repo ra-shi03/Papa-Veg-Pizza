@@ -1458,7 +1458,7 @@ export async function getFeeSettings() {
     return { feeSettings: doc || null };
 }
 
-const EXTRA_FEE_FIELDS = ['handlingFee', 'cancellationFee', 'cancellationFreeMinutes', 'riderSearchRadiusKm', 'perKmFee'];
+const EXTRA_FEE_FIELDS = ['handlingFee', 'cancellationFee', 'cancellationFreeMinutes', 'riderSearchRadiusKm', 'perKmFee', 'commissionFee'];
 
 // Zone fee rows must point at real zones; the zone name is stored with the row so the list reads without a lookup.
 async function resolveZoneDeliveryFees(rows) {
@@ -1507,6 +1507,7 @@ export async function upsertFeeSettings(body) {
         }
 
         if (body.feeToggles !== undefined) $set.feeToggles = body.feeToggles;
+        if (body.feeTypes !== undefined) $set.feeTypes = body.feeTypes;
 
         if (body.isActive !== undefined) $set.isActive = body.isActive;
 
@@ -1523,6 +1524,7 @@ export async function upsertFeeSettings(body) {
         deliveryFeeRanges: body.deliveryFeeRanges ?? [],
         zoneDeliveryFees: body.zoneDeliveryFees ?? [],
         feeToggles: body.feeToggles ?? {},
+        feeTypes: body.feeTypes ?? {},
         isActive: body.isActive !== false
     };
     if (body.deliveryFee !== undefined && body.deliveryFee !== null) payload.deliveryFee = body.deliveryFee;

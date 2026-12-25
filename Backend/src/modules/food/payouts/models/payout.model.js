@@ -1,11 +1,13 @@
 import mongoose from 'mongoose';
 
-// One record per payout between two levels of the business. Money comes in to the super admin (online payments and
-// riders' cash deposits) and goes down by hand:
-//   franchise_payout  super admin     -> franchise admin   (the franchise asks)
-//   store_payout      franchise admin -> store            (the store manager asks)
-//   rider_withdrawal  store manager   -> rider            (the rider asks; one request per store the rider delivered for)
-//   staff_salary      store manager   -> kitchen staff    (the manager records it, or the staff member asks once it is overdue)
+// One record per payout between two levels of the business. Money comes in to the super admin (online payments, COD
+// paid by QR at the door, and riders' cash deposits); the super admin keeps GST, platform fee and commission
+// (revenue/services/orderSplit.js) and the rest goes down by hand (online payment flow, client decision 2026-12-25):
+//   franchise_payout  super admin     -> franchise admin   (the franchise asks for its revenue after commission)
+//   rider_withdrawal  franchise admin -> rider             (the rider asks; one request per store the rider delivered for)
+//   manager_salary    franchise admin -> store manager     (the manager asks for a month, or the franchise admin records it)
+//   staff_salary      franchise admin -> kitchen staff     (the store manager asks for them, or the franchise admin records it)
+// Older records: store_payout (franchise -> store) is retired; rider withdrawals and salaries a store paid keep payerType 'store'.
 //
 // Rules that keep it honest (payout.service.js enforces them):
 //   - the amount asked for is never more than the balance the server works out from delivered orders;
@@ -39,9 +41,9 @@ const bankSnapshotSchema = new mongoose.Schema(
 
 const payoutSchema = new mongoose.Schema(
     {
-        kind: { type: String, enum: ['franchise_payout', 'store_payout', 'rider_withdrawal', 'staff_salary'], required: true, index: true },
+        kind: { type: String, enum: ['franchise_payout', 'store_payout', 'rider_withdrawal', 'staff_salary', 'manager_salary'], required: true, index: true },
         // who receives the money
-        payeeType: { type: String, enum: ['franchise', 'store', 'rider', 'staff'], required: true },
+        payeeType: { type: String, enum: ['franchise', 'store', 'rider', 'staff', 'manager'], required: true },
         payeeId: { type: mongoose.Schema.Types.ObjectId, required: true, index: true },
         payeeName: { type: String, default: '' },
         // who pays it: the platform (super admin), a franchise or a store
@@ -50,11 +52,22 @@ const payoutSchema = new mongoose.Schema(
         // where it belongs, for scoping every list and action
         franchiseId: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
         storeId: { type: mongoose.Schema.Types.ObjectId, default: null, index: true },
-        // staff salary: the month it is for ('YYYY-MM') and the staff member's login (for notifications)
+        // salaries: the month it is for ('YYYY-MM') and the person's login (for notifications; kitchen staff have none)
         period: { type: String, default: '' },
         staffUserId: { type: mongoose.Schema.Types.ObjectId, default: null },
 
         amount: { type: Number, required: true, min: 0 },
+        // salaries: how the amount was worked out from attendance when it was asked for / paid (see salary.service.js)
+        salarySheet: {
+            monthlySalary: { type: Number, default: 0 },
+            workingDays: { type: Number, default: 0 },
+            paidDays: { type: Number, default: 0 },
+            present: { type: Number, default: 0 },
+            halfDay: { type: Number, default: 0 },
+            leave: { type: Number, default: 0 },
+            absent: { type: Number, default: 0 },
+            suggested: { type: Number, default: 0 },
+        },
         status: { type: String, enum: STATUSES, default: 'pending', index: true },
         origin: { type: String, enum: ['request', 'recorded'], default: 'request' },
         note: { type: String, default: '', maxlength: 500 },

@@ -4,7 +4,8 @@ import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
 import { REAL, errText, money, card, Tabs, PayoutList, PayoutDrawer, PageHead, KIND, STATUS } from "@food/components/payouts/PayoutKit"
 
-// Super admin: pay franchises (their payout requests), decide "not received" reports, and see every payout at every level.
+// Super admin: pay franchises (their revenue after commission), decide "not received" reports at every level, and see
+// every payout. Online payment flow: franchises pay their riders, store managers and kitchen staff.
 const BASE = "/food/admin/payouts"
 const select = "h-10 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold outline-none"
 
@@ -38,7 +39,7 @@ export default function PlatformPayouts() {
 
   return (
     <div className="p-4 lg:p-6 space-y-4 max-w-6xl mx-auto">
-      <PageHead title="Payouts" sub="All money goes out from here level by level: you pay franchises, franchises pay stores, stores pay riders and staff." onRefresh={load} loading={loading} />
+      <PageHead title="Payouts" sub="You keep GST, platform fee and commission (Revenue) and pay each franchise the rest; franchises pay their riders, store managers and kitchen staff." onRefresh={load} loading={loading} />
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {Object.entries(KIND).map(([k, label]) => (
           <div key={k} className={`${card} p-3`}>

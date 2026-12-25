@@ -111,3 +111,44 @@ describe('cancellation fee', () => {
         assert.equal((await read(id)).payment.refund.amount, 190);
     });
 });
+
+describe('charges set as a percentage (Fees & Charges: fixed ₹ or %)', () => {
+    test('handling, platform and packaging are a % of the food total; cancellation a % of the order total', async () => {
+        const r = await save({
+            handlingFee: 10, platformFee: 5, packagingFee: 2.5, deliveryFee: 30, freeDeliveryThreshold: 0, freeDeliveryUpTo: 0, gstRate: 10,
+            cancellationFee: 10, cancellationFreeMinutes: 5, commissionFee: 12,
+            feeTypes: { handlingFee: 'percent', platformFee: 'percent', packagingFee: 'percent', cancellationFee: 'percent', commissionFee: 'percent' },
+        });
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        const res = await place();
+        assert.equal(res.status, 201, JSON.stringify(res.body));
+        const { pricing } = await fx.models.FoodOrder.findById(res.body.data.order._id).lean();
+        // subtotal 200: handling 20, platform 10, packaging 5, delivery 30, tax = 10% of (200 + 20) = 22, total 287
+        assert.equal(pricing.handlingFee, 20);
+        assert.equal(pricing.platformFee, 10);
+        assert.equal(pricing.packagingFee, 5);
+        assert.equal(pricing.tax, 22);
+        assert.equal(pricing.total, 287);
+        assert.equal(pricing.cancellationFee, 28.7); // 10% of 287, stored as rupees
+    });
+    test('mixed: a fixed charge stays fixed next to a percentage one, and the public config says which is which', async () => {
+        await save({ handlingFee: 15, platformFee: 5, packagingFee: 0, deliveryFee: 0, gstRate: 0, cancellationFee: 40, feeTypes: { platformFee: 'percent', handlingFee: 'fixed', cancellationFee: 'fixed' } });
+        const res = await place();
+        const { pricing } = await fx.models.FoodOrder.findById(res.body.data.order._id).lean();
+        assert.equal(pricing.handlingFee, 15);
+        assert.equal(pricing.platformFee, 10);
+        assert.equal(pricing.cancellationFee, 40);
+        assert.equal(pricing.total, 225);
+        const cfg = await fx.call('GET', '/v1/food/fee-config', null);
+        assert.equal(cfg.body.data.feeTypes.platformFee, 'percent');
+        assert.equal(cfg.body.data.feeTypes.handlingFee, 'fixed');
+    });
+    test('a percentage over 100 and an unknown charge type are rejected; settings read back', async () => {
+        assert.equal((await save({ platformFee: 120, feeTypes: { platformFee: 'percent' } })).status, 400);
+        assert.equal((await save({ feeTypes: { gstRate: 'percent' } })).status, 400);
+        assert.equal((await save({ feeTypes: { platformFee: 'half' } })).status, 400);
+        const got = await fx.call('GET', FEES, fx.SA);
+        assert.equal(got.body.data.feeSettings.commissionFee, 12);
+        assert.equal(got.body.data.feeSettings.feeTypes.platformFee, 'percent');
+    });
+});

@@ -636,16 +636,18 @@ export default function Cart() {
   const freeDeliveryAt = [fees.freeDeliveryUpTo, fees.freeDeliveryThreshold].filter((v) => v > 0).sort((a, b) => a - b)[0] || 0
   const estFreeDelivery = freeDeliveryAt > 0 && estSubtotal >= freeDeliveryAt
   const gstShare = fees.gstRate / 2
-  const estTaxable = estSubtotal - estDiscount + (estSubtotal > 0 ? fees.handlingFee : 0)
+  // A charge the super admin set as a percentage is that % of the food total (same rule as the server)
+  const feeAmt = (k) => (fees.feeTypes?.[k] === "percent" ? Math.round(estSubtotal * (Number(fees[k]) || 0)) / 100 : Number(fees[k]) || 0)
+  const estTaxable = estSubtotal - estDiscount + (estSubtotal > 0 ? feeAmt("handlingFee") : 0)
   const estCgst = estSubtotal > 0 ? Number((estTaxable * gstShare / 100).toFixed(2)) : 0
 
   const subtotal = q ? Number(q.subtotal) : estSubtotal
   const discount = q ? Number(q.discount || 0) : estDiscount
   const billDeliveryFee = q ? Number(q.deliveryFee || 0) : (estFreeDelivery ? 0 : fees.deliveryFee)
-  const billPlatformPackaging = q ? Number(q.platformFee || 0) + Number(q.packagingFee || 0) : fees.platformFee + fees.packagingFee
-  const billPlatformFee = q ? Number(q.platformFee || 0) : fees.platformFee
-  const billPackagingFee = q ? Number(q.packagingFee || 0) : fees.packagingFee
-  const billHandlingFee = q ? Number(q.handlingFee || 0) : fees.handlingFee
+  const billPlatformPackaging = q ? Number(q.platformFee || 0) + Number(q.packagingFee || 0) : feeAmt("platformFee") + feeAmt("packagingFee")
+  const billPlatformFee = q ? Number(q.platformFee || 0) : feeAmt("platformFee")
+  const billPackagingFee = q ? Number(q.packagingFee || 0) : feeAmt("packagingFee")
+  const billHandlingFee = q ? Number(q.handlingFee || 0) : feeAmt("handlingFee")
   const freeDelivery = q ? billDeliveryFee === 0 && fees.deliveryFee > 0 : estFreeDelivery
   const handlingCharge = subtotal > 0 ? Number((billDeliveryFee + billPlatformPackaging + billHandlingFee).toFixed(2)) : 0
   const cgst = q ? Number((Number(q.tax || 0) / 2).toFixed(2)) : estCgst

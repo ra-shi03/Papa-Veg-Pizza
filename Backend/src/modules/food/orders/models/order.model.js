@@ -77,6 +77,10 @@ const pricingSchema = new mongoose.Schema(
         deliveryFee: { type: Number, default: 0, min: 0 },
         platformFee: { type: Number, default: 0, min: 0 },
         storeCommission: { type: Number, default: 0, min: 0 },
+        // The super admin's commission as it was set when the order was placed (Fees & Charges): 'percent' of the
+        // franchise revenue or a 'fixed' ₹ per order. Empty on older orders. revenue/services/orderSplit.js applies it.
+        commissionType: { type: String, enum: ['', 'fixed', 'percent'], default: '' },
+        commissionValue: { type: Number, default: 0, min: 0 },
         discount: { type: Number, default: 0, min: 0 },
         handlingFee: { type: Number, default: 0, min: 0 },
         // The coupon applied and the GST rate charged, as they were when the order was placed

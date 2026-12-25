@@ -6,26 +6,28 @@ import { StoreManager } from '../../franchise/models/storeManager.model.js';
 import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
 import { getDeliveryCashLimitSettings } from '../../admin/services/admin.service.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
-import { riderBalances, storeBalance, storeBalances, franchiseBalance, HOLD_HOURS } from './payoutBalance.service.js';
+import { riderBalances, franchiseBalance, HOLD_HOURS } from './payoutBalance.service.js';
 import { notifyPayout } from './payoutNotify.service.js';
-import { findKitchenStaffRecord, kitchenStaffFilter } from '../../store/services/kitchenStaffDirectory.js';
+import { findKitchenStaffRecord } from '../../store/services/kitchenStaffDirectory.js';
 
 // Requests, payments, rejections and "not received" disputes for every level (see models/payout.model.js).
-// Every list and action is scoped from the signed-in token: a store manager only sees and pays its own store's riders and
-// staff, a franchise admin only its own stores, the super admin pays franchises. A record outside the caller's scope is 404.
+// Every list and action is scoped from the signed-in token: the super admin pays franchises; a franchise admin pays the
+// riders, store managers and kitchen staff of its own stores; a store manager asks for salaries (salary.service.js) and
+// pays nobody. A record outside the caller's scope is 404. "Not received" is decided one level above the payer.
 
 export const BANK_CHANGE_HOLD_HOURS = 24;
 export const DISPUTE_DAYS = 7;
-export const SALARY_DUE_DAY = 7;        // a month's salary is due by the 7th of the next month; after that staff can ask for it
 
 const isId = (v) => mongoose.Types.ObjectId.isValid(String(v || '')) && /^[a-f0-9]{24}$/i.test(String(v));
 const oid = (v) => new mongoose.Types.ObjectId(String(v));
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const roleOf = (u) => String(u?.role || '').trim().replace(/-/g, '_').toUpperCase();
 const isSuper = (u) => ['SUPERADMIN', 'SUPER_ADMIN'].includes(roleOf(u));
-const actorOf = (user, name = '') => ({ role: roleOf(user), userId: isId(user?.userId) ? oid(user.userId) : null, name: name || user?.name || '', at: new Date() });
-const conflict = (message) => Object.assign(new ValidationError(message), { statusCode: 409 });
-const ymNow = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+export const actorOf = (user, name = '') => ({ role: roleOf(user), userId: isId(user?.userId) ? oid(user.userId) : null, name: name || user?.name || '', at: new Date() });
+export const conflict = (message) => Object.assign(new ValidationError(message), { statusCode: 409 });
+// a step of the old flow that no longer exists (online payment flow, 2026-12-25)
+const gone = (message) => Object.assign(new ValidationError(message), { statusCode: 410 });
+const SALARY_KINDS = ['staff_salary', 'manager_salary'];
 
 // ----- what a viewer may see of a payout ----------------------------------------------------------------------------
 
@@ -49,6 +51,7 @@ export function shapePayout(p, { fullBank = false } = {}) {
     storeId: p.storeId ? String(p.storeId) : null,
     franchiseId: p.franchiseId ? String(p.franchiseId) : null,
     period: p.period || '',
+    salarySheet: p.salarySheet?.workingDays || p.salarySheet?.suggested ? p.salarySheet : null,
     origin: p.origin,
     note: p.note || '',
     bank: fullBank ? { ...bank } : { ...bank, accountNumber: maskAccount(bank.accountNumber) },
@@ -87,16 +90,16 @@ export function normalizeAccount(body = {}) {
   return a;
 }
 
-const hasAccount = (a) => Boolean((a?.accountNumber && a?.ifscCode) || a?.upiId);
-const snapshot = (a = {}) => ({
+export const hasAccount = (a) => Boolean((a?.accountNumber && a?.ifscCode) || a?.upiId);
+export const snapshot = (a = {}) => ({
   accountHolderName: a.accountHolderName || '', accountNumber: a.accountNumber || '', ifscCode: a.ifscCode || '', bankName: a.bankName || '', upiId: a.upiId || '',
 });
-const accountView = (a) => (a ? {
+export const accountView = (a) => (a ? {
   accountHolderName: a.accountHolderName || '', accountNumber: maskAccount(a.accountNumber), ifscCode: a.ifscCode || '', bankName: a.bankName || '',
   upiId: a.upiId || '', changedAt: a.changedAt || null, holdUntil: holdUntil(a.changedAt),
 } : null);
 const holdUntil = (changedAt) => (changedAt ? new Date(new Date(changedAt).getTime() + BANK_CHANGE_HOLD_HOURS * 3600000) : null);
-function assertNoBankHold(changedAt) {
+export function assertNoBankHold(changedAt) {
   const until = holdUntil(changedAt);
   if (until && until > new Date()) {
     throw conflict(`Payout details were changed recently. For your safety, payouts can be requested after ${until.toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}.`);
@@ -104,7 +107,7 @@ function assertNoBankHold(changedAt) {
 }
 
 /** Saves a payout account on a store / franchise / staff record; stamps changedAt when an existing account changes. */
-async function saveAccount(collectionModel, id, body) {
+export async function saveAccount(collectionModel, id, body) {
   const next = normalizeAccount(body);
   const doc = await collectionModel.findById(id).select('+payoutAccount').lean();
   if (!doc) throw new NotFoundError('Not found');
@@ -117,7 +120,7 @@ async function saveAccount(collectionModel, id, body) {
 
 // ----- scope ----------------------------------------------------------------------------------------------------------
 
-async function managerStore(user) {
+export async function managerStore(user) {
   if (roleOf(user) !== 'STORE_MANAGER') throw new ForbiddenError('Only the store manager can do this.');
   let storeId = user.storeId;
   if (!isId(storeId) && isId(user.userId)) storeId = (await StoreManager.findOne({ userId: user.userId }).select('storeId').lean())?.storeId;
@@ -127,7 +130,7 @@ async function managerStore(user) {
   return store;
 }
 
-async function franchiseOf(user) {
+export async function franchiseOf(user) {
   if (roleOf(user) !== 'FRANCHISE_ADMIN') throw new ForbiddenError('Only the franchise admin can do this.');
   if (!isId(user.franchiseId)) throw new ForbiddenError('No franchise is linked to your account.');
   const franchise = await FoodFranchise.findById(user.franchiseId).select('name companyName +payoutAccount').lean();
@@ -136,6 +139,7 @@ async function franchiseOf(user) {
 }
 
 const STAFF_MANAGER_ROLES = ['STORE_MANAGER', 'store-manager', 'Store Manager'];
+const isStaffRole = (role) => !STAFF_MANAGER_ROLES.includes(String(role || ''));
 
 /** A kitchen staff record of the manager's store (kitchen staff have no login: the manager acts for them), or 404. */
 async function storeStaffRecord(store, staffId) {
@@ -149,7 +153,7 @@ const franchiseName = (f) => f?.name || f?.companyName || 'Franchise';
 
 // ----- creating requests ---------------------------------------------------------------------------------------------
 
-async function createPending(doc) {
+export async function createPending(doc) {
   try {
     return await FoodPayout.create(doc);
   } catch (err) {
@@ -177,17 +181,19 @@ export async function requestRiderWithdrawals(riderId, { storeId } = {}) {
   const { deliveryWithdrawalLimit } = await getDeliveryCashLimitSettings();
   const minimum = Number(deliveryWithdrawalLimit) || 100;
   if (total <= 0) {
-    if (waiting.size) throw conflict('Your withdrawal request is already waiting with the store.');
+    if (waiting.size) throw conflict('Your withdrawal request is already waiting with the franchise.');
     throw new ValidationError('You have nothing to withdraw yet.');
   }
   if (total < minimum) throw new ValidationError(`Minimum withdrawal amount is ₹${minimum}.`);
 
   const created = [];
   for (const b of toAsk) {
+    if (!b.franchiseId) continue;   // a store outside any franchise has nobody to pay its riders
     try {
       created.push(await createPending({
         kind: 'rider_withdrawal', payeeType: 'rider', payeeId: oid(riderId), payeeName: rider.name || '',
-        payerType: 'store', payerId: oid(b.storeId), storeId: oid(b.storeId), franchiseId: b.franchiseId ? oid(b.franchiseId) : null,
+        // the store's franchise admin pays (online payment flow); one request per store keeps the rider app as it is
+        payerType: 'franchise', payerId: oid(b.franchiseId), storeId: oid(b.storeId), franchiseId: oid(b.franchiseId),
         amount: r2(b.available), bank: snapshot(bank),
         requestedBy: { role: 'DELIVERY_PARTNER', userId: oid(riderId), name: rider.name || '', at: new Date() },
         activity: [{ action: 'requested', byRole: 'DELIVERY_PARTNER', byName: rider.name || '', note: `₹${r2(b.available)} from ${b.storeName}` }],
@@ -197,32 +203,14 @@ export async function requestRiderWithdrawals(riderId, { storeId } = {}) {
       if (err?.statusCode !== 409) throw err;   // a request sent at the same moment won; skip that store
     }
   }
-  if (!created.length) throw conflict('Your withdrawal request is already waiting with the store.');
+  if (!created.length) throw conflict('Your withdrawal request is already waiting with the franchise.');
   for (const p of created) await notifyPayout(p, 'requested');
   return created.map((p) => shapePayout(p.toObject()));
 }
 
-/** The store manager asks the franchise for what the store is owed (all of it, or `amount`). */
-export async function requestStorePayout(user, { amount, note } = {}) {
-  const store = await managerStore(user);
-  if (!isId(store.franchiseId)) throw new ValidationError('This store is not linked to a franchise.');
-  if (!hasAccount(store.payoutAccount)) throw new ValidationError('Add the store\'s bank account or UPI ID first.');
-  assertNoBankHold(store.payoutAccount?.changedAt);
-  if (await FoodPayout.exists({ kind: 'store_payout', payeeId: store._id, status: 'pending' })) throw conflict('A payout request is already waiting with the franchise.');
-  const balance = await storeBalance(store._id);
-  const ask = amount === undefined || amount === null || amount === '' ? balance.available : r2(amount);
-  if (!(ask >= 1)) throw new ValidationError(balance.available >= 1 ? 'Enter an amount of at least ₹1.' : 'The store has nothing to request yet.');
-  if (ask > balance.available) throw new ValidationError(`You can request at most ₹${balance.available}.`);
-  const p = await createPending({
-    kind: 'store_payout', payeeType: 'store', payeeId: store._id, payeeName: store.storeName || '',
-    payerType: 'franchise', payerId: oid(store.franchiseId), storeId: store._id, franchiseId: oid(store.franchiseId),
-    amount: ask, bank: snapshot(store.payoutAccount), note: String(note || '').slice(0, 500),
-    requestedBy: actorOf(user),
-    activity: [{ action: 'requested', byRole: 'STORE_MANAGER', byName: user.name || '', note: String(note || '') }],
-    activeKey: `store:${store._id}:franchise:${store.franchiseId}`,
-  });
-  await notifyPayout(p, 'requested');
-  return shapePayout(p.toObject());
+/** Retired: a store is no longer paid a share. The franchise keeps the revenue and pays the store manager a salary. */
+export async function requestStorePayout() {
+  throw gone('Stores are no longer paid a share. The franchise admin pays your salary: ask for it on the My salary tab.');
 }
 
 /** The franchise admin asks the platform (super admin) for what the franchise's stores are owed. */
@@ -247,89 +235,14 @@ export async function requestFranchisePayout(user, { amount, note } = {}) {
   return shapePayout(p.toObject());
 }
 
-// ----- staff salaries ------------------------------------------------------------------------------------------------
+// ----- salaries: see salary.service.js (the franchise admin pays; the store manager asks) ----------------------------
 
-const PERIOD_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
-const monthStart = (period) => new Date(`${period}-01T00:00:00`);
-const dueDate = (period) => { const d = monthStart(period); d.setMonth(d.getMonth() + 1); d.setDate(SALARY_DUE_DAY); return d; };
-const salaryKey = (staffId, period) => `salary:${staffId}:${period}`;
-const isStaffRole = (role) => !STAFF_MANAGER_ROLES.includes(String(role || ''));
-
-/** The months a staff member can be paid for (from the joining month up to this month), newest first, at most 12. */
-function salaryMonths(staff, now = new Date()) {
-  const joined = staff.joinedDate ? new Date(staff.joinedDate) : new Date(staff.createdAt || now);
-  const out = [];
-  const d = new Date(now.getFullYear(), now.getMonth(), 1);
-  const first = new Date(joined.getFullYear(), joined.getMonth(), 1);
-  while (d >= first && out.length < 12) {
-    out.push(ymNow(d));
-    d.setMonth(d.getMonth() - 1);
-  }
-  return out;
+/** Retired: the store manager no longer pays salaries; they ask the franchise admin for them. */
+export async function recordStaffSalary() {
+  throw gone('Salaries are paid by the franchise admin now. Ask for the salary on the Staff salaries tab instead.');
 }
 
-/** Store manager: every kitchen staff member with their salary and each month's state (paid / waiting / due / overdue). */
-export async function storeStaffSalaries(user) {
-  const store = await managerStore(user);
-  // kitchen staff records only (a store manager made by store approval has no title, so the title alone is not enough)
-  const kitchen = await kitchenStaffFilter([store._id]);
-  const staff = (await StoreManager.find({ $and: [kitchen, { storeId: String(store._id), status: { $nin: ['DELETED', 'Rejected', 'Pending Approval'] } }] })
-    .select('name role employeeCode personalDetails.salary personalDetails.salaryType joinedDate createdAt userId status staffKind +payoutAccount').lean())
-    .filter((s) => isStaffRole(s.role));
-  const payouts = await FoodPayout.find({ kind: 'staff_salary', storeId: store._id }).sort({ createdAt: -1 }).lean();
-  const now = new Date();
-  return staff.map((s) => {
-    const mine = payouts.filter((p) => String(p.payeeId) === String(s._id));
-    const months = salaryMonths(s, now).map((period) => {
-      const live = mine.find((p) => p.period === period && ['pending', 'paid'].includes(p.status));
-      const overdue = !live && now >= dueDate(period);
-      return { period, state: live ? live.status : overdue ? 'overdue' : now >= monthStart(period) ? 'due' : 'upcoming', payoutId: live ? String(live._id) : null, dueBy: dueDate(period) };
-    });
-    return {
-      staffId: String(s._id), name: s.name, role: s.role, employeeCode: s.employeeCode, status: s.status,
-      salary: Number(s.personalDetails?.salary) || 0, salaryType: s.personalDetails?.salaryType || 'Monthly',
-      // where the salary goes: kept by the store manager (kitchen staff have no login)
-      account: accountView(s.payoutAccount),
-      months, payouts: mine.map((p) => shapePayout(p, { fullBank: true })),
-    };
-  });
-}
-
-/** Store manager records a salary as paid (the month must not be in the future and not already paid). */
-export async function recordStaffSalary(user, { staffId, period, amount, method, reference, proofUrl, note } = {}) {
-  const store = await managerStore(user);
-  if (!isId(staffId)) throw new NotFoundError('Staff member not found');
-  const staff = await StoreManager.findOne({ $and: [await kitchenStaffFilter([store._id]), { _id: staffId, storeId: String(store._id), status: { $ne: 'DELETED' } }] }).select('name role userId +payoutAccount').lean();
-  if (!staff || !isStaffRole(staff.role)) throw new NotFoundError('Staff member not found');
-  if (!PERIOD_RE.test(String(period || ''))) throw new ValidationError('Choose the month the salary is for.');
-  if (String(period) > ymNow()) throw new ValidationError('You cannot pay a salary for a month that has not started.');
-  const pay = paymentOf({ method, reference, proofUrl });
-  const value = r2(amount);
-  if (!(value >= 1) || value > 1000000) throw new ValidationError('Enter the salary amount paid (₹1 to ₹10,00,000).');
-  const now = new Date();
-  let p;
-  try {
-    p = await FoodPayout.create({
-      kind: 'staff_salary', payeeType: 'staff', payeeId: staff._id, payeeName: staff.name || '', staffUserId: staff.userId || null,
-      payerType: 'store', payerId: store._id, storeId: store._id, franchiseId: store.franchiseId || null, period: String(period),
-      amount: value, status: 'paid', origin: 'recorded', note: String(note || '').slice(0, 500), bank: snapshot(staff.payoutAccount),
-      requestedBy: actorOf(user),
-      payment: { ...pay, paidAt: now, paidBy: actorOf(user) },
-      activity: [{ action: 'paid', byRole: 'STORE_MANAGER', byName: user.name || '', note: `Salary for ${period} · ${pay.reference}` }],
-      activeKey: salaryKey(staff._id, period),
-    });
-  } catch (err) {
-    if (err?.code === 11000) {
-      if (String(err.message).includes('activeKey')) throw conflict(`The salary for ${period} is already paid or waiting. Pay the waiting request instead.`);
-      throw conflict('This payment reference is already used for another payout.');
-    }
-    throw err;
-  }
-  await notifyPayout(p, 'paid');
-  return shapePayout(p.toObject(), { fullBank: true });
-}
-
-/** Store manager saves a kitchen staff member's bank / UPI details (same 24 h hold after a change as everyone else). */
+/** The store manager saves a kitchen staff member's bank / UPI details (same 24 h hold after a change as everyone else). */
 export async function saveStaffAccount(user, staffId, body) {
   const store = await managerStore(user);
   const staff = await storeStaffRecord(store, staffId);
@@ -339,7 +252,7 @@ export async function saveStaffAccount(user, staffId, body) {
 // ----- paying and rejecting ------------------------------------------------------------------------------------------
 
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9 \-/]{3,39}$/;
-function paymentOf({ method, reference, proofUrl } = {}) {
+export function paymentOf({ method, reference, proofUrl } = {}) {
   const m = String(method || '').trim();
   if (!['bank_transfer', 'upi', 'cash'].includes(m)) throw new ValidationError('Choose how it was paid: bank transfer, UPI or cash.');
   const ref = String(reference || '').trim();
@@ -349,20 +262,18 @@ function paymentOf({ method, reference, proofUrl } = {}) {
   return { method: m, reference: ref, referenceKey: `${m}:${ref.replace(/[\s\-/]/g, '').toUpperCase()}`, proofUrl: proof };
 }
 
-/** The filter a payer may act on: a pending payout of the right kind addressed to the caller. */
-async function payerScope(user, kinds) {
-  if (isSuper(user)) return { kind: { $in: kinds.filter((k) => k === 'franchise_payout') }, payerType: 'platform' };
+/** The filter a payer may act on: a payout addressed to the caller. */
+async function payerScope(user) {
+  if (isSuper(user)) return { kind: 'franchise_payout', payerType: 'platform' };
   if (roleOf(user) === 'FRANCHISE_ADMIN') {
     const f = await franchiseOf(user);
-    return { kind: { $in: kinds.filter((k) => k === 'store_payout') }, payerType: 'franchise', payerId: f._id };
+    // its stores' riders, managers and staff (also requests a store was due to pay before the change), and old store payouts
+    return { franchiseId: f._id, $or: [{ kind: { $in: ['rider_withdrawal', ...SALARY_KINDS] } }, { kind: 'store_payout', payerType: 'franchise', payerId: f._id }] };
   }
-  if (roleOf(user) === 'STORE_MANAGER') {
-    const s = await managerStore(user);
-    return { kind: { $in: kinds.filter((k) => k === 'rider_withdrawal' || k === 'staff_salary') }, payerType: 'store', payerId: s._id };
-  }
+  if (roleOf(user) === 'STORE_MANAGER') throw gone('Riders and salaries are paid by the franchise admin now.');
   throw new ForbiddenError('You cannot pay payouts.');
 }
-const ALL_KINDS = ['franchise_payout', 'store_payout', 'rider_withdrawal', 'staff_salary'];
+const ALL_KINDS = ['franchise_payout', 'store_payout', 'rider_withdrawal', 'staff_salary', 'manager_salary'];
 
 /**
  * Marks a waiting payout paid. One atomic update on "still pending and addressed to you": two clicks (or two admins) can
@@ -370,22 +281,22 @@ const ALL_KINDS = ['franchise_payout', 'store_payout', 'rider_withdrawal', 'staf
  */
 export async function payPayout(user, id, body = {}) {
   if (!isId(id)) throw new NotFoundError('Payout not found');
-  const scope = await payerScope(user, ALL_KINDS);
+  const scope = await payerScope(user);
   const current = await FoodPayout.findOne({ _id: id, ...scope }).lean();
   if (!current) throw new NotFoundError('Payout not found');
   if (current.status !== 'pending') throw conflict(`This payout is already ${current.status}.`);
   const pay = paymentOf(body);
   let amount = current.amount;
   let note = '';
-  if (current.kind === 'staff_salary' && body.amount !== undefined && body.amount !== null && body.amount !== '') {
+  if (SALARY_KINDS.includes(current.kind) && body.amount !== undefined && body.amount !== null && body.amount !== '') {
     amount = r2(body.amount);
     if (!(amount >= 1) || amount > 1000000) throw new ValidationError('Enter the salary amount paid (₹1 to ₹10,00,000).');
     note = String(body.note || '').trim();
-    if (current.amount > 0 && amount !== current.amount && note.length < 5) throw new ValidationError('Explain why the amount differs from the salary (for example: 2 days leave).');
+    if (current.amount > 0 && amount !== current.amount && note.length < 5) throw new ValidationError('Explain why the amount differs from the requested salary (for example: advance taken, bonus).');
   }
   if (!(amount >= 1)) throw new ValidationError('Enter the amount paid.');
   const actor = actorOf(user);
-  const unset = current.kind === 'staff_salary' ? {} : { activeKey: '' };   // a paid salary keeps its month taken
+  const unset = SALARY_KINDS.includes(current.kind) ? {} : { activeKey: '' };   // a paid salary keeps its month taken
   let updated;
   try {
     updated = await FoodPayout.findOneAndUpdate(
@@ -411,7 +322,7 @@ export async function rejectPayout(user, id, { reason } = {}) {
   if (!isId(id)) throw new NotFoundError('Payout not found');
   const why = String(reason || '').trim();
   if (why.length < 5 || why.length > 300) throw new ValidationError('Give a reason for rejecting (5 to 300 characters).');
-  const scope = await payerScope(user, ALL_KINDS);
+  const scope = await payerScope(user);
   const actor = actorOf(user);
   const updated = await FoodPayout.findOneAndUpdate(
     { _id: id, ...scope, status: 'pending' },
@@ -437,7 +348,11 @@ export async function rejectPayout(user, id, { reason } = {}) {
 async function payeeScope(user) {
   const role = roleOf(user);
   if (role === 'DELIVERY_PARTNER') return { kind: 'rider_withdrawal', payeeId: oid(user.userId) };
-  if (role === 'STORE_MANAGER') return { kind: 'store_payout', payeeId: (await managerStore(user))._id };
+  if (role === 'STORE_MANAGER') {
+    const store = await managerStore(user);
+    const me = isId(user.userId) ? await StoreManager.findOne({ userId: oid(user.userId), storeId: String(store._id) }).select('_id').lean() : null;
+    return { $or: [{ kind: 'store_payout', payeeId: store._id }, ...(me ? [{ kind: 'manager_salary', payeeId: me._id }] : [])] };
+  }
   if (role === 'FRANCHISE_ADMIN') return { kind: 'franchise_payout', payeeId: (await franchiseOf(user))._id };
   throw new ForbiddenError('You do not receive payouts.');
 }
@@ -468,12 +383,15 @@ export async function reportNotReceived(user, id, { note } = {}) {
   return shapePayout(updated);
 }
 
-/** Who decides a dispute: the franchise admin for rider and staff payouts of its stores; the super admin for the rest (and any). */
+/**
+ * Who decides a dispute: one level above the payer. The super admin decides any (the franchise admin pays riders and
+ * salaries now); a franchise admin only those its stores paid before the change.
+ */
 async function resolverScope(user) {
   if (isSuper(user)) return {};
   if (roleOf(user) === 'FRANCHISE_ADMIN') {
     const f = await franchiseOf(user);
-    return { kind: { $in: ['rider_withdrawal', 'staff_salary'] }, franchiseId: f._id };
+    return { kind: { $in: ['rider_withdrawal', 'staff_salary'] }, franchiseId: f._id, payerType: 'store' };
   }
   throw new ForbiddenError('Only the franchise admin or super admin decides a dispute.');
 }
@@ -538,33 +456,18 @@ export async function riderPayouts(riderId) {
   };
 }
 
-/** Store manager: the store's balance with the franchise, its payout account, its requests, and what riders / staff asked for. */
-export async function storePayoutDesk(user, q = {}) {
-  const store = await managerStore(user);
-  const [balance, mine, incoming] = await Promise.all([
-    storeBalance(store._id),
-    find({ kind: 'store_payout', payeeId: store._id }, 100),
-    find({ kind: { $in: ['rider_withdrawal', 'staff_salary'] }, payerType: 'store', payerId: store._id, ...listFilter(q) }),
-  ]);
-  return {
-    store: { id: String(store._id), name: store.storeName },
-    balance, holdHours: HOLD_HOURS,
-    account: accountView(store.payoutAccount),
-    myRequests: mine.map((p) => shapePayout(p)),
-    incoming: incoming.map((p) => shapePayout(p, { fullBank: true })),
-  };
-}
-
-/** Franchise admin: its balance with the platform, its account, its requests, its stores' requests and open disputes. */
+/**
+ * Franchise admin: what the super admin owes it (revenue after commission), its account and requests to the super admin,
+ * and what it has to pay: rider withdrawals and salary requests of its stores. Disputes on those go to the super admin.
+ */
 export async function franchisePayoutDesk(user, q = {}) {
   const franchise = await franchiseOf(user);
-  const stores = await FoodStore.find({ franchiseId: franchise._id }).select('storeName').lean();
-  const [balance, mine, incoming, disputes, balances] = await Promise.all([
+  const toPay = { franchiseId: franchise._id, $or: [{ kind: { $in: ['rider_withdrawal', ...SALARY_KINDS] } }, { kind: 'store_payout', payerType: 'franchise', payerId: franchise._id }] };
+  const [balance, mine, incoming, disputes] = await Promise.all([
     franchiseBalance(franchise._id),
     find({ kind: 'franchise_payout', payeeId: franchise._id }, 100),
-    find({ kind: 'store_payout', payerType: 'franchise', payerId: franchise._id, ...listFilter(q) }),
-    find({ kind: { $in: ['rider_withdrawal', 'staff_salary'] }, franchiseId: franchise._id, 'dispute.status': { $in: ['open', 'resolved'] } }, 200),
-    storeBalances(stores.map((s) => String(s._id))),
+    find({ ...toPay, ...listFilter(q) }),
+    find({ ...toPay, 'dispute.status': { $in: ['open', 'resolved'] } }, 200),
   ]);
   return {
     franchise: { id: String(franchise._id), name: franchiseName(franchise) },
@@ -573,7 +476,6 @@ export async function franchisePayoutDesk(user, q = {}) {
     myRequests: mine.map((p) => shapePayout(p)),
     incoming: incoming.map((p) => shapePayout(p, { fullBank: true })),
     disputes: disputes.map((p) => shapePayout(p, { fullBank: true })),
-    stores: stores.map((s) => ({ id: String(s._id), name: s.storeName, balance: balances.get(String(s._id)) })),
   };
 }
 
@@ -601,9 +503,9 @@ export async function platformPayoutDesk(user, q = {}) {
 
 // ----- payout accounts --------------------------------------------------------------------------------------------------
 
-export async function saveStoreAccount(user, body) {
-  const store = await managerStore(user);
-  return saveAccount(FoodStore, store._id, body);
+/** Retired with store payouts: the store manager's own salary account is saved on the My salary tab. */
+export async function saveStoreAccount() {
+  throw gone('The store payout account is no longer used. Save your own salary account on the My salary tab.');
 }
 export async function saveFranchiseAccount(user, body) {
   const franchise = await franchiseOf(user);
