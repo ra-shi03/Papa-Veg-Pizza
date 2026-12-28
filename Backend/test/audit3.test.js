@@ -30,7 +30,7 @@ describe('route sweep: every route is guarded, or reviewed as public / sign-in-o
         assert.deepEqual(reviewed.authOnlyRoutes.filter((r) => !routes.includes(r)), []);
     });
     test('the routes of Features 1-6 are all behind authMiddleware and a role guard', () => {
-        const mine = /^\/api\/v1\/(food\/store\/|tasks|store\/|admin\/dashboard|complaints|store-performance|operating-hours|stores\/:id\/(hours|status|performance)|store-pricing|bulk-price-update|copy-pricing|price-history|orders$|inventory$|reviews$|users$|food\/zones(?!\/public)|food\/franchise)/;
+        const mine = /^\/api\/v1\/(food\/store\/|tasks|store\/|admin\/dashboard|complaints|store-performance|operating-hours|stores\/:id\/(hours|status|performance)|store-pricing|bulk-price-update|copy-pricing|price-history|orders$|inventory$|reviews$|users$|food\/zones(?!\/public)|food\/franchise(?!-inquiry))/;
         const rows = listRoutes(app).filter((r) => mine.test(r.path));
         assert.ok(rows.length > 150, `found ${rows.length}`);
         for (const r of rows) {
@@ -161,5 +161,46 @@ describe('delivery partner tokens on sign-in-only routes', () => {
         const res = await fx.call('PUT', '/v1/auth/profile/personal', rider.token, { phone: '9000000099', firstName: 'X' });
         assert.ok(res.status >= 400, JSON.stringify(res.body));
         assert.equal(await mongoose.connection.collection('users').countDocuments({ mobile: '9000000099' }), 0);
+    });
+});
+
+// Reviewed public routes added after the audit (docs/audit3.md, "Checked, no issue found")
+describe('reviewed public routes: landing page and franchise inquiry', () => {
+    test('the landing page shows the saved text and live counts only', async () => {
+        const res = await fx.call('GET', '/v1/settings/landing-page/public');
+        const d = ok(res);
+        assert.deepEqual(Object.keys(d).sort(), ['content', 'live']);
+        assert.deepEqual(Object.keys(d.live).sort(), ['cities', 'combos', 'products', 'rating', 'stores']);
+        for (const v of Object.values(d.live).filter((x) => x !== null)) assert.ok(typeof v === 'number' || typeof v === 'object');
+        assert.ok(!/updatedByName|password|email|phone/i.test(JSON.stringify(d.live)));
+        assert.equal(res.body.data.updatedByName, undefined, 'who saved it is for the super admin only');
+    });
+    test('a franchise inquiry stores the form fields only and answers with a reference', async () => {
+        const { FranchiseInquiry } = await import('../src/modules/food/franchiseInquiry/models/franchiseInquiry.model.js');
+        const body = {
+            name: 'Ravi Kumar', phone: '9876543210', email: 'ravi@example.com', city: 'Indore',
+            status: 'approved', adminNotes: 'planted', handledByName: 'me', reference: 'FR-MINE', _id: '0123456789abcdef01234567',
+        };
+        const d = ok(await fx.call('POST', '/v1/food/franchise-inquiry', null, body), 201);
+        assert.deepEqual(Object.keys(d), ['reference']);
+        assert.notEqual(d.reference, 'FR-MINE');
+        const row = await FranchiseInquiry.findOne({ reference: d.reference }).lean();
+        assert.equal(row.status, 'new');
+        assert.equal(row.adminNotes || '', '');
+        assert.equal(row.handledByName || '', '');
+        assert.notEqual(String(row._id), body._id);
+        ok(await fx.call('POST', '/v1/franchise-inquiry', null, { ...body, email: 'ravi2@example.com' }), 201);
+    });
+    test('a franchise inquiry is validated, and operator objects are refused', async () => {
+        const good = { name: 'Ravi Kumar', phone: '9876543210', email: 'ravi@example.com', city: 'Indore' };
+        for (const bad of [{}, { ...good, phone: '12345' }, { ...good, email: 'x' }, { ...good, name: { $ne: '' } }, { ...good, city: ['Indore'] }]) {
+            assert.equal((await fx.call('POST', '/v1/food/franchise-inquiry', null, bad)).status, 400, JSON.stringify(bad));
+        }
+    });
+    test('the inquiry list stays super admin only', async () => {
+        assert.equal((await fx.call('GET', '/v1/food/admin/franchise-inquiries', null)).status, 401);
+        assert.equal((await fx.call('GET', '/v1/food/admin/franchise-inquiries', A.customerToken)).status, 403);
+        assert.equal((await fx.call('GET', '/v1/food/admin/franchise-inquiries', A.adminToken)).status, 403);
+        ok(await fx.call('GET', '/v1/food/admin/franchise-inquiries', fx.SA));
     });
 });
