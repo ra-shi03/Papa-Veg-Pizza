@@ -23,8 +23,9 @@ const managerScope = async (req) => {
 
 // Fields a caller may set when creating a manager. userId, role, lastLoginAt and storeName are set by the
 // server (storeName from the store record); profileImage only comes from the uploaded file.
+// employeeCode is made by the server (storeManager.model.js), never sent by a caller.
 const CREATABLE_MANAGER_FIELDS = [
-  'name', 'email', 'phone', 'employeeCode', 'joinedDate', 'status', 'storeId',
+  'name', 'email', 'phone', 'joinedDate', 'status', 'storeId',
   'reportingManager', 'personalDetails', 'address', 'emergencyContact', 'salary'
 ];
 
@@ -221,8 +222,9 @@ export const getStoreManagerById = async (req, res) => {
 
 // Fields a caller may change on a store manager. userId, role, lastLoginAt and timestamps are
 // system-managed; address/emergencyContact/salary are folded into personalDetails below.
+// employeeCode is not here: it is made once by the server and never changes.
 const UPDATABLE_MANAGER_FIELDS = [
-  'name', 'email', 'phone', 'employeeCode', 'joinedDate', 'status', 'storeId', 'storeName',
+  'name', 'email', 'phone', 'joinedDate', 'status', 'storeId', 'storeName',
   'reportingManager', 'profileImage', 'personalDetails', 'permissions',
   'address', 'emergencyContact', 'salary'
 ];

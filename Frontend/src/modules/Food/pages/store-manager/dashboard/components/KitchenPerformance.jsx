@@ -31,9 +31,13 @@ export default function KitchenPerformance({ storeId, refreshKey }) {
 
   const avgPrep = kitchenData?.avgPrepTime ?? 0
   const delayedCount = kitchenData?.delayedOrders ?? 0
-  const pizzaBusy = kitchenData?.pizzaStation ?? 0
-  const bakingBusy = kitchenData?.bakingStation ?? 0
-  const packagingBusy = kitchenData?.packagingStation ?? 0
+  // staff-on-orders flow (no stations): kitchen staff clocked in, how many are on an order being made, orders waiting for staff
+  const staffPresent = kitchenData?.staffPresent ?? 0
+  const staffOnOrders = kitchenData?.staffOnOrders ?? 0
+  const staffFree = kitchenData?.staffFree ?? 0
+  const busyPercent = kitchenData?.busyPercent ?? 0
+  const ordersBeingMade = kitchenData?.ordersBeingMade ?? 0
+  const waitingForStaff = kitchenData?.ordersWaitingForStaff ?? 0
 
   return (
     <div className="bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-800 p-4 rounded-3xl shadow-sm flex flex-col justify-between h-[300px]">
@@ -77,55 +81,38 @@ export default function KitchenPerformance({ storeId, refreshKey }) {
         </button>
       </div>
 
-      {/* Progress Bars for Station Loads */}
+      {/* Staff on orders: who is clocked in and how many of them are on an order being made */}
       <div className="space-y-2.5 mt-3">
-        <span className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest block">Active Station Capacities</span>
-        
-        {/* Pizza Station */}
+        <span className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest block">Kitchen Staff on Orders</span>
+
         <div className="space-y-1">
           <div className="flex justify-between text-[9px] font-black text-slate-650 dark:text-zinc-400">
-            <span>Pizza Station</span>
-            <span className={pizzaBusy > 75 ? "text-rose-500" : "text-slate-500"}>{pizzaBusy}% Busy</span>
+            <span>{staffOnOrders} of {staffPresent} clocked-in staff busy</span>
+            <span className={busyPercent > 75 ? "text-rose-500" : "text-slate-500"}>{busyPercent}% Busy</span>
           </div>
           <div className="w-full h-1.5 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-            <div 
-              style={{ width: `${pizzaBusy}%` }}
-              className={`h-full rounded-full transition-all duration-500 ${
-                pizzaBusy > 75 ? "bg-rose-500" : "bg-[var(--primary)]"
-              }`}
+            <div
+              style={{ width: `${busyPercent}%` }}
+              className={`h-full rounded-full transition-all duration-500 ${busyPercent > 75 ? "bg-rose-500" : "bg-[var(--primary)]"}`}
             />
           </div>
+          {staffPresent === 0 && (
+            <p className="text-[9px] font-semibold text-amber-600 dark:text-amber-400">No kitchen staff clocked in. Clock them in from Attendance.</p>
+          )}
         </div>
 
-        {/* Baking Station */}
-        <div className="space-y-1">
-          <div className="flex justify-between text-[9px] font-black text-slate-650 dark:text-zinc-400">
-            <span>Baking Station</span>
-            <span className={bakingBusy > 75 ? "text-rose-500" : "text-slate-500"}>{bakingBusy}% Busy</span>
+        <div className="grid grid-cols-3 gap-2">
+          <div className="bg-slate-50 dark:bg-zinc-950 rounded-xl border border-zinc-100 dark:border-zinc-850 px-2 py-1.5">
+            <span className="text-[8px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest block">Free staff</span>
+            <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">{staffFree}</span>
           </div>
-          <div className="w-full h-1.5 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-            <div 
-              style={{ width: `${bakingBusy}%` }}
-              className={`h-full rounded-full transition-all duration-500 ${
-                bakingBusy > 75 ? "bg-rose-500" : "bg-[var(--primary)]"
-              }`}
-            />
+          <div className="bg-slate-50 dark:bg-zinc-950 rounded-xl border border-zinc-100 dark:border-zinc-850 px-2 py-1.5">
+            <span className="text-[8px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest block">Being made</span>
+            <span className="text-sm font-black text-slate-900 dark:text-white">{ordersBeingMade}</span>
           </div>
-        </div>
-
-        {/* Packaging Station */}
-        <div className="space-y-1">
-          <div className="flex justify-between text-[9px] font-black text-slate-650 dark:text-zinc-400">
-            <span>Packaging Station</span>
-            <span className={packagingBusy > 75 ? "text-rose-500" : "text-slate-500"}>{packagingBusy}% Busy</span>
-          </div>
-          <div className="w-full h-1.5 bg-slate-100 dark:bg-zinc-800 rounded-full overflow-hidden">
-            <div 
-              style={{ width: `${packagingBusy}%` }}
-              className={`h-full rounded-full transition-all duration-500 ${
-                packagingBusy > 75 ? "bg-rose-500" : "bg-[var(--primary)]"
-              }`}
-            />
+          <div className="bg-slate-50 dark:bg-zinc-950 rounded-xl border border-zinc-100 dark:border-zinc-850 px-2 py-1.5">
+            <span className="text-[8px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest block">Need staff</span>
+            <span className={`text-sm font-black ${waitingForStaff > 0 ? "text-rose-500" : "text-slate-900 dark:text-white"}`}>{waitingForStaff}</span>
           </div>
         </div>
       </div>

@@ -47,7 +47,7 @@ export default function StartTaskModal({
           <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-500 dark:text-zinc-400 pt-1">
             <div className="flex items-center gap-1.5">
               <MapPin size={11} className="text-[var(--primary)]" />
-              <span>Station: <strong className="text-slate-850 dark:text-zinc-200">{task?.station}</strong></span>
+              <span>Staff: <strong className="text-slate-850 dark:text-zinc-200">{task?.assignedTo || "Not set"}</strong></span>
             </div>
             <div className="flex items-center gap-1.5">
               <Clock size={11} className="text-[var(--secondary)]" />

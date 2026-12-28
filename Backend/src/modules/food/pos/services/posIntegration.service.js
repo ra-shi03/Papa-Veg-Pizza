@@ -198,7 +198,14 @@ export async function testConnection(user, base) {
   else {
     // Fetch Menu is read-only: a good answer proves the restaurant ID and the three keys
     const res = await petpooja.fetchMenu(keys, serverConf(doc));
-    result = { ok: res.ok, message: res.ok ? 'Pet Pooja answered: the keys work.' : res.message };
+    const staging = serverConf(doc).apiEnv === 'staging';
+    // Checked against Pet Pooja's staging server (2026-12-28): it answers "unable to fetch Object from s3 bucket" to Fetch
+    // Menu for ANY keys, and saves an order even with a wrong key, so staging cannot tell whether the keys are right.
+    if (staging && !res.ok && /s3 bucket/i.test(String(res.message))) {
+      result = { ok: false, message: 'Staging reached. Pet Pooja\'s staging server does not check keys and has no menu for this outlet, so the keys can only be checked on Production. Place a test order: it should appear in Pet Pooja.' };
+    } else {
+      result = { ok: res.ok, message: res.ok ? 'Pet Pooja answered: the keys work.' : res.message };
+    }
   }
   doc.lastTest = { at: new Date(), ok: result.ok, message: result.message.slice(0, 300) };
   await doc.save();

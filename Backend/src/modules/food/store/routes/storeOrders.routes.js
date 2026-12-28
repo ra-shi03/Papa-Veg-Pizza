@@ -12,7 +12,10 @@ router.use(requireOnDuty);   // kitchen roles: attendance first, then work (read
 
 router.get('/', c.listOrders);                              // ?view=incoming|active|ready|completed|cancelled
 router.get('/team', c.listTeam);                            // kitchen staff of this store
+router.get('/export', c.exportCompleted);                   // completed orders report: ?from&to (YYYY-MM-DD), ?format=csv
+router.post('/export/email', c.emailCompletedExport);       // the same report, emailed to the manager's own account email
 router.get('/:orderId', c.getOrder);
+router.get('/:orderId/invoice', c.orderInvoice);            // tax invoice: company GSTIN, outlet, lines, GST as charged
 router.patch('/:orderId/accept', c.acceptOrder);            // manager (no supervisor)
 router.patch('/:orderId/reject', c.rejectOrder);            // manager
 router.post('/:orderId/reorder', c.reorderOrder);          // manager: the same items again for that customer (today's prices, COD)

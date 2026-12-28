@@ -13,6 +13,16 @@ const unwrap = (res) => res?.data?.data;
 export const storeOrdersApi = {
   list: (view, params = {}) =>
     adminClient.get(BASE, { ...REAL, params: { view, ...params } }).then(unwrap),
+  // Completed orders report (?from&to, YYYY-MM-DD): rows as JSON, a CSV file, or emailed to the manager's own email
+  exportReport: (params) =>
+    adminClient.get(`${BASE}/export`, { ...REAL, params }).then(unwrap),
+  exportCsv: (params) =>
+    adminClient.get(`${BASE}/export`, { ...REAL, params: { ...params, format: "csv" }, responseType: "blob" }).then((res) => res.data),
+  emailReport: (body) =>
+    adminClient.post(`${BASE}/export/email`, body, REAL).then((res) => res?.data),
+  // Tax invoice of one order: company GSTIN (Business Settings), outlet, lines, GST as charged
+  invoice: (orderId) =>
+    adminClient.get(`${BASE}/${encodeURIComponent(String(orderId))}/invoice`, REAL).then(unwrap),
   team: (role = "", q = "") =>
     adminClient.get(`${BASE}/team`, { ...REAL, params: { role, q } }).then(unwrap),
   accept: (orderId, payload) =>

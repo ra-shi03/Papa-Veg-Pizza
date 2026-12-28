@@ -13,7 +13,7 @@ export function useIncomingOrders(filters = {}) {
   return { ...query, data: query.data || [], socketConnected: useLiveIndicator(query) };
 }
 
-// Accept an order into the kitchen; the store manager then assigns kitchen staff to its stations (Active Orders).
+// Accept an order into the kitchen; the store manager then puts kitchen staff on it (Preparation Board).
 export function useAcceptOrder() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -22,7 +22,7 @@ export function useAcceptOrder() {
       queryClient.invalidateQueries({ queryKey: ["incomingOrders"] });
       queryClient.invalidateQueries({ queryKey: ["activeOrders"] });
       toast.success("Order accepted successfully", {
-        description: `Order ${data?.orderNumber || ""} has been sent to the kitchen. Assign kitchen staff to its stations.`,
+        description: `Order ${data?.orderNumber || ""} has been sent to the kitchen. Put kitchen staff on it.`,
       });
     },
     onError: (err) => toast.error("Failed to accept order: " + apiErrorMessage(err)),

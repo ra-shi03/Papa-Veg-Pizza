@@ -18,7 +18,7 @@ export default function DelayedTasksTable({
           No Delayed Tasks
         </h3>
         <p className="text-[10px] font-semibold text-slate-450 dark:text-zinc-555 mt-1 max-w-xs leading-normal">
-          All tasks are running on schedule. No delay reports filed at your station.
+          All tasks are running on schedule. No delay reports filed.
         </p>
       </div>
     );
@@ -48,7 +48,7 @@ export default function DelayedTasksTable({
               <td className="py-2.5 px-4 max-w-[200px]">
                 <div className="flex flex-col">
                   <span className="font-bold text-slate-800 dark:text-zinc-200">{task.title}</span>
-                  <span className="text-[9px] font-semibold text-slate-400 dark:text-zinc-500 mt-0.5">{task.station}</span>
+                  <span className="text-[9px] font-semibold text-slate-400 dark:text-zinc-500 mt-0.5">{task.assignedTo || "Staff not set"}</span>
                 </div>
               </td>
               <td className="py-2.5 px-3 font-extrabold text-[var(--primary)]">

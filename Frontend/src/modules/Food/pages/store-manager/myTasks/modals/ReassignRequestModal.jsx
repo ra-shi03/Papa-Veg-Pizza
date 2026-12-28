@@ -48,7 +48,7 @@ export default function ReassignRequestModal({
             {task?.title}
           </h3>
           <p className="text-[10px] font-semibold text-slate-400 dark:text-zinc-550">
-            Order ID: <strong className="text-[var(--primary)]">{task?.orderId}</strong> &bull; Current station: {task?.station}
+            Order ID: <strong className="text-[var(--primary)]">{task?.orderId}</strong> &bull; Current staff: {task?.assignedTo || "Not set"}
           </p>
         </div>
 
@@ -81,7 +81,7 @@ export default function ReassignRequestModal({
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Scheduled break starting, current station workload high, etc."
+              placeholder="e.g. Scheduled break starting, too many orders at once, etc."
               rows={2}
               required
               disabled={loading}

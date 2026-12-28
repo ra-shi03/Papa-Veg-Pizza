@@ -1,5 +1,5 @@
 import React from "react";
-import { Sparkles } from "lucide-react";
+import { Star } from "lucide-react";
 
 const TONES = {
   positive: { label: "Positive", range: "4 or 5 stars", bar: "bg-emerald-500", text: "text-emerald-600 dark:text-emerald-400", width: "w-full" },
@@ -14,7 +14,7 @@ export default function AISentimentCard({ sentiment = "" }) {
   return (
     <div className="bg-slate-50 dark:bg-zinc-950 p-5 rounded-3xl border border-zinc-150 dark:border-zinc-800 space-y-3 text-left">
       <h4 className="text-sm font-black text-slate-800 dark:text-zinc-200 flex items-center gap-1.5 border-b border-zinc-100 dark:border-zinc-800 pb-2">
-        <Sparkles size={15} className="text-emerald-500" />
+        <Star size={15} className="text-emerald-500" />
         Sentiment
       </h4>
       {tone ? (

@@ -7,10 +7,9 @@ export default function ReviewStatsCards({ stats = {}, isLoading, onCardClick, a
     {
       id: "avgRating",
       title: "Average Rating",
-      value: stats.averageRating ? `${stats.averageRating} ★` : "4.8 ★",
-      subtext: "From customer checkout",
-      trend: "up",
-      trendVal: "0.2 pts",
+      value: stats.averageRating ? `${stats.averageRating} ★` : "—",
+      subtext: stats.averageRating ? "From customer reviews" : "No ratings yet",
+      trend: "none",
       icon: Star,
       color: "text-amber-500 bg-amber-50 dark:bg-amber-950/20 border-amber-100/50 dark:border-amber-950/30",
       active: false
@@ -20,8 +19,7 @@ export default function ReviewStatsCards({ stats = {}, isLoading, onCardClick, a
       title: "5 Star Reviews",
       value: stats.fiveStarCount || 0,
       subtext: "Highest rating logs",
-      trend: "up",
-      trendVal: "+15%",
+      trend: "none",
       icon: Award,
       color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100/50 dark:border-emerald-950/30",
       active: activeFilters.rating === "5"
@@ -43,9 +41,8 @@ export default function ReviewStatsCards({ stats = {}, isLoading, onCardClick, a
       id: "thisMonth",
       title: "Reviews This Month",
       value: stats.monthCount || 0,
-      subtext: "June 2026 logs",
-      trend: "up",
-      trendVal: "+8.5%",
+      subtext: new Date().toLocaleString("en-IN", { month: "long", year: "numeric" }),
+      trend: "none",
       icon: Calendar,
       color: "text-blue-500 bg-blue-50 dark:bg-blue-950/20 border-blue-100/50 dark:border-blue-950/30",
       active: false
@@ -54,9 +51,10 @@ export default function ReviewStatsCards({ stats = {}, isLoading, onCardClick, a
       id: "replied",
       title: "Replied Reviews",
       value: stats.repliedCount || 0,
-      subtext: "Responses dispatched",
-      trend: "up",
-      trendVal: "100%",
+      subtext: (stats.repliedCount || 0) + (stats.pendingReplyCount || 0) > 0
+        ? `${Math.round(((stats.repliedCount || 0) / ((stats.repliedCount || 0) + (stats.pendingReplyCount || 0))) * 100)}% of reviews answered`
+        : "Responses sent",
+      trend: "none",
       icon: MessageSquare,
       color: "text-indigo-500 bg-indigo-50 dark:bg-indigo-950/20 border-indigo-100/50 dark:border-indigo-950/30",
       active: activeFilters.replyStatus === "replied"

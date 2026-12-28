@@ -1,4 +1,6 @@
 import React, { useState, useMemo } from "react";
+import apiClient from "@/services/api/axios";
+import { downloadCsv } from "../orders/utils/orderDocs";
 import { useOutletContext } from "react-router-dom";
 import { RefreshCw, FileDown, Download, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -133,21 +135,68 @@ export default function Complaints() {
   };
 
   // Export handlers
-  const handleExportCSV = () => {
-    toast.success("Generating CSV Report...", {
-      description: "Downloading customer complaints resolution sheet."
-    });
+  // Every complaint matching the current filters (all pages, up to 2000), straight from the server
+  const [exporting, setExporting] = useState("");
+  const fetchAllComplaints = async () => {
+    const all = [];
+    for (let page = 1; page <= 20; page += 1) {
+      const res = await apiClient.get("/food/store/complaints", { params: { ...filters, page, limit: 100 } });
+      const d = res?.data?.data || {};
+      all.push(...(d.complaints || []));
+      if (page >= (d.pagination?.pages || 1)) break;
+    }
+    return all;
   };
-
-  const handleDownloadReports = () => {
-    toast.success("Compiling PDF Analytics...", {
-      description: "Service quality and refund analytics ready."
-    });
+  const COMPLAINT_COLUMNS = [
+    ["ticketNumber", "Ticket"], [(c) => (c.createdAt ? new Date(c.createdAt).toLocaleString("en-IN") : ""), "Raised"],
+    ["customerName", "Customer"], ["orderNumber", "Order"], ["complaintType", "Type"], ["priority", "Priority"], ["status", "Status"],
+    ["description", "Description"], [(c) => c.resolution?.actionTaken || "", "Action taken"], [(c) => c.resolution?.resolvedBy || "", "Resolved by"],
+    [(c) => (c.resolution?.resolvedAt ? new Date(c.resolution.resolvedAt).toLocaleString("en-IN") : ""), "Resolved at"],
+    [(c) => c.resolution?.refundAmount ?? "", "Refund (Rs)"],
+  ];
+  const runExport = async (kind) => {
+    setExporting(kind);
+    try {
+      const list = await fetchAllComplaints();
+      if (!list.length) { toast.info("No complaints match these filters."); return; }
+      const stamp = new Date().toISOString().slice(0, 10);
+      if (kind === "csv") {
+        downloadCsv(`complaints_${stamp}.csv`, COMPLAINT_COLUMNS, list);
+        toast.success(`Downloaded ${list.length} complaints`);
+      } else {
+        const [{ jsPDF }, { default: autoTable }] = await Promise.all([import("jspdf"), import("jspdf-autotable")]);
+        const doc = new jsPDF({ orientation: "landscape" });
+        doc.setFontSize(14);
+        doc.text("Customer complaints report", 14, 14);
+        doc.setFontSize(9);
+        const by = (k) => list.reduce((m, c) => ({ ...m, [c[k] || "-"]: (m[c[k] || "-"] || 0) + 1 }), {});
+        const line = (o) => Object.entries(o).map(([k, v]) => `${k}: ${v}`).join("   ");
+        doc.text(`${stamp} · ${list.length} complaints · Open ${stats.openComplaints} · Critical ${stats.criticalComplaints} · Resolved today ${stats.resolvedToday} · Avg resolution ${stats.avgResolutionTime}`, 14, 20);
+        doc.text(`By status   ${line(by("status"))}`, 14, 25);
+        doc.text(`By type   ${line(by("complaintType"))}`, 14, 30);
+        autoTable(doc, {
+          startY: 35,
+          head: [["Ticket", "Raised", "Customer", "Order", "Type", "Priority", "Status", "Description"]],
+          body: list.map((c) => COMPLAINT_COLUMNS.slice(0, 8).map(([k]) => String((typeof k === "function" ? k(c) : c[k]) ?? "").slice(0, 120))),
+          styles: { fontSize: 7 },
+          headStyles: { fillColor: [40, 40, 40] },
+        });
+        doc.save(`complaints-report_${stamp}.pdf`);
+        toast.success("Report downloaded");
+      }
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || "Could not export the complaints");
+    } finally {
+      setExporting("");
+    }
   };
+  const handleExportCSV = () => runExport("csv");
+  const handleDownloadReports = () => runExport("pdf");
 
-  const handleRefresh = () => {
-    refetch();
-    toast.success("Sync completed with operations database.");
+  const handleRefresh = async () => {
+    const res = await refetch();
+    if (res.isError) toast.error("Could not refresh the complaints");
+    else toast.success("Complaints refreshed");
   };
 
   return (

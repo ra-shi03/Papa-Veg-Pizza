@@ -78,7 +78,7 @@ export default function ReviewFilters({ filters, onFilterChange }) {
 
         {/* Sentiment */}
         <div className="flex flex-col gap-1.5 text-xs font-semibold">
-          <label className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500">AI Sentiment</label>
+          <label className="text-[10px] uppercase font-bold text-zinc-400 dark:text-zinc-500">Sentiment</label>
           <select
             value={filters.sentiment}
             onChange={(e) => handleChange("sentiment", e.target.value)}

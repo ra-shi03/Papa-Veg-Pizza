@@ -35,8 +35,7 @@ export default function ComplaintStatsCards({ stats = {}, isLoading, onCardClick
       title: "Resolved Today",
       value: stats.resolvedToday || 0,
       subtext: "Closed actions",
-      trend: "up",
-      trendVal: "100%",
+      trend: "none",
       icon: CheckCircle,
       color: "text-emerald-500 bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100/50 dark:border-emerald-950/30",
       active: activeFilters.status === "resolved"
@@ -55,10 +54,9 @@ export default function ComplaintStatsCards({ stats = {}, isLoading, onCardClick
     {
       id: "avgTime",
       title: "Avg Resolution Time",
-      value: stats.avgResolutionTime || "2.4h",
+      value: stats.avgResolutionTime || "—",
       subtext: "Target < 4.0 hours",
-      trend: "up",
-      trendVal: "15% faster",
+      trend: "none",
       icon: Clock,
       color: "text-indigo-500 bg-indigo-50 dark:bg-indigo-950/20 border-indigo-100/50 dark:border-indigo-950/30",
       active: false
@@ -66,10 +64,9 @@ export default function ComplaintStatsCards({ stats = {}, isLoading, onCardClick
     {
       id: "satisfaction",
       title: "CSAT (Complaints)",
-      value: stats.satisfactionScore || "92%",
+      value: stats.satisfactionScore || "—",
       subtext: "Target > 90%",
-      trend: "up",
-      trendVal: "2.1%",
+      trend: "none",
       icon: Smile,
       color: "text-pink-500 bg-pink-50 dark:bg-pink-950/20 border-pink-100/50 dark:border-pink-950/30",
       active: false

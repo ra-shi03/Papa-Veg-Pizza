@@ -48,6 +48,10 @@ export default function useRiders(filters = {}) {
       }
 
       return list;
-    }
+    },
+    // Riders go online / offline / busy in their own app and the server sends no event for it: re-read the list
+    // every 30 seconds while the page is open, and when the tab comes back into view
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 }

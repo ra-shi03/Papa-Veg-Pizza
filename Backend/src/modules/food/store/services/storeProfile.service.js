@@ -304,7 +304,7 @@ export async function permissions(user) {
     if (!ROLE_KEY[role]) throw new ForbiddenError('This is for the store team.');
     // Same rules as the sidebar and the server: the store manager runs the whole store panel (kitchen staff have no login)
     return {
-        Dashboard: true, IncomingOrders: true, ActiveOrders: true, KitchenQueue: true, PizzaStation: true, BakingStation: true, PackagingStation: true,
+        Dashboard: true, IncomingOrders: true, ActiveOrders: true, KitchenQueue: true, PreparationBoard: true,   // no stations: staff are put on the order itself
         DeliveryOperations: true, Inventory: true, StockRequests: true, WasteManagement: true, StaffManagement: true, Reports: true,
     };
 }

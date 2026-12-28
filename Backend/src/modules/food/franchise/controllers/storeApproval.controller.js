@@ -350,13 +350,12 @@ export const approveStoreApproval = async (req, res) => {
       // 5. Create StoreManager record
       const existingManager = await StoreManager.findOne({ storeId: store._id, status: { $ne: 'DELETED' } });
       if (!existingManager) {
-        const employeeCode = `EMP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+        // the employee ID is made by the server when the record is saved (storeManager.model.js)
         await StoreManager.create({
           userId: user._id,
           name: adminName,
           email: adminEmail,
           phone: adminPhone,
-          employeeCode,
           status: 'Active',
           storeId: store._id.toString()
         });

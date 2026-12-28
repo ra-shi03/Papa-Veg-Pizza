@@ -207,7 +207,7 @@ export default function MyTasks() {
             <span>Kitchen Tasks</span>
           </h1>
           <p className="text-xs font-semibold text-slate-500 dark:text-zinc-400 mt-1">
-            Every station task of the store. Kitchen staff do not sign in: you start, finish and reassign their tasks here.
+            Every kitchen task of the store. Kitchen staff do not sign in: you start, finish and reassign their tasks here.
           </p>
         </div>
 
@@ -257,7 +257,7 @@ export default function MyTasks() {
             {tasksLoading ? (
               <div className="bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-800 rounded-2xl p-10 flex flex-col items-center justify-center min-h-[300px] animate-pulse">
                 <RefreshCw size={24} className="animate-spin text-[var(--primary)] mb-3" />
-                <span className="text-xs font-bold text-slate-500">Retrieving station tasks queue...</span>
+                <span className="text-xs font-bold text-slate-500">Loading kitchen tasks...</span>
               </div>
             ) : (
               <>

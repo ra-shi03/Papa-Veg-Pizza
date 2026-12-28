@@ -27,7 +27,7 @@ export default function PerformanceFormulaCard() {
       id: "speed",
       percentage: 20,
       label: "Preparation Speed",
-      desc: "Calculated based on average order prep times compared to station standards. Fast execution boosts this score.",
+      desc: "Calculated based on average order prep times compared to the store's target prep time. Fast execution boosts this score.",
       icon: Flame,
       colorClass: "text-rose-500 bg-rose-50 dark:bg-rose-950/20 border-rose-100 dark:border-rose-900/30",
       accentBorder: "border-rose-400"

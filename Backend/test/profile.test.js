@@ -241,9 +241,10 @@ describe('permissions', () => {
         const m = ok(await call('GET', '/permissions', A.managerToken));
         const s = ok(await call('GET', '/permissions', sup.token));
         const c = ok(await call('GET', '/permissions', chef.token));
-        for (const k of ['Dashboard', 'IncomingOrders', 'ActiveOrders', 'KitchenQueue', 'PizzaStation', 'BakingStation', 'PackagingStation', 'DeliveryOperations', 'Inventory', 'StockRequests', 'WasteManagement', 'StaffManagement', 'Reports']) {
+        for (const k of ['Dashboard', 'IncomingOrders', 'ActiveOrders', 'KitchenQueue', 'PreparationBoard', 'DeliveryOperations', 'Inventory', 'StockRequests', 'WasteManagement', 'StaffManagement', 'Reports']) {
             assert.equal(typeof m[k], 'boolean', k);
         }
+        for (const gone of ['PizzaStation', 'BakingStation', 'PackagingStation']) assert.equal(m[gone], undefined, `${gone}: there are no stations`);
         assert.equal(m.StaffManagement, true);
         assert.equal(m.DeliveryOperations, true);
         assert.ok(Object.values(m).every((v) => v === true), 'the store manager runs the whole panel (kitchen staff have no login)');

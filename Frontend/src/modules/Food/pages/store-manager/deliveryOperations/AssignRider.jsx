@@ -135,7 +135,7 @@ export default function AssignRider() {
           <button
             onClick={handleManualRefetch}
             className="h-8 w-8 bg-slate-50 hover:bg-slate-100 dark:bg-zinc-950 dark:hover:bg-zinc-850 text-slate-650 dark:text-zinc-400 border border-slate-150 dark:border-zinc-850 rounded-xl flex items-center justify-center transition-all cursor-pointer shadow-sm hover:rotate-180 duration-500"
-            title="Refresh Station"
+            title="Refresh"
           >
             <RefreshCw size={12} />
           </button>

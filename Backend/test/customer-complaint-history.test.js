@@ -59,6 +59,8 @@ describe('reading replies', () => {
         assert.equal(t.responses[0].message, 'Sorry, we are checking.');
     });
     test('the outcome appears; internal fields never do', async () => {
+        // a coupon given on a complaint must be a live coupon of that store (Marketing > Coupons)
+        await mongoose.connection.collection('food_coupons').insertOne({ code: 'SORRY10', title: 'Sorry', couponType: 'Percentage', discountValue: 10, endDate: new Date(Date.now() + 86400000), isActive: true, status: 'active' });
         const res = await fx.call('PUT', `/v1/food/store/complaints/${ticketId}/resolve`, A.managerToken, { actionTaken: 'Refund approved', refundAmount: 100, couponIssued: 'SORRY10' });
         assert.equal(res.status, 200, JSON.stringify(res.body));
         const t = await about();

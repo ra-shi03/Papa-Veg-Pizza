@@ -3,7 +3,6 @@ import { storeOrdersApi, LIVE_POLL_MS, useLiveIndicator } from "../../api/storeO
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { throwApiError } from "@/services/api/apiError";
-import io from "socket.io-client";
 
 
 // Local storage key names for fallback db

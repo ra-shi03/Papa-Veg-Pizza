@@ -115,7 +115,7 @@ export default function AssignedTasksTable({ tasks = [], onStartTask = () => {},
           Queue Cleared
         </h3>
         <p className="text-[10px] font-semibold text-slate-450 dark:text-zinc-500 mt-1 max-w-xs leading-normal">
-          No new kitchen tasks assigned to your station. New orders will appear here automatically.
+          No new kitchen tasks. New orders will appear here automatically.
         </p>
       </div>
     );
@@ -131,7 +131,7 @@ export default function AssignedTasksTable({ tasks = [], onStartTask = () => {},
               <th className="py-3 px-4 whitespace-nowrap">Task ID</th>
               <th className="py-3 px-3 whitespace-nowrap">Order Number</th>
               <th className="py-3 px-3 whitespace-nowrap">Task Details</th>
-              <th className="py-3 px-3 whitespace-nowrap">Station</th>
+              <th className="py-3 px-3 whitespace-nowrap">Staff</th>
               <th className="py-3 px-3 whitespace-nowrap">Priority</th>
               <th className="py-3 px-3 whitespace-nowrap">Est. Duration</th>
               <th className="py-3 px-3 whitespace-nowrap">Assigned To</th>
@@ -161,7 +161,7 @@ export default function AssignedTasksTable({ tasks = [], onStartTask = () => {},
                 <td className="py-3 px-3 whitespace-nowrap">
                   <div className="flex items-center gap-1 font-semibold text-slate-650 dark:text-zinc-300">
                     <MapPin size={10} className="text-slate-400" />
-                    <span>{task.station}</span>
+                    <span>{task.assignedTo || "Not set"}</span>
                   </div>
                 </td>
                 <td className="py-3 px-3 whitespace-nowrap">
@@ -220,11 +220,11 @@ export default function AssignedTasksTable({ tasks = [], onStartTask = () => {},
               <FlowSteps task={task} />
             </div>
 
-            {/* Timings, station, and by */}
+            {/* Timings, staff, and by */}
             <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-500 dark:text-zinc-400 pt-2 border-t border-zinc-50 dark:border-zinc-850/80">
               <div className="flex items-center gap-1">
                 <MapPin size={10} className="text-slate-450" />
-                <span>Station: <strong className="text-slate-700 dark:text-zinc-300">{task.station}</strong></span>
+                <span>Staff: <strong className="text-slate-700 dark:text-zinc-300">{task.assignedTo || "Not set"}</strong></span>
               </div>
               <div className="flex items-center gap-1">
                 <Clock size={10} className="text-slate-450" />

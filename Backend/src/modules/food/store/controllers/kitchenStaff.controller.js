@@ -35,7 +35,7 @@ export const createKitchenStaff = async (req, res) => {
   try {
     const {
       fullName, email, phone, role: staffRole,
-      employeeId, joiningDate, salaryType, salary, experience,
+      joiningDate, salaryType, salary, experience,
       emergencyContact, address, skills, weeklyWorkingDays,
       shiftType, startTime, endTime, profileImage,
     } = req.body;
@@ -64,7 +64,6 @@ export const createKitchenStaff = async (req, res) => {
     }
 
     const callerManager = callerUserId ? await StoreManager.findOne({ userId: callerUserId }).select('name').lean() : null;
-    const employeeCode = String(employeeId || '').trim() || `PVK-${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
 
     const record = await StoreManager.create({
       staffKind: KITCHEN_STAFF_KIND,
@@ -73,7 +72,7 @@ export const createKitchenStaff = async (req, res) => {
       ...(mail ? { email: mail } : {}),
       phone: mobile,
       role: String(staffRole || 'Kitchen Staff').trim(),
-      employeeCode,
+      // employeeCode: made by the server when the record is saved (storeManager.model.js), never taken from the form
       storeId: String(callerStoreId),
       joinedDate: joiningDate ? new Date(joiningDate) : new Date(),
       status: 'Pending Approval',

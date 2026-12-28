@@ -100,7 +100,7 @@ export default function CompleteTaskModal({
             {task?.title}
           </h3>
           <p className="text-[10px] font-semibold text-slate-400 dark:text-zinc-500">
-            Order ID: <strong className="text-[var(--primary)]">{task?.orderId}</strong> &bull; Station: {task?.station}
+            Order ID: <strong className="text-[var(--primary)]">{task?.orderId}</strong> &bull; Staff: {task?.assignedTo || "Not set"}
           </p>
         </div>
 

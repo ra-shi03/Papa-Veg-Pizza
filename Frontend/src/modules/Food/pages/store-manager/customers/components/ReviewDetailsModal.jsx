@@ -7,7 +7,6 @@ import SentimentBadge from "./SentimentBadge";
 import ReviewStatusBadge from "./ReviewStatusBadge";
 import ReviewImagesGallery from "./ReviewImagesGallery";
 import AISentimentCard from "./AISentimentCard";
-import SuggestedActionsCard from "./SuggestedActionsCard";
 import ManagerReplySection from "./ManagerReplySection";
 import { toast } from "sonner";
 
@@ -71,7 +70,7 @@ export default function ReviewDetailsModal({
               )}
             </div>
             <p className="text-[10px] text-zinc-400 dark:text-zinc-500 font-semibold mt-0.5">
-              Detailed analysis of customer feedback, AI sentiment metrics, order contents, and manager replies.
+              Detailed analysis of customer feedback, sentiment (from the stars), order contents, and manager replies.
             </p>
           </div>
           <button
@@ -114,7 +113,7 @@ export default function ReviewDetailsModal({
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
               
-              {/* Left Column: Review Text, Images, AI Sentiment, Suggestions */}
+              {/* Left Column: Review Text, Images, Sentiment */}
               <div className="lg:col-span-7 space-y-6">
                 
                 {/* Review Text Box */}
@@ -135,11 +134,8 @@ export default function ReviewDetailsModal({
                 {/* Evidence Image Gallery */}
                 <ReviewImagesGallery images={review.images} />
 
-                {/* AI Sentiment Analysis */}
+                {/* Sentiment from the star rating */}
                 <AISentimentCard sentiment={review.sentiment} />
-
-                {/* AI Suggested Actions */}
-                <SuggestedActionsCard sentiment={review.sentiment} />
               </div>
 
               {/* Right Column: Customer Info, Order summary, Manager Reply */}

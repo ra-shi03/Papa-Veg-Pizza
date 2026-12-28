@@ -27,11 +27,9 @@ export default function PermissionsTab() {
   const permissionDefinitions = [
     { key: "Dashboard", name: "Operations Dashboard", description: "View main store metrics, sales stats, and active alerts" },
     { key: "IncomingOrders", name: "Accept Incoming Orders", description: "Accept, reject, and route newly placed orders" },
-    { key: "ActiveOrders", name: "Manage Active Orders", description: "Track orders through prepare, bake, pack, and handoff" },
+    { key: "ActiveOrders", name: "Manage Active Orders", description: "Track orders from the kitchen to handoff" },
     { key: "KitchenQueue", name: "Kitchen Operations Queue", description: "Monitor the master kitchen queue and itemized logs" },
-    { key: "PizzaStation", name: "Pizza station console", description: "Prepare crusts, sauces, and apply toppings" },
-    { key: "BakingStation", name: "Oven & baking console", description: "Slide pizzas into deck ovens and monitor baking timers" },
-    { key: "PackagingStation", name: "Packaging & Quality station", description: "Check order accuracy, slice, box, and attach labels" },
+    { key: "PreparationBoard", name: "Preparation board", description: "Put kitchen staff on orders and confirm them when they are ready" },
     { key: "DeliveryOperations", name: "Rider dispatch console", description: "Assign riders, track dispatch times, and resolve delivery disputes" },
     { key: "Inventory", name: "Inventory Stock Control", description: "Audit cheese, dough, vegetables, and packaging inventory" },
     { key: "StockRequests", name: "Stock refill requests", description: "Initiate purchase orders and franchise restock requests" },

@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { payoutAccountSchema } from '../../payouts/models/payoutAccount.schema.js';
+import { nextSequence } from '../../../../utils/sequence.js';
 
 const personalDetailsSchema = new mongoose.Schema({
   address: { type: String, trim: true },
@@ -120,6 +121,30 @@ const storeManagerSchema = new mongoose.Schema({
   payoutAccount: { type: payoutAccountSchema, default: undefined, select: false },
 }, {
   timestamps: true,
+});
+
+/**
+ * Employee IDs are made by the server, never typed in: PVK-00001, PVK-00002 ... for kitchen staff and PVM-00001 ... for
+ * store managers, from one counter per kind (utils/sequence.js), set when a new record is first saved. A number already
+ * taken (codes made before this, in another format) is skipped. Once set, a code never changes.
+ */
+export const EMPLOYEE_CODE_PREFIX = { kitchen_staff: 'PVK', manager: 'PVM' };
+export async function generateEmployeeCode(staffKind) {
+  const kind = staffKind === 'kitchen_staff' ? 'kitchen_staff' : 'manager';
+  const prefix = EMPLOYEE_CODE_PREFIX[kind];
+  for (let i = 0; i < 20; i += 1) {
+    const code = `${prefix}-${String(await nextSequence(`employeeCode:${kind}`)).padStart(5, '0')}`;
+    // eslint-disable-next-line no-use-before-define
+    if (!(await StoreManager.exists({ employeeCode: code }))) return code;
+  }
+  throw new Error('Could not make a new employee ID');
+}
+storeManagerSchema.pre('validate', async function setEmployeeCode() {
+  if (this.isNew) {
+    this.employeeCode = await generateEmployeeCode(this.staffKind);
+  } else if (this.isModified('employeeCode')) {
+    this.invalidate('employeeCode', 'The employee ID is made by the system and cannot be changed');
+  }
 });
 
 // One email per person, but kitchen staff may have none: unique only where an email is set.

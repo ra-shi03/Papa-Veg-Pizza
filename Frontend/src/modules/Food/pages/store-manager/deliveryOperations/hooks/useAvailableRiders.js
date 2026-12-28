@@ -3,23 +3,6 @@ import apiClient from "@/services/api/axios";
 import { throwApiError } from "@/services/api/apiError";
 
 
-const RIDERS_KEY = "pvp_available_riders";
-
-// Initialize localStorage fallback
-
-
-export const getLocalRiders = () => {
-  try {
-    return JSON.parse(localStorage.getItem(RIDERS_KEY)) || [];
-  } catch (e) {
-    return [];
-  }
-};
-
-export const setLocalRiders = (riders) => {
-  localStorage.setItem(RIDERS_KEY, JSON.stringify(riders));
-};
-
 export default function useAvailableRiders() {
   return useQuery({
     queryKey: ["available-riders"],
@@ -41,9 +24,10 @@ export default function useAvailableRiders() {
         
       } catch (err) {
         throwApiError(err, "Could not load riders");
-        // Local fallback (only return online riders or all riders, let's return all online/available riders)
-        
       }
-    }
+    },
+    // who is free changes in the riders' app with no event to the store: re-read every 30 s and on returning to the tab
+    refetchInterval: 30000,
+    refetchOnWindowFocus: true,
   });
 }

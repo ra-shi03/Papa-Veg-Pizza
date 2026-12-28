@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
-import { X, Sparkles, AlertTriangle, ShieldCheck, HelpCircle } from "lucide-react";
+import { X, AlertTriangle, ShieldCheck, HelpCircle } from "lucide-react";
 import { useResolveComplaint, useComplaintDetails } from "../hooks/useComplaints";
 import { Skeleton } from "@food/components/ui/skeleton";
 import { toast } from "sonner";
@@ -99,13 +99,6 @@ export default function ResolveComplaintModal({
     );
   };
 
-  const handleRecommendCoupon = () => {
-    // Fill in a recommended coupon
-    const orderNum = complaint?.orderNumber || "PVP";
-    setCouponCode(`SORRY-${orderNum.replace("PVP-", "")}`);
-    toast.info("Apology coupon generated.");
-  };
-
   const formatCurrency = (val) => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -188,15 +181,7 @@ export default function ResolveComplaintModal({
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 uppercase tracking-wider flex justify-between">
                     <span>Coupon Voucher Code</span>
-                    {!isReadOnly && (
-                      <button
-                        type="button"
-                        onClick={handleRecommendCoupon}
-                        className="text-[9px] text-[var(--primary)] hover:underline flex items-center gap-0.5 cursor-pointer font-bold lowercase"
-                      >
-                        <Sparkles size={8} /> Auto Generate
-                      </button>
-                    )}
+                    {!isReadOnly && <span className="normal-case font-semibold">a live coupon from Marketing</span>}
                   </label>
                   <input
                     type="text"

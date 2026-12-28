@@ -1,5 +1,8 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { ShoppingCart, X, Loader2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import apiClient from "@/services/api/axios";
+import { INV } from "../../inventory/hooks/inventoryApi";
 
 export default function IngredientRequestModal({
   isOpen = false,
@@ -7,15 +10,31 @@ export default function IngredientRequestModal({
   onConfirm = () => {},
   loading = false,
 }) {
-  const [ingredientName, setIngredientName] = useState("Processed Mozzarella Cheese");
-  const [quantity, setQuantity] = useState(2);
-  const [unit, setUnit] = useState("kg");
+  const [ingredientName, setIngredientName] = useState("");
+  const [quantity, setQuantity] = useState(1);
   const [reason, setReason] = useState("");
+
+  // The store's own stock list (Inventory > Ingredient Stock): the request is matched to it and uses its unit
+  const { data: stock = [], isLoading: stockLoading, isError: stockError } = useQuery({
+    queryKey: ["inventory", "request-picker"],
+    enabled: isOpen,
+    staleTime: 30000,
+    queryFn: async () => {
+      const res = await apiClient.get(INV, { params: { limit: 100, page: 1 } });
+      return Array.isArray(res?.data?.data) ? res.data.data : [];
+    },
+  });
+  const picked = stock.find((i) => i.ingredientName === ingredientName) || null;
+  const unit = picked?.unit || "";
+  useEffect(() => {
+    if (isOpen && !ingredientName && stock.length) setIngredientName(stock[0].ingredientName);
+  }, [isOpen, stock, ingredientName]);
 
   if (!isOpen) return null;
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!picked) return;
     onConfirm({
       ingredientName,
       quantity,
@@ -24,17 +43,6 @@ export default function IngredientRequestModal({
     });
   };
 
-  const ingredients = [
-    "Processed Mozzarella Cheese",
-    "Diced Cheddar Cheese",
-    "Classic Marinara Pizza Sauce",
-    "Diced Paneer Cubes",
-    "Sliced Button Mushrooms",
-    "Sliced Red Onions",
-    "Sliced Green Capsicums",
-    "Garlic Herb Butter",
-    "Oregano Seasoning Packets",
-  ];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-955/45 dark:bg-zinc-955/65 backdrop-blur-xs animate-fade">
@@ -61,18 +69,28 @@ export default function IngredientRequestModal({
             <label className="text-[9px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
               Select Ingredient
             </label>
-            <select
-              value={ingredientName}
-              onChange={(e) => setIngredientName(e.target.value)}
-              disabled={loading}
-              className="w-full text-xs font-semibold px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50 dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] transition-all cursor-pointer"
-            >
-              {ingredients.map((ing) => (
-                <option key={ing} value={ing}>
-                  {ing}
-                </option>
-              ))}
-            </select>
+            {stockLoading ? (
+              <div className="w-full text-xs font-semibold px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg text-zinc-400 flex items-center gap-1.5">
+                <Loader2 size={12} className="animate-spin" /> Loading the store's stock list...
+              </div>
+            ) : stockError ? (
+              <p className="text-[11px] font-semibold text-rose-500">Could not load the stock list. Close and try again.</p>
+            ) : stock.length === 0 ? (
+              <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">No ingredients in this store's stock list yet. Add them in Inventory &gt; Ingredient Stock first.</p>
+            ) : (
+              <select
+                value={ingredientName}
+                onChange={(e) => setIngredientName(e.target.value)}
+                disabled={loading}
+                className="w-full text-xs font-semibold px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50 dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] transition-all cursor-pointer"
+              >
+                {stock.map((ing) => (
+                  <option key={ing._id} value={ing.ingredientName}>
+                    {ing.ingredientName} ({ing.currentStock} {ing.unit} in stock{ing.status && ing.status !== "In Stock" ? `, ${ing.status}` : ""})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           {/* Quantity & Unit */}
@@ -97,29 +115,22 @@ export default function IngredientRequestModal({
               <label className="text-[9px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
                 Unit
               </label>
-              <select
-                value={unit}
-                onChange={(e) => setUnit(e.target.value)}
-                disabled={loading}
-                className="w-full text-xs font-semibold px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-50 dark:bg-zinc-950 text-slate-800 dark:text-zinc-200 focus:outline-none focus:ring-2 focus:ring-[var(--primary)] transition-all cursor-pointer"
-              >
-                <option value="kg">kilograms (kg)</option>
-                <option value="g">grams (g)</option>
-                <option value="liters">liters (L)</option>
-                <option value="pcs">pieces (pcs)</option>
-              </select>
+              {/* the unit the store keeps this ingredient in (from its stock list) */}
+              <div className="w-full text-xs font-semibold px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-zinc-100/70 dark:bg-zinc-950 text-slate-600 dark:text-zinc-400">
+                {unit || "—"}
+              </div>
             </div>
           </div>
 
           {/* Reason */}
           <div className="space-y-1">
             <label className="text-[9px] font-black text-slate-500 dark:text-zinc-400 uppercase tracking-wider">
-              Reason / Usage Station
+              Reason
             </label>
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Preparing large dinner orders at Station 2, container empty..."
+              placeholder="e.g. Large dinner rush, container empty..."
               rows={2}
               required
               disabled={loading}
@@ -139,7 +150,7 @@ export default function IngredientRequestModal({
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || !picked}
               className="text-[10px] font-bold px-4 py-2 rounded-lg bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] active:scale-[0.98] transition-all shadow-sm flex items-center gap-1 disabled:opacity-50 cursor-pointer"
             >
               {loading && <Loader2 size={12} className="animate-spin" />}

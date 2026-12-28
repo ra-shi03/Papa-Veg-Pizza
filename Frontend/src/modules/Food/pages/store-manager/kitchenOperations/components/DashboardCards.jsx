@@ -34,7 +34,7 @@ export default function DashboardCards({ orders = [] }) {
     {
       title: "Orders Waiting",
       value: queuedCount,
-      trend: "+12% vs last hour",
+      trend: "Accepted, not started yet",
       description: "Queued kitchen intake",
       icon: ShoppingBag,
       color: "text-amber-500 bg-amber-50 dark:bg-amber-950/20 border-amber-100 dark:border-amber-900/30"

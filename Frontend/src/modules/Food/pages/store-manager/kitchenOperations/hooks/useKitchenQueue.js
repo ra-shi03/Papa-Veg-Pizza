@@ -34,29 +34,7 @@ export function useKitchenQueue(filters = {}, page = 1, limit = 20) {
       setSocketConnected(false);
     });
 
-    // Real-Time Socket Listeners
-    socket.on("new_order_received", (newOrder) => {
-      toast.info(`New Order ${newOrder.orderNumber || newOrder._id} received!`, {
-        description: `Items: ${newOrder.items?.length || 0} | Status: ${newOrder.status}`,
-      });
-      // Invalidate cache to refetch
-      queryClient.invalidateQueries({ queryKey: ["kitchenQueue"] });
-    });
-
-    socket.on("order_accepted", ({ orderId, status }) => {
-      toast.success(`Order accepted in kitchen!`, {
-        description: `Order ID: ${orderId}`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["kitchenQueue"] });
-    });
-
-    socket.on("order_assigned", ({ orderId, chefId }) => {
-      toast.info(`Chef assigned!`, {
-        description: `A chef was assigned to order ${orderId}`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["kitchenQueue"] });
-    });
-
+    // Changes arrive as order_event on the shared socket (the open lists refetch); the server sends no separate events here.
     
 
     return () => {

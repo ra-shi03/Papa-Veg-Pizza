@@ -5,7 +5,7 @@ import { adminClient } from "@/services/api/axios"
 
 // Today's kitchen team with a Clock in / Clock out button each. Kitchen staff have no login, so the store manager clocks
 // them in when they start and out when they leave (POST /store/attendance/staff/:staffId/clock-in | clock-out). Only people
-// clocked in can be put on a station.
+// clocked in can be put on an order.
 const errText = (e) => e?.response?.data?.message || e?.response?.data?.error || e?.message || "That did not work"
 
 const stateOf = (p) => {
@@ -51,7 +51,7 @@ export default function StaffClockPanel({ onChanged }) {
       <div className="flex items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-black text-slate-900 dark:text-white inline-flex items-center gap-2"><Users size={15} />Today's kitchen team</h2>
-          <p className="text-[11px] text-zinc-500 font-medium">Kitchen staff do not sign in: clock them in when they start and out when they leave. Only people clocked in can be put on a station.</p>
+          <p className="text-[11px] text-zinc-500 font-medium">Kitchen staff do not sign in: clock them in when they start and out when they leave. Only people clocked in can be put on an order.</p>
         </div>
         {loading && <Loader2 size={16} className="animate-spin text-zinc-400 shrink-0" />}
       </div>

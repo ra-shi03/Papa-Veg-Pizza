@@ -220,7 +220,17 @@ describe('complaints', () => {
         assert.equal((await resolve(MGR_A(), { ...good, actionTaken: '' })).status, 400);
         assert.equal((await resolve(MGR_A(), { ...good, refundAmount: -5 })).status, 400);
         assert.equal((await resolve(MGR_A(), { ...good, refundAmount: 999999 })).status, 400, 'more than the order total');
-        const res = await resolve(MGR_A(), good);
+        // the coupon the customer is told about must be a live coupon for this store
+        const made = await resolve(MGR_A(), good);
+        assert.equal(made.status, 400, 'a made-up coupon code is refused');
+        assert.match(made.body.error || made.body.message, /not a live coupon/);
+        const coupons = mongoose.connection.collection('food_coupons');
+        await coupons.insertOne({ code: 'OTHERSTORE', title: 'Elsewhere', couponType: 'Percentage', discountValue: 10, storeIds: [String(new mongoose.Types.ObjectId())], endDate: new Date(Date.now() + 86400000), isActive: true, status: 'active' });
+        assert.equal((await resolve(MGR_A(), { ...good, couponIssued: 'OTHERSTORE' })).status, 400, 'a coupon of another store is refused');
+        await coupons.insertOne({ code: 'OLDONE', title: 'Old', couponType: 'Percentage', discountValue: 10, endDate: new Date(Date.now() - 86400000), isActive: true, status: 'active' });
+        assert.equal((await resolve(MGR_A(), { ...good, couponIssued: 'OLDONE' })).status, 400, 'an expired coupon is refused');
+        await coupons.insertOne({ code: 'SORRY50', title: 'Sorry', couponType: 'Percentage', discountValue: 50, endDate: new Date(Date.now() + 86400000), isActive: true, status: 'active' });
+        const res = await resolve(MGR_A(), { ...good, couponIssued: 'sorry50' });
         assert.equal(res.status, 200, JSON.stringify(res.body));
         const c = res.body.data;
         assert.equal(c.status, 'resolved');

@@ -117,7 +117,7 @@ export default function InProgressTaskCard({
         {/* Status flags */}
         <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-500 dark:text-zinc-400">
           <div className="flex items-center gap-1">
-            <span>Station: <strong className="text-slate-750 dark:text-zinc-300">{task.station}</strong></span>
+            <span>Staff: <strong className="text-slate-750 dark:text-zinc-300">{task.assignedTo || "Not set"}</strong></span>
           </div>
           <div className="flex items-center gap-1 text-right justify-end">
             <span>Started: <strong className="text-slate-750 dark:text-zinc-300 font-mono">{formatStartedTime(task.startedAt)}</strong></span>

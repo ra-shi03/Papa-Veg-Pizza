@@ -3,7 +3,6 @@ import { toast } from "sonner";
 import apiClient from "@/services/api/axios";
 import { throwApiError } from "@/services/api/apiError";
 import { getLocalReadyOrders, setLocalReadyOrders } from "./useReadyOrders";
-import { getLocalRiders, setLocalRiders } from "./useAvailableRiders";
 
 export default function useAssignRider() {
   const queryClient = useQueryClient();

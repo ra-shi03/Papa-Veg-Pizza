@@ -74,7 +74,7 @@ export default function TeamTasksWidget({
       {/* ACTIVE STAFF LIST */}
       <div className="space-y-2">
         <span className="text-[9px] font-black text-slate-400 dark:text-zinc-500 uppercase tracking-widest block">
-          Station Allocation
+          Staff on tasks
         </span>
 
         <div className="space-y-2 max-h-[220px] overflow-y-auto pr-1 scrollbar-thin">

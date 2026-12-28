@@ -188,7 +188,11 @@ describe('store dashboard: numbers', () => {
         const k = await sdata(M(), 'kitchen-performance');
         assert.equal(k.avgPrepTime, 15);
         assert.equal(k.delayedOrders, 1);
-        for (const key of ['pizzaStation', 'bakingStation', 'packagingStation']) assert.ok(k[key] >= 0 && k[key] <= 100, key);
+        // staff-on-orders flow: no station keys any more
+        assert.ok(k.busyPercent >= 0 && k.busyPercent <= 100, 'busyPercent');
+        for (const key of ['staffPresent', 'staffOnOrders', 'staffFree', 'ordersBeingMade', 'ordersWaitingForStaff']) assert.ok(Number.isInteger(k[key]) && k[key] >= 0, key);
+        assert.equal(k.staffOnOrders + k.staffFree, k.staffPresent);
+        for (const key of ['pizzaStation', 'bakingStation', 'packagingStation']) assert.equal(k[key], undefined, key);
         assert.deepEqual(await sdata(M(), 'delivery-overview'), { availableRiders: 1, assignedRiders: 1, delayedDeliveries: 1 });
         const inv = await sdata(M(), 'inventory-alerts');
         assert.match(inv.lowStock[0]?.ingredientId || '', /^[a-f0-9]{24}$/, 'the Reorder button sends this id');
@@ -210,6 +214,15 @@ describe('store dashboard: numbers', () => {
         assert.equal((await fx.call('POST', `/v1/store/attendance/staff/${chef.staffId}/clock-in`, A.managerToken)).status, 201);
         assert.deepEqual(await sdata(M(), 'staff-duty'), { staffOnDuty: 2 });
         assert.deepEqual(await sdata(M(), 'staff-overview'), { present: 2, late: 1, absent: 1 });
+
+        // Kitchen Performance follows the staff-on-orders flow: both clocked in and free, o2 (preparing) has nobody on it
+        let k = await sdata(M(), 'kitchen-performance');
+        assert.deepEqual([k.staffPresent, k.staffOnOrders, k.staffFree, k.busyPercent, k.ordersBeingMade, k.ordersWaitingForStaff], [2, 0, 2, 0, 0, 1]);
+        const put = await fx.call('PATCH', `/v1/food/store/orders/${O.o2.id}/assign-staff`, A.managerToken, { staffIds: [chef.staffId] });
+        assert.equal(put.status, 200, JSON.stringify(put.body));
+        k = await sdata(M(), 'kitchen-performance');
+        assert.deepEqual([k.staffPresent, k.staffOnOrders, k.staffFree, k.busyPercent, k.ordersBeingMade, k.ordersWaitingForStaff], [2, 1, 1, 50, 1, 0]);
+        assert.equal((await sdata(B.managerToken, 'kitchen-performance')).staffPresent, 0, 'store B sees only its own staff');
 
         assert.equal((await fx.call('POST', `/v1/store/attendance/staff/${chef.staffId}/clock-out`, A.managerToken)).status, 200);   // finished: worked today, no longer on duty
         assert.deepEqual(await sdata(M(), 'staff-duty'), { staffOnDuty: 1 });

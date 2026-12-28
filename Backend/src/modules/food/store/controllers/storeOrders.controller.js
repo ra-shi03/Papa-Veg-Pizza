@@ -1,6 +1,7 @@
 import { sendResponse } from '../../../../utils/response.js';
 import * as ops from '../services/storeOrders.service.js';
 import { reorderForCustomer } from '../services/storeReorder.service.js';
+import * as docs from '../services/storeOrderDocs.service.js';
 
 const wrap = (fn) => async (req, res, next) => {
   try {
@@ -38,3 +39,27 @@ export const listFranchiseOrders = wrap((req) => {
   const user = isSuper && req.query.franchiseId ? { ...req.user, franchiseId: req.query.franchiseId } : req.user;
   return ops.listFranchiseOrders(user, req.query);
 });
+
+// Completed orders report: JSON rows for the panel (PDF / preview), or ?format=csv for a file download
+export const exportCompleted = async (req, res, next) => {
+  try {
+    const report = await docs.completedOrdersReport(req.user, req.query);
+    if (String(req.query.format || '').toLowerCase() === 'csv') {
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${report.fileName}"`);
+      return res.status(200).send(`\uFEFF${docs.toCsv(report.rows)}`);
+    }
+    return sendResponse(res, 200, 'Completed orders report', report);
+  } catch (err) {
+    next(err);
+  }
+};
+export const emailCompletedExport = async (req, res, next) => {
+  try {
+    const result = await docs.emailCompletedOrdersReport(req.user, { ...req.query, ...(req.body || {}) });
+    return sendResponse(res, 200, `Report sent to ${result.sentTo}`, result);
+  } catch (err) {
+    next(err);
+  }
+};
+export const orderInvoice = wrap((req) => docs.orderInvoice(req.user, req.params.orderId));

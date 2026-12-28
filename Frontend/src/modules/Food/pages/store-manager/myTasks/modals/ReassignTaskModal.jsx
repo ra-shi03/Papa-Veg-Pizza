@@ -81,7 +81,7 @@ export default function ReassignTaskModal({
             <textarea
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Balancing station workloads, shift change, etc."
+              placeholder="e.g. Balancing workload, shift change, etc."
               rows={2}
               required
               disabled={loading}

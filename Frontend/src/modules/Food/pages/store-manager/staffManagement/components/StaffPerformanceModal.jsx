@@ -246,7 +246,7 @@ export default function StaffPerformanceModal({ isOpen, onClose, staffId, defaul
                     <div className="p-4 border border-zinc-150 dark:border-zinc-800 rounded-2xl space-y-1">
                       <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest block">Avg Prep Speed</span>
                       <p className="text-xl font-black text-slate-900 dark:text-white">{performanceData?.avgPreparationTime} min</p>
-                      <span className="text-[9px] text-zinc-450 dark:text-zinc-500 font-semibold block">Station average prep</span>
+                      <span className="text-[9px] text-zinc-450 dark:text-zinc-500 font-semibold block">Average prep per order</span>
                     </div>
 
                     <div className="p-4 border border-zinc-150 dark:border-zinc-800 rounded-2xl space-y-1">

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Search, Calendar, Download, RefreshCw, AlertCircle, Clock } from "lucide-react";
 import { toast } from "sonner";
+import { downloadCsv } from "../../orders/utils/orderDocs";
 
 export default function TaskHistoryTable({ tasks = [] }) {
   const [searchQuery, setSearchQuery] = useState("");
@@ -19,8 +20,15 @@ export default function TaskHistoryTable({ tasks = [] }) {
     return () => clearTimeout(handler);
   }, [searchQuery]);
 
+  // Downloads exactly the rows the current search and date filter show
   const handleExport = () => {
-    toast.success("Task history logs exported successfully as PVP-Fulfillment-Logs.csv");
+    const when = (d) => (d ? new Date(d).toLocaleString("en-IN") : "");
+    downloadCsv(`kitchen-task-history_${new Date().toISOString().slice(0, 10)}.csv`, [
+      ["orderId", "Order"], ["title", "Task"], ["assignedTo", "Staff"], ["status", "Status"],
+      [(t) => when(t.createdAt), "Assigned at"], [(t) => when(t.startedAt), "Started at"], [(t) => when(t.completedAt), "Completed at"],
+      [(t) => t.actualMinutes ?? "", "Minutes taken"], [(t) => t.delayReason || "", "Delay reason"], [(t) => t.completionNotes || "", "Notes"],
+    ], filteredTasks);
+    toast.success(`Downloaded ${filteredTasks.length} tasks`);
   };
 
   // Filter logs dynamically
@@ -188,7 +196,7 @@ export default function TaskHistoryTable({ tasks = [] }) {
                   <td className="py-2.5 px-3 max-w-[200px]">
                     <div className="flex flex-col">
                       <span className="font-bold text-slate-805 dark:text-zinc-200">{task.title}</span>
-                      <span className="text-[9px] font-semibold text-slate-400 dark:text-zinc-500 mt-0.5">{task.station} &bull; ID: {task._id}</span>
+                      <span className="text-[9px] font-semibold text-slate-400 dark:text-zinc-500 mt-0.5">{task.assignedTo || "Staff not set"} &bull; ID: {task._id}</span>
                     </div>
                   </td>
                   <td className="py-2.5 px-3 font-extrabold text-[var(--primary)]">

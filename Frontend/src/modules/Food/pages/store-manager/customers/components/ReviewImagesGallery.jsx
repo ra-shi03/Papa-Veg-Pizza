@@ -7,11 +7,29 @@ export default function ReviewImagesGallery({ images = [] }) {
 
   if (!images || images.length === 0) return null;
 
-  const handleDownload = (e, imgUrl) => {
+  // Saves the customer's photo itself. If the image host does not allow the browser to read it (no CORS),
+  // the photo opens in a new tab so it can be saved from there.
+  const handleDownload = async (e, imgUrl) => {
     e.stopPropagation();
-    toast.success("Downloading Evidence Photo...", {
-      description: "Saving review image attachment locally."
-    });
+    if (!imgUrl) return;
+    const name = (String(imgUrl).split("?")[0].split("/").pop() || "review-photo").replace(/[^\w.-]/g, "_");
+    try {
+      const res = await fetch(imgUrl, { mode: "cors" });
+      if (!res.ok) throw new Error(String(res.status));
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = /\.[a-z0-9]{2,5}$/i.test(name) ? name : `${name}.${(blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg")}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.success("Photo downloaded");
+    } catch {
+      window.open(imgUrl, "_blank", "noopener,noreferrer");
+      toast.info("Opened the photo in a new tab: save it from there");
+    }
   };
 
   const handlePrev = (e) => {

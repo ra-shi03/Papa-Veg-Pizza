@@ -73,11 +73,11 @@ export default function ActiveOrderDetailsModal({
       case "confirmed":
         return <Tag color="blue" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Confirmed (Awaiting Prep)</Tag>;
       case "preparing":
-        return <Tag color="processing" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Preparing (Pizza Line)</Tag>;
+        return <Tag color="processing" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Preparing</Tag>;
       case "baking":
-        return <Tag color="warning" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Baking (Oven)</Tag>;
+        return <Tag color="warning" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Baking</Tag>;
       case "packaging":
-        return <Tag color="purple" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Packaging (Wrapping)</Tag>;
+        return <Tag color="purple" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Packaging</Tag>;
       case "ready":
         return <Tag color="success" className="font-extrabold px-2.5 py-0.5 rounded-full border-0">Ready for Dispatch</Tag>;
       default:

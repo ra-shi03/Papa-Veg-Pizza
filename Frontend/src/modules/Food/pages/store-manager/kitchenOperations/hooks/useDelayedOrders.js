@@ -37,35 +37,7 @@ export function useDelayedOrders(filters = {}) {
       setSocketConnected(false);
     });
 
-    // Real-Time Socket Listeners
-    socket.on("order_delayed", ({ orderId }) => {
-      toast.error("Order delayed!", {
-        description: `Order ${orderId} has breached SLA.`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["delayedOrders"] });
-    });
-
-    socket.on("delay_resolved", ({ orderId }) => {
-      toast.success("Delay resolved", {
-        description: `SLA warning resolved for Order ${orderId}.`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["delayedOrders"] });
-    });
-
-    socket.on("customer_notified", ({ orderId }) => {
-      toast.info("Customer notified", {
-        description: `Notification sent to customer for Order ${orderId}.`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["delayedOrders"] });
-    });
-
-    socket.on("order_escalated", ({ orderId, severity }) => {
-      toast.warning("Escalation created", {
-        description: `${severity} escalation active for Order ${orderId}.`,
-      });
-      queryClient.invalidateQueries({ queryKey: ["delayedOrders"] });
-    });
-
+    // Changes arrive as order_event on the shared socket (the open lists refetch); the server sends no separate events here.
     
 
     return () => {

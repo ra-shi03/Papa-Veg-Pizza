@@ -14,6 +14,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core
 import { storeArea, nearbyAddressFilter } from './nearby.js';
 import { emitSupportMessage } from '../../user/services/supportChat.js';
 import { ticketNumberOf, emailsOf } from '../../admin/services/complaintDesk.service.js';
+import { liveCouponsForStore } from '../../settings/services/couponOffer.service.js';
 
 // Store manager panel: Customers & Orders, Complaints, Reviews.
 //
@@ -482,11 +483,19 @@ export async function resolveComplaint(user, id, body = {}) {
     if (!order) throw new ValidationError('A refund needs the complaint to be about an order');
     if (refundAmount > (order.pricing?.total || 0)) throw new ValidationError('Refund cannot be more than the order total');
   }
+  // The customer is told this code, so it has to be a coupon that really works at this store today (Marketing > Coupons)
+  const couponIssued = str(body.couponIssued, 40).toUpperCase();
+  if (couponIssued) {
+    const live = await liveCouponsForStore(ctx.storeId);
+    if (!live.some((o) => String(o.couponCode || '').toUpperCase() === couponIssued)) {
+      throw new ValidationError(`Coupon ${couponIssued} is not a live coupon for this store: give one that exists in Marketing > Coupons, or leave it empty`);
+    }
+  }
   const name = await managerName(ctx);
   t.status = 'resolved';
   t.resolution = {
     actionTaken, resolvedBy: name, resolvedById: toId(ctx.user.userId), refundAmount: round2(refundAmount),
-    replacementOrderId: str(body.replacementOrderId, 60), couponIssued: str(body.couponIssued, 40), evidenceImage: ourImage(body.evidenceImage), resolvedAt: new Date(),
+    replacementOrderId: str(body.replacementOrderId, 60), couponIssued, evidenceImage: ourImage(body.evidenceImage), resolvedAt: new Date(),
   };
   await t.save();
   await tellCustomer(t, 'Your complaint has been resolved', actionTaken);

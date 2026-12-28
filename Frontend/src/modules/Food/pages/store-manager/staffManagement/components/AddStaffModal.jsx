@@ -49,7 +49,6 @@ const staffSchema = z.object({
   emergencyContact: z.string().regex(/^[6-9]\d{9}$/, "Enter a valid 10-digit mobile number starting with 6, 7, 8 or 9."),
   
   // New fields
-  employeeId: z.string().min(1, "Employee ID is required"),
   status: z.enum(["Active", "Inactive"]),
   shiftType: z.enum(["Morning", "Afternoon", "Evening", "Night"]),
   startTime: z.string().min(1, "Start time is required"),
@@ -105,7 +104,6 @@ export default function AddStaffModal({ isOpen, onClose }) {
       salary: 15000,
       joiningDate: new Date().toISOString().split("T")[0],
       emergencyContact: "",
-      employeeId: `PVK-${Math.floor(100 + Math.random() * 900)}`,
       status: "Active",
       shiftType: "Morning",
       startTime: "08:00 AM",
@@ -130,7 +128,6 @@ export default function AddStaffModal({ isOpen, onClose }) {
         salary: 15000,
         joiningDate: new Date().toISOString().split("T")[0],
         emergencyContact: "",
-        employeeId: `PVK-${Math.floor(100 + Math.random() * 900)}`,
         status: "Active",
         shiftType: "Morning",
         startTime: "08:00 AM",
@@ -363,7 +360,7 @@ export default function AddStaffModal({ isOpen, onClose }) {
                 )}
               </div>
               <p className="text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 -mt-1">
-                Kitchen staff do not sign in. You put them on stations, clock them in and out, and record their leave and salary from this panel.
+                Kitchen staff do not sign in. You put them on orders, clock them in and out, and record their leave and salary from this panel.
               </p>
 
               {/* Employee ID & Joining Date */}
@@ -372,17 +369,11 @@ export default function AddStaffModal({ isOpen, onClose }) {
                   <label className="text-[10px] font-black tracking-wider text-zinc-500 dark:text-zinc-450 uppercase">
                     EMPLOYEE ID
                   </label>
-                  <input
-                    type="text"
-                    placeholder="PVK-790"
-                    {...register("employeeId")}
-                    className="w-full h-11 px-4 border border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-semibold bg-zinc-50/60 dark:bg-zinc-950 text-slate-800 dark:text-white placeholder-zinc-400 focus:outline-none focus:border-primary transition-all"
-                  />
-                  {errors.employeeId && (
-                    <span className="text-[10px] font-bold text-red-600 flex items-center gap-0.5 mt-0.5">
-                      <AlertCircle size={10} /> {errors.employeeId.message}
-                    </span>
-                  )}
+                  {/* made by the server when the staff member is saved (PVK-00001, PVK-00002 ...): never typed in */}
+                  <div className="w-full h-11 px-4 flex items-center border border-dashed border-zinc-200 dark:border-zinc-800 rounded-2xl text-xs font-semibold bg-zinc-100/60 dark:bg-zinc-950 text-zinc-500 dark:text-zinc-400 select-none">
+                    Auto-generated on save
+                  </div>
+                  <span className="text-[10px] font-medium text-zinc-400 mt-0.5">Given automatically, e.g. PVK-00012</span>
                 </div>
 
                 <div className="flex flex-col gap-1">

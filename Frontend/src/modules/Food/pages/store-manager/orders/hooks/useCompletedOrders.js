@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { storeOrdersApi, LIVE_POLL_MS, useLiveIndicator } from "../../api/storeOrdersApi";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import io from "socket.io-client";
+import { downloadFile } from "@/shared/utils/downloadUtils";
+import { downloadReportPdf } from "../utils/orderDocs";
 
 
 
@@ -88,21 +89,34 @@ export function useReorderOrder() {
   });
 }
 
+// Completed Orders > Export: the server builds the report for the chosen days (GET /food/store/orders/export). CSV comes
+// as a file from the server, PDF is drawn here from the same rows, and "email" sends the CSV to the manager's own email.
 export function useExportCompletedOrders() {
   return useMutation({
-    mutationFn: async ({ format, dateRange, emailReport, emailAddress }) => {
-      await new Promise((resolve) => setTimeout(resolve, 800));
-      return { success: true, format, dateRange, emailReport, emailAddress };
-    },
-    onSuccess: (data) => {
-      if (data.emailReport) {
-        toast.success(`Report dispatched successfully via email to ${data.emailAddress}`);
-      } else {
-        toast.success(`Export successful! Downloading PVP_Completed_Orders.${data.format.toLowerCase()}`);
+    mutationFn: async ({ format, from, to, emailReport }) => {
+      if (emailReport) {
+        const res = await storeOrdersApi.emailReport({ from, to });
+        return { emailed: true, message: res?.message || "Report sent to your email" };
       }
+      if (format === "PDF") {
+        const report = await storeOrdersApi.exportReport({ from, to });
+        if (!report?.rows?.length) throw new Error("No completed orders in these days.");
+        downloadReportPdf(report);
+        return { message: `Downloaded ${report.rows.length} orders as PDF` };
+      }
+      const blob = await storeOrdersApi.exportCsv({ from, to });
+      downloadFile({ data: blob, filename: `completed-orders_${from}_to_${to}.csv`, type: "text/csv;charset=utf-8" });
+      return { message: "CSV downloaded (opens in Excel)" };
     },
-    onError: (err) => {
-      toast.error("Failed to export report: " + err.message);
+    onSuccess: (data) => toast.success(data.message),
+    onError: async (err) => {
+      // a blob error body (CSV request) carries the server's message as JSON text
+      let message = err?.response?.data?.message || err?.response?.data?.error || err.message
+      const body = err?.response?.data
+      if (body instanceof Blob) {
+        try { const j = JSON.parse(await body.text()); message = j.message || j.error || message } catch { /* keep */ }
+      }
+      toast.error(`Could not export: ${message}`);
     }
   });
 }

@@ -5,11 +5,10 @@ import { StoreManager } from '../../franchise/models/storeManager.model.js';
 import { StoreIngredient } from '../../store/models/storeIngredient.model.js';
 import { InventoryAlert } from '../../store/models/inventoryAlert.model.js';
 import { StockTransaction } from '../../store/models/stockTransaction.model.js';
-import { KitchenItem } from '../../store/models/kitchenItem.model.js';
-import { KitchenOven } from '../../store/models/kitchenOven.model.js';
 import { User } from '../../../../core/users/models/user.model.js';
 import { todaySummary, todayRoster } from '../../store/services/attendance.service.js';
 import { clockOf } from '../../store/services/attendanceTime.js';
+import { onDutyStaffIds } from '../../store/services/attendancePresence.js';
 import { riderScope, riderAreaOf } from '../../store/services/storeDelivery.service.js';
 import { storeScope, ordersOf, periodOf, startOfDay, daysAgo, hourLabel, ago, round1, round2, CANCELLED, SALE } from './dashboardAccess.js';
 
@@ -309,28 +308,37 @@ export async function delayedOrders(user, q) {
   });
 }
 
-/** Kitchen load: average prep time, delayed orders, and how busy each station is (0-100). */
+/**
+ * Kitchen load in the staff-on-orders flow (no stations, client decision 2026-12-22): average prep time, delayed orders,
+ * the kitchen staff clocked in now, how many of them are on an order being made (kitchen.crew), the orders being made,
+ * and the accepted orders still waiting for staff. busyPercent = staff on orders / staff clocked in.
+ */
 export async function kitchenPerformance(user, q) {
   const store = await storeScope(user, q, 'kitchen-performance');
-  const [avg, delayed, staff, items, ovens, packing] = await Promise.all([
+  const inKitchen = { ...ordersOf(user, store), orderStatus: { $in: ['confirmed', 'preparing'] } };
+  const [avg, delayed, team, making] = await Promise.all([
     avgPrepMinutes(ordersOf(user, store)),
-    FoodOrder.countDocuments({ ...ordersOf(user, store), orderStatus: { $in: ['confirmed', 'preparing'] }, 'kitchen.expectedReadyAt': { $lt: new Date() }, 'kitchen.delayResolvedAt': null }),
-    staffOf(store._id),
-    KitchenItem.find({ storeId: store._id, rejected: false, stage: { $in: ['dough_prep', 'sauce', 'toppings', 'baking'] }, paused: false }).select('stage ovenId').lean(),
-    KitchenOven.find({ storeId: store._id, state: 'active' }).select('_id').lean(),
-    FoodOrder.countDocuments({ ...ordersOf(user, store), orderStatus: 'preparing', 'kitchen.packaging.status': { $in: ['packaging_started', 'quality_checked'] } }),
+    FoodOrder.countDocuments({ ...inKitchen, 'kitchen.expectedReadyAt': { $lt: new Date() }, 'kitchen.delayResolvedAt': null }),
+    StoreManager.find({ storeId: String(store._id), staffKind: 'kitchen_staff', status: 'Active' }).select('_id').lean(),
+    FoodOrder.find(inKitchen).select('kitchen.crew').lean(),
   ]);
-  const titles = staff.filter((s) => s.status === 'Active').map((s) => String(s.role || '').toLowerCase());
-  const chefs = titles.filter((t) => !/supervisor|manager|bak|packag/.test(t)).length;
-  const packers = titles.filter((t) => /packag/.test(t)).length;
-  const pct = (busy, capacity) => (capacity > 0 ? Math.min(100, Math.round((busy / capacity) * 100)) : 0);
-  const baking = items.filter((i) => i.stage === 'baking');
+  const present = await onDutyStaffIds(String(store._id), team.map((m) => m._id));
+  const busy = new Set();
+  let withStaff = 0;
+  for (const o of making) {
+    const crew = (o.kitchen?.crew || []).map((c) => String(c.staffId || c.userId || '')).filter(Boolean);
+    if (crew.length) withStaff += 1;
+    crew.forEach((id) => { if (present.has(id)) busy.add(id); });
+  }
   return {
     avgPrepTime: avg,
     delayedOrders: delayed,
-    pizzaStation: pct(items.length - baking.length, chefs * 2),        // two pizzas in hand per chef = full
-    bakingStation: pct(new Set(baking.map((b) => String(b.ovenId))).size, ovens.length),
-    packagingStation: pct(packing, packers),
+    staffPresent: present.size,
+    staffOnOrders: busy.size,
+    staffFree: Math.max(0, present.size - busy.size),
+    busyPercent: present.size ? Math.min(100, Math.round((busy.size / present.size) * 100)) : 0,
+    ordersBeingMade: withStaff,
+    ordersWaitingForStaff: making.length - withStaff,
   };
 }
 
