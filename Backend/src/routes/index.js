@@ -14,6 +14,7 @@ import { getStoresDropdown, getStoresList } from '../modules/food/franchise/cont
 import * as businessSettingsController from '../modules/food/admin/controllers/businessSettings.controller.js';
 import * as productController from '../modules/food/admin/controllers/product.controller.js';
 import * as addonController from '../modules/food/admin/controllers/addon.controller.js';
+import * as addonTypeController from '../modules/food/admin/controllers/addonType.controller.js';
 import * as comboController from '../modules/food/admin/controllers/combo.controller.js';
 import * as rewardConfigController from '../modules/food/admin/controllers/rewardConfig.controller.js';
 import * as categoryProductController from '../modules/food/admin/controllers/categoryProduct.controller.js';
@@ -39,6 +40,7 @@ import franchiseRefundsRoutes from '../modules/food/franchise/routes/franchiseRe
 import franchiseOverviewRoutes from '../modules/food/franchise/routes/franchiseOverview.routes.js';
 import { riderPayoutsRouter, storePayoutsRouter, mySalaryRouter, franchisePayoutsRouter, platformPayoutsRouter } from '../modules/food/payouts/routes/payout.routes.js';
 import { platformRevenueRouter, franchiseRevenueRouter, gstReportRouter } from '../modules/food/revenue/routes/revenue.routes.js';
+import { riderCashFlowRouter, storeCashFlowRouter, franchiseCashFlowRouter, platformCashFlowRouter } from '../modules/food/cashflow/routes/cashFlow.routes.js';
 import { storePosRouter, posCallbackRouter } from '../modules/food/pos/routes/pos.routes.js';
 import storeOrderRoutes from '../modules/food/store/routes/storeOrders.routes.js';
 import storeOpenStatusRoutes from '../modules/food/store/routes/storeOpenStatus.routes.js';
@@ -114,6 +116,11 @@ router.use('/v1/food/admin/revenue', platformRevenueRouter);
 router.use('/v1/food/admin/gst-report', gstReportRouter);
 router.use('/v1/food/franchise/revenue', franchiseRevenueRouter);
 router.use('/v1/food/delivery/payouts', riderPayoutsRouter);
+// Cash flow: riders keep their pay out of the cash and pay the super admin the rest (modules/food/cashflow)
+router.use('/v1/food/delivery/cash-flow', riderCashFlowRouter);
+router.use('/v1/food/store/cash-flow', storeCashFlowRouter);
+router.use('/v1/food/franchise/cash-flow', franchiseCashFlowRouter);
+router.use('/v1/food/admin/cash-flow', platformCashFlowRouter);
 router.use('/v1/food/store/complaints', storeComplaintsRoutes);
 router.use('/v1/food/store/rider-tickets', storeRiderTicketsRoutes);
 router.use('/v1/food/store/reviews', storeReviewsRoutes);
@@ -220,6 +227,8 @@ router.get(['/v1/food/combos/public', '/v1/food/admin/combos/public'], comboCont
 
 // Public addons route
 router.get('/v1/food/admin/addons/public', addonController.getAddons);
+// Public addon types (customer menu search): active ones, display fields only
+router.get(['/v1/food/addon-types/public', '/v1/food/admin/addon-types/public'], addonTypeController.getPublicAddonTypes);
 
 // Public rewards config route
 router.get('/v1/food/admin/rewards/public', rewardConfigController.getPublicRewardConfig);

@@ -10,6 +10,7 @@ const AdminHome = lazy(() => import("@food/pages/franchise-admin/dashboard/Franc
 const RiderTickets = lazy(() => import("@food/pages/franchise-admin/staffManagement/RiderTickets"));
 const FranchisePayouts = lazy(() => import("@food/pages/franchise-admin/payouts/FranchisePayouts"));
 const FranchiseRevenue = lazy(() => import("@food/pages/franchise-admin/revenue/FranchiseRevenue"));
+const FranchiseCashFlow = lazy(() => import("@food/pages/franchise-admin/cashFlow/FranchiseCashFlow"));
 const FranchiseSalaries = lazy(() => import("@food/pages/franchise-admin/salaries/FranchiseSalaries"));
 const TermsAndConditions = lazy(() => import("@food/pages/franchise-admin/terms/TermsAndConditions"));
 const AdminProfile = lazy(() => import("@food/pages/franchise-admin/AdminProfile"));
@@ -90,6 +91,7 @@ export default function FranchiseAdminRouter() {
           <Route path="rider-tickets" element={<RiderTickets />} />
           <Route path="payouts" element={<FranchisePayouts />} />
           <Route path="revenue" element={<FranchiseRevenue />} />
+          <Route path="cash-flow" element={<FranchiseCashFlow />} />
           <Route path="salaries" element={<FranchiseSalaries />} />
           <Route path="store-approvals" element={<StoreApprovals />} />
           <Route path="store-performance" element={<StorePerformance />} />

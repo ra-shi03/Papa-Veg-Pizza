@@ -161,11 +161,57 @@ export function PayoutList({ rows, onOpen, empty = "Nothing here yet.", showKind
   )
 }
 
-async function uploadProof(file) {
+export async function uploadProof(file) {
   const fd = new FormData()
   fd.append("file", file)
   const res = await adminClient.post("/uploads/image", fd, { ...REAL, headers: { "Content-Type": "multipart/form-data" } })
   return res?.data?.data?.url || res?.data?.url || ""
+}
+
+/**
+ * Proof of payment, required when marking a payout paid: a screenshot of the transfer, or a photo of the receipt the
+ * person signed for cash. Uploaded here (the server accepts only images uploaded by the payer through this app).
+ */
+export function ProofPicker({ value, onChange, method }) {
+  const [uploading, setUploading] = useState(false)
+  const onFile = async (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ""
+    if (!file) return
+    if (!file.type.startsWith("image/")) return toast.error("Choose an image (screenshot or photo of the payment)")
+    setUploading(true)
+    try {
+      const url = await uploadProof(file)
+      if (!url) throw new Error("Upload failed")
+      onChange(url)
+    } catch (err) {
+      toast.error(errText(err))
+    } finally {
+      setUploading(false)
+    }
+  }
+  return (
+    <div className="space-y-1.5">
+      <label className={`flex items-center gap-2 text-xs font-bold cursor-pointer ${value ? "text-emerald-700 dark:text-emerald-400" : "text-zinc-700 dark:text-zinc-200"}`}>
+        {uploading ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+        {value ? "Proof attached (change)" : method === "cash" ? "Attach a photo of the signed cash receipt (required)" : "Attach the payment screenshot showing the UTR (required)"}
+        <input type="file" accept="image/*" className="hidden" onChange={onFile} disabled={uploading} />
+      </label>
+      {value && <img src={value} alt="Payment proof" className="h-24 rounded-lg border border-zinc-200 dark:border-zinc-700 object-contain bg-zinc-50" />}
+      <p className="text-[10px] text-zinc-400 font-medium">The person you paid sees this as proof of payment.</p>
+    </div>
+  )
+}
+
+/** The proof the payer attached, as the person paid (and the level above) sees it. */
+export function ProofView({ url }) {
+  if (!url) return <p className="text-[11px] text-emerald-700/70 dark:text-emerald-400/70 font-medium">No proof attached (paid before proof was required).</p>
+  return (
+    <a href={url} target="_blank" rel="noreferrer" className="block space-y-1">
+      <img src={url} alt="Payment proof" className="h-28 rounded-lg border border-emerald-200 dark:border-emerald-900 object-contain bg-white" />
+      <span className="text-[var(--primary)] font-bold text-[11px]">Open payment proof</span>
+    </a>
+  )
 }
 
 /**
@@ -177,7 +223,6 @@ export function PayoutDrawer({ payout, base, canPay, canReject, canReport, canRe
   const [mode, setMode] = useState("")
   const [form, setForm] = useState({ method: "bank_transfer", reference: "", amount: "", note: "", reason: "", outcome: "paid_confirmed", resolution: "", proofUrl: "" })
   const [busy, setBusy] = useState(false)
-  const [uploading, setUploading] = useState(false)
   useEffect(() => { setMode(""); setForm((f) => ({ ...f, amount: payout?.amount ? String(payout.amount) : "", reference: "", reason: "", note: "", resolution: "", proofUrl: "" })) }, [payout?.id])
   if (!payout) return null
   const p = payout
@@ -197,22 +242,6 @@ export function PayoutDrawer({ payout, base, canPay, canReject, canReport, canRe
       toast.error(errText(e))
     } finally {
       setBusy(false)
-    }
-  }
-  const onProof = async (e) => {
-    const file = e.target.files?.[0]
-    e.target.value = ""
-    if (!file) return
-    if (!file.type.startsWith("image/")) return toast.error("Choose an image (screenshot of the payment)")
-    setUploading(true)
-    try {
-      const url = await uploadProof(file)
-      if (!url) throw new Error("Upload failed")
-      setForm((f) => ({ ...f, proofUrl: url }))
-    } catch (err) {
-      toast.error(errText(err))
-    } finally {
-      setUploading(false)
     }
   }
 
@@ -251,7 +280,7 @@ export function PayoutDrawer({ payout, base, canPay, canReject, canReport, canRe
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/20 p-3 text-xs space-y-1">
             <p className="font-bold text-emerald-800 dark:text-emerald-300 inline-flex items-center gap-1"><CheckCircle2 size={13} />Paid by {METHOD[p.payment.method] || p.payment.method} · Ref {p.payment.reference}</p>
             <p className="text-emerald-700 dark:text-emerald-400 font-medium">{when(p.payment.paidAt)}{p.payment.paidBy?.name ? ` · ${p.payment.paidBy.name}` : ""}</p>
-            {p.payment.proofUrl && <a href={p.payment.proofUrl} target="_blank" rel="noreferrer" className="text-[var(--primary)] font-bold">View payment screenshot</a>}
+            <ProofView url={p.payment.proofUrl} />
           </div>
         )}
         {p.rejection && <div className="rounded-xl bg-rose-50 dark:bg-rose-950/20 p-3 text-xs"><p className="font-bold text-rose-700">Rejected: {p.rejection.reason}</p></div>}
@@ -302,13 +331,9 @@ export function PayoutDrawer({ payout, base, canPay, canReject, canReport, canRe
             <input className={input} placeholder={form.method === "cash" ? "Cash receipt number" : "UTR / transaction reference"} value={form.reference} onChange={set("reference")} />
             {isSalary && <input className={input} placeholder="Amount paid (₹)" inputMode="decimal" value={form.amount} onChange={set("amount")} />}
             {isSalary && <input className={input} placeholder="Note (needed if the amount differs from the salary)" value={form.note} onChange={set("note")} />}
-            <label className="flex items-center gap-2 text-xs font-bold text-zinc-600 dark:text-zinc-300 cursor-pointer">
-              {uploading ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-              {form.proofUrl ? "Screenshot attached (change)" : "Attach payment screenshot (optional)"}
-              <input type="file" accept="image/*" className="hidden" onChange={onProof} disabled={uploading} />
-            </label>
+            <ProofPicker value={form.proofUrl} method={form.method} onChange={(url) => setForm((f) => ({ ...f, proofUrl: url }))} />
             <div className="flex gap-2">
-              <button disabled={busy || uploading || !form.reference.trim()} onClick={() => run("pay", { method: form.method, reference: form.reference.trim(), ...(form.proofUrl ? { proofUrl: form.proofUrl } : {}), ...(isSalary ? { amount: form.amount, note: form.note } : {}) }, "Marked as paid")}
+              <button disabled={busy || !form.reference.trim() || !form.proofUrl} onClick={() => run("pay", { method: form.method, reference: form.reference.trim(), proofUrl: form.proofUrl, ...(isSalary ? { amount: form.amount, note: form.note } : {}) }, "Marked as paid")}
                 className="px-3 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-bold disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5">{busy && <Loader2 size={12} className="animate-spin" />}Confirm paid</button>
               <button onClick={() => setMode("")} className="px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-bold cursor-pointer">Back</button>
             </div>

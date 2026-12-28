@@ -2,7 +2,7 @@ import { useState } from "react"
 import { Loader2, ChevronDown, ChevronUp } from "lucide-react"
 import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
-import { REAL, errText, money, monthLabel, card } from "./PayoutKit"
+import { REAL, errText, money, monthLabel, card, ProofPicker } from "./PayoutKit"
 
 // Salary pieces shared by the store manager (My salary, Staff salaries) and franchise admin (Salaries) screens.
 // The month's attendance and the suggested amount come from the server (payouts/services/salary.service.js).
@@ -133,7 +133,7 @@ export function RequestSalaryButton({ path, period, sheet, onDone, label = "Requ
 
 /** Franchise admin: record a salary it paid without a request (amount defaults to the suggested one). */
 export function RecordSalaryModal({ person, month, onClose, onDone }) {
-  const [form, setForm] = useState({ amount: month.sheet?.suggested ? String(month.sheet.suggested) : "", method: "bank_transfer", reference: "", note: "" })
+  const [form, setForm] = useState({ amount: month.sheet?.suggested ? String(month.sheet.suggested) : "", method: "bank_transfer", reference: "", note: "", proofUrl: "" })
   const [busy, setBusy] = useState(false)
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const differs = Number(form.amount) !== Number(month.sheet?.suggested)
@@ -174,8 +174,9 @@ export function RecordSalaryModal({ person, month, onClose, onDone }) {
         </select>
         <input className={input} placeholder={form.method === "cash" ? "Cash receipt number" : "UTR / transaction reference"} value={form.reference} onChange={set("reference")} />
         <input className={input} placeholder={differs ? "Why the amount differs (needed)" : "Note (optional)"} value={form.note} onChange={set("note")} />
+        <ProofPicker value={form.proofUrl} method={form.method} onChange={(url) => setForm((f) => ({ ...f, proofUrl: url }))} />
         <div className="flex gap-2">
-          <button disabled={busy || !form.reference.trim() || !form.amount || (differs && form.note.trim().length < 5)} onClick={save}
+          <button disabled={busy || !form.reference.trim() || !form.amount || !form.proofUrl || (differs && form.note.trim().length < 5)} onClick={save}
             className="px-3 py-2 rounded-lg bg-[var(--primary)] text-white text-xs font-bold disabled:opacity-50 cursor-pointer inline-flex items-center gap-1.5">{busy && <Loader2 size={12} className="animate-spin" />}Record as paid</button>
           <button onClick={onClose} className="px-3 py-2 rounded-lg border border-zinc-200 dark:border-zinc-700 text-xs font-bold cursor-pointer">Cancel</button>
         </div>

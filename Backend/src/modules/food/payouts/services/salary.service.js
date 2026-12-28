@@ -7,7 +7,7 @@ import { kitchenStaffFilter } from '../../store/services/kitchenStaffDirectory.j
 import { NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 import { notifyPayout } from './payoutNotify.service.js';
 import {
-  shapePayout, accountView, snapshot, hasAccount, assertNoBankHold, paymentOf, actorOf, conflict, createPending,
+  shapePayout, accountView, snapshot, hasAccount, assertNoBankHold, paymentOf, assertProofUnused, actorOf, conflict, createPending,
   managerStore, franchiseOf, saveAccount,
 } from './payout.service.js';
 
@@ -288,7 +288,8 @@ export async function recordSalaryByFranchise(user, { staffId, period, amount, m
   const { person, type } = found;
   const waiting = await FoodPayout.findOne({ activeKey: salaryKey(person._id, period) }).select('status').lean();
   if (waiting) throw conflict(waiting.status === 'pending' ? `The salary for ${period} is already requested. Pay that request instead.` : `The salary for ${period} is already paid.`);
-  const pay = paymentOf({ method, reference, proofUrl });
+  const pay = paymentOf({ method, reference, proofUrl }, user);
+  await assertProofUnused(pay.proofUrl);
   const value = r2(amount);
   if (!(value >= 1) || value > 1000000) throw new ValidationError('Enter the salary amount paid (₹1 to ₹10,00,000).');
   const records = await StoreAttendance.find({ staffId: person._id, date: { $regex: `^${period}` } }).select('date status totalHours late').lean();
@@ -304,7 +305,7 @@ export async function recordSalaryByFranchise(user, { staffId, period, amount, m
       staffUserId: person.userId || null, payerType: 'franchise', payerId: franchise._id, storeId: store?._id || null, franchiseId: franchise._id,
       period: String(period), amount: value, status: 'paid', origin: 'recorded', note: why.slice(0, 500), salarySheet: sheetSnapshot(sheet),
       bank: snapshot(person.payoutAccount), requestedBy: actor, payment: { ...pay, paidAt: new Date(), paidBy: actor },
-      activity: [{ action: 'paid', byRole: 'FRANCHISE_ADMIN', byName: user.name || '', note: `Salary for ${period} · ${pay.method === 'cash' ? 'Receipt' : 'UTR'} ${pay.reference}${why ? ` · ${why}` : ''}` }],
+      activity: [{ action: 'paid', byRole: 'FRANCHISE_ADMIN', byName: user.name || '', note: `Salary for ${period} · ${pay.method === 'cash' ? 'Receipt' : 'UTR'} ${pay.reference} · proof attached${why ? ` · ${why}` : ''}` }],
       activeKey: salaryKey(person._id, period),
     });
   } catch (err) {

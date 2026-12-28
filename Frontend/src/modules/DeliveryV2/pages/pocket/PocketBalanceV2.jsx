@@ -62,7 +62,7 @@ export const PocketBalanceV2 = () => {
            weeklyEarnings: Number(summary.totalEarnings) || 0,
            totalBonus: Number(wallet.totalBonus) || 0,
            totalWithdrawn: Number(wallet.totalWithdrawn) || 0,
-           cashCollected: Number(wallet.cashInHand) || 0,
+           cashCollected: Number(wallet.keptFromCash) || 0, // pay kept out of the cash on cash orders: already received, not withdrawn
            deductions: Number(wallet.pendingWithdrawals) || 0, // held back for withdrawal requests still in process
            withdrawalLimit,
            withdrawableAmount,
@@ -198,7 +198,7 @@ export const PocketBalanceV2 = () => {
                 <DetailRow label="Earnings" value={formatCurrency(walletState.weeklyEarnings)} />
                 <DetailRow label="Bonus" value={formatCurrency(walletState.totalBonus)} />
                 <DetailRow label="Amount withdrawn" value={formatCurrency(walletState.totalWithdrawn)} />
-                <DetailRow label="Cash collected" value={formatCurrency(walletState.cashCollected)} />
+                <DetailRow label="Pay kept from cash" subLabel="Your pay on cash orders, already in your hand" value={formatCurrency(walletState.cashCollected)} />
                 <DetailRow label="Deductions" value={formatCurrency(walletState.deductions)} />
                 <DetailRow label="Pocket balance" value={formatCurrency(walletState.pocketBalance)} />
                 <DetailRow

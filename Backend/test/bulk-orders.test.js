@@ -224,6 +224,7 @@ describe('a delivery bulk order runs on the rider system', () => {
             _id, name: 'Test Rider', phone: '9811100099', status: 'approved', availabilityStatus: 'online', lastLocation: LOC(22.721, 75.861), storeId: new mongoose.Types.ObjectId(A.storeId), createdAt: new Date(), updatedAt: new Date(),
         });
         rider = String(_id);
+        await fx.fund(_id, 100000);   // a cash order is taken only when the rider's delivery wallet covers it (cash flow)
         o = ok(await delivery(), 201);
     });
 

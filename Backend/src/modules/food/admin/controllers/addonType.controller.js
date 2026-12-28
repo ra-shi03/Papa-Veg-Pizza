@@ -56,6 +56,23 @@ const DEFAULT_TYPES = [
   }
 ];
 
+// For the customer app (menu search groups add-ons by type): active types, display fields only. Public, read only:
+// no seeding and no admin counts here.
+export const getPublicAddonTypes = async (req, res) => {
+  try {
+    const types = await AddonType.find({ status: 'Active' })
+      .select('name slug description icon sortOrder')
+      .sort({ sortOrder: 1, createdAt: 1 })
+      .lean();
+    const data = types.map((t) => ({
+      _id: String(t._id), name: t.name, slug: t.slug, description: t.description || '', icon: t.icon || '', sortOrder: t.sortOrder || 0,
+    }));
+    return sendResponse(res, 200, 'Addon types fetched successfully', data);
+  } catch (error) {
+    return sendError(res, 500, 'Failed to fetch addon types', error.message);
+  }
+};
+
 export const getAddonTypes = async (req, res) => {
   try {
     let count = await AddonType.countDocuments();

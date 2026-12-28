@@ -226,9 +226,6 @@ export const adminAPI = {
   getWithdrawalRequests: (params) => adminAPI.getWithdrawals(params),
   approveWithdrawalRequest: (id) => adminAPI.updateWithdrawalStatus(id, { status: "approved" }),
   rejectWithdrawalRequest: (id, reason) => adminAPI.updateWithdrawalStatus(id, { status: "rejected", rejectionReason: reason }),
-  /** Delivery boy wallets (stub until backend implements - returns empty so list still loads) */
-  getDeliveryBoyWallets: (params) =>
-    adminClient.get("/food/admin/delivery/wallets", { params }),
   getDeliveryPartnerById: (id) =>
     adminClient.get(`/food/admin/delivery/${id}`),
   updateDeliveryPartner: (id, body) =>
@@ -526,8 +523,6 @@ export const adminAPI = {
     adminClient.post(`/food/admin/delivery/earning-addon-history/${String(historyId)}/cancel`, { reason: String(reason || "") }),
   checkEarningAddonCompletions: (deliveryPartnerId, force = false) =>
     adminClient.post("/food/admin/delivery/earning-addon-completions/check", { deliveryPartnerId: String(deliveryPartnerId), force: Boolean(force) }),
-  getDeliveryWallets: (params = {}) =>
-    adminClient.get("/food/admin/delivery/wallets", { params }),
   getDeliveryWithdrawals: (params = {}) =>
     adminClient.get("/food/admin/delivery/withdrawals", { params }),
   updateDeliveryWithdrawalStatus: (id, body) =>

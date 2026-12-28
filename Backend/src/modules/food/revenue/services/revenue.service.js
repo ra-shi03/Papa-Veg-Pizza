@@ -6,6 +6,7 @@ import { FoodFranchise } from '../../franchise/models/franchise.model.js';
 import { ForbiddenError } from '../../../../core/auth/errors.js';
 import { splitOrder, settledAtOf, MONEY_ORDER_FILTER, SPLIT_FIELDS, r2 } from './orderSplit.js';
 import { franchiseBalance } from '../../payouts/services/payoutBalance.service.js';
+import { cashWithRiders } from '../../cashflow/services/cashFlow.service.js';
 
 // Revenue pages (online payment flow, client decision 2026-12-25). Every number comes from orderSplit.js:
 //   super admin: GST, platform fee and commission (tabs) and their total (overview)
@@ -77,18 +78,20 @@ export async function platformRevenue(user, q = {}) {
   if (CHANNELS.includes(String(q.channel))) all = all.filter((x) => x.split.channel === q.channel);
   const names = await namesFor(all);
 
-  const totals = { gst: 0, platformFee: 0, commission: 0, overall: 0, franchiseNet: 0, collected: 0, orders: all.length, delivered: 0, cancelled: 0, byChannel: Object.fromEntries(CHANNELS.map((c) => [c, 0])) };
+  const totals = { gst: 0, platformFee: 0, commission: 0, overall: 0, franchiseNet: 0, riderKeptCash: 0, storeKeptCash: 0, franchiseDue: 0, collected: 0, orders: all.length, delivered: 0, cancelled: 0, byChannel: Object.fromEntries(CHANNELS.map((c) => [c, 0])) };
   const byFranchise = new Map();
   for (const x of all) {
     const s = x.split;
     totals.gst += s.gst; totals.platformFee += s.platformFee; totals.commission += s.commission; totals.overall += s.superAdminShare;
-    totals.franchiseNet += s.franchiseNet; totals.collected += customerPaid(x); totals.byChannel[s.channel] += customerPaid(x);
+    totals.franchiseNet += s.franchiseNet; totals.riderKeptCash += s.riderKeptCash; totals.storeKeptCash += s.storeKeptCash; totals.franchiseDue += s.franchiseDue;
+    totals.collected += customerPaid(x); totals.byChannel[s.channel] += customerPaid(x);
     totals[s.kind] += 1;
     const store = names.store.get(String(x.order.storeId));
     const fid = String(store?.franchiseId || '');
-    if (!byFranchise.has(fid)) byFranchise.set(fid, { franchiseId: fid || null, name: names.franchise.get(fid) || 'No franchise', orders: 0, gst: 0, platformFee: 0, commission: 0, overall: 0, franchiseNet: 0 });
+    if (!byFranchise.has(fid)) byFranchise.set(fid, { franchiseId: fid || null, name: names.franchise.get(fid) || 'No franchise', orders: 0, gst: 0, platformFee: 0, commission: 0, overall: 0, franchiseNet: 0, riderKeptCash: 0, storeKeptCash: 0, franchiseDue: 0 });
     const f = byFranchise.get(fid);
     f.orders += 1; f.gst += s.gst; f.platformFee += s.platformFee; f.commission += s.commission; f.overall += s.superAdminShare; f.franchiseNet += s.franchiseNet;
+    f.riderKeptCash += s.riderKeptCash; f.storeKeptCash += s.storeKeptCash; f.franchiseDue += s.franchiseDue;
   }
   const key = PLATFORM_TABS[String(q.tab)];
   const rows = (key ? all.filter((x) => x.split[key] > 0) : all).map((x) => {
@@ -105,6 +108,8 @@ export async function platformRevenue(user, q = {}) {
   return {
     range: { from, to },
     totals: { ...round(totals), byChannel: round(totals.byChannel) },
+    // all time, not the range: cash riders collected and still owe (after keeping their pay); see Cash Flow
+    cashWithRiders: await cashWithRiders(),
     byFranchise: [...byFranchise.values()].map(round).sort((a, b) => b.overall - a.overall),
     rows: p.slice, page: p.page, pages: p.pages, total: p.total,
   };
@@ -123,12 +128,13 @@ export async function franchiseRevenue(user, q = {}) {
   const all = pick.length ? await splitsFor({ storeId: { $in: pick.map((s) => s._id) }, createdAt: { $gte: from, $lte: to } }) : [];
   const storeName = new Map(stores.map((s) => [String(s._id), s.storeName]));
 
-  const totals = { food: 0, packaging: 0, delivery: 0, cancellation: 0, revenue: 0, commission: 0, net: 0, riderPay: 0, orders: all.length, delivered: 0, cancelled: 0 };
+  const totals = { food: 0, packaging: 0, delivery: 0, cancellation: 0, revenue: 0, commission: 0, net: 0, riderPay: 0, riderKeptCash: 0, storeKeptCash: 0, due: 0, orders: all.length, delivered: 0, cancelled: 0 };
   const byStore = new Map();
   for (const x of all) {
     const s = x.split;
     totals.food += s.foodAmount; totals.packaging += s.packagingAmount; totals.delivery += s.deliveryFee; totals.cancellation += s.cancellationFee;
     totals.revenue += s.franchiseRevenue; totals.commission += s.commission; totals.net += s.franchiseNet; totals.riderPay += s.riderPay;
+    totals.riderKeptCash += s.riderKeptCash; totals.storeKeptCash += s.storeKeptCash; totals.due += s.franchiseDue;
     totals[s.kind] += 1;
     const sid = String(x.order.storeId);
     if (!byStore.has(sid)) byStore.set(sid, { storeId: sid, name: storeName.get(sid) || 'Store', orders: 0, food: 0, packaging: 0, delivery: 0, cancellation: 0, revenue: 0, commission: 0, net: 0 });
@@ -142,6 +148,7 @@ export async function franchiseRevenue(user, q = {}) {
     storeName: storeName.get(String(x.order.storeId)) || '',
     food: x.split.foodAmount, packaging: x.split.packagingAmount, delivery: x.split.deliveryFee, cancellation: x.split.cancellationFee,
     revenue: x.split.franchiseRevenue, commission: x.split.commission, commissionRule: x.split.commissionRule, net: x.split.franchiseNet, riderPay: x.split.riderPay,
+    riderKeptCash: x.split.riderKeptCash, storeKeptCash: x.split.storeKeptCash, due: x.split.franchiseDue,
   }));
   const p = paginate(rows, q);
   const round = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'number' ? r2(v) : v]));

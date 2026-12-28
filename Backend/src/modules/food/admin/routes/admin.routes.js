@@ -50,7 +50,6 @@ router.get('/products/public', productController.getPublicProducts);
 router.get('/menu/public', productController.getPublicMenu);
 router.get('/addons/public', addonController.getAddons);
 router.get('/addons/stats/public', addonController.getAddonStats);
-router.get('/addon-types/public', addonTypeController.getAddonTypes);
 router.get('/combos/public', comboController.getPublicCombos);
 
 // ----- Public Categories -----
@@ -101,7 +100,7 @@ router.get('/reward-orders', rewardOrders.listRewardOrders);
 // ----- Delivery partners list: super admin sees all; a franchise admin sees only riders near / working for its own stores (read only) -----
 router.get('/delivery/partners', adminController.getDeliveryPartners);
 // Delivery partner approval: the franchise admin approves / rejects / suspends riders in its scope; the super admin
-// reads only (writes are 403). Only real ids match, so /delivery/wallets etc. below still reach their own routes.
+// reads only (writes are 403). Only real ids match, so /delivery/withdrawals etc. below still reach their own routes.
 const RIDER = '/delivery/:id([0-9a-fA-F]{24})';
 router.get('/delivery/join-requests', riderApproval.joinRequests);
 router.get('/delivery/rider-tickets', riderApproval.riderTickets);
@@ -341,7 +340,6 @@ router.patch('/delivery/withdrawals/:id', adminController.updateDeliveryWithdraw
 router.get('/delivery/cash-limit-settlements', adminController.getCashLimitSettlements);
 
 // ----- Delivery partners & general -----
-router.get('/delivery/wallets', adminController.getDeliveryWallets);
 router.get('/delivery/bonus-transactions', adminController.getDeliveryPartnerBonusTransactions);
 router.get('/delivery/earnings', adminController.getDeliveryEarnings);
 router.post('/delivery/bonus', adminController.addDeliveryPartnerBonus);

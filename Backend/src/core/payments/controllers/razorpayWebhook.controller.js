@@ -6,6 +6,8 @@ import { FoodTransaction } from '../../../modules/food/orders/models/foodTransac
 import { config } from '../../../config/env.js';
 import { getRazorpayWebhookSecret, safeEqual } from '../../../modules/food/orders/helpers/razorpay.helper.js';
 import { logger } from '../../../utils/logger.js';
+import { completeDepositFromWebhook } from '../../../modules/food/delivery/services/deliveryFinance.service.js';
+import { completeFranchisePaymentFromWebhook } from '../../../modules/food/cashflow/services/franchiseCashPayment.service.js';
 
 /**
  * ✅ NEW: Centralized Razorpay Webhook Handler (Core Layer)
@@ -69,6 +71,12 @@ export const handleRazorpayWebhook = async (req, res) => {
                     logger.error(`Webhook Ledger Error (Order ${order.orderId}): ${ledgerErr.message}`);
                 }
                 logger.info(`Webhook [payment.captured]: Synced Order ${order.orderId} (Status=paid)`);
+            } else if (await completeDepositFromWebhook(rzOrderId, rzPaymentId, paymentObj.amount)) {
+                // a delivery partner's payment from the app (Pay to company / wallet recharge, modules/food/cashflow)
+                logger.info(`Webhook [payment.captured]: rider payment ${rzOrderId} handled`);
+            } else if (await completeFranchisePaymentFromWebhook(rzOrderId, rzPaymentId, paymentObj.amount)) {
+                // a franchise's Pay to company (cash its stores took at the counter, modules/food/cashflow)
+                logger.info(`Webhook [payment.captured]: franchise payment ${rzOrderId} handled`);
             } else {
                 // ✅ ADDED: Log warn if order not found but payment was captured
                 logger.warn(`Webhook [payment.captured]: Order not found or already paid for RZ-Order: ${rzOrderId}`);

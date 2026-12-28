@@ -8,6 +8,7 @@ import { getDeliveryCashLimitSettings } from '../../admin/services/admin.service
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 import { riderBalances, franchiseBalance, HOLD_HOURS } from './payoutBalance.service.js';
 import { notifyPayout } from './payoutNotify.service.js';
+import { ourPaymentProof } from './paymentProof.js';
 import { findKitchenStaffRecord } from '../../store/services/kitchenStaffDirectory.js';
 
 // Requests, payments, rejections and "not received" disputes for every level (see models/payout.model.js).
@@ -252,14 +253,31 @@ export async function saveStaffAccount(user, staffId, body) {
 // ----- paying and rejecting ------------------------------------------------------------------------------------------
 
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9 \-/]{3,39}$/;
-export function paymentOf({ method, reference, proofUrl } = {}) {
+/**
+ * How a payout was paid: method, reference (UTR / receipt number) and the proof the person paid will see: a screenshot
+ * of the transfer, or a photo of the signed receipt for cash. The proof is required and must be an image the payer
+ * uploaded through this app (paymentProof.js).
+ */
+export function paymentOf({ method, reference, proofUrl } = {}, user = null) {
   const m = String(method || '').trim();
   if (!['bank_transfer', 'upi', 'cash'].includes(m)) throw new ValidationError('Choose how it was paid: bank transfer, UPI or cash.');
   const ref = String(reference || '').trim();
   if (!REF_RE.test(ref)) throw new ValidationError(m === 'cash' ? 'Enter the cash receipt number (4 to 40 letters or digits).' : 'Enter the UTR / transaction reference (4 to 40 letters or digits).');
-  const proof = String(proofUrl || '').trim();
-  if (proof && (!/^https:\/\/[^\s]+$/i.test(proof) || proof.length > 500)) throw new ValidationError('The payment screenshot link is not valid.');
+  const raw = String(proofUrl || '').trim();
+  if (!raw) {
+    throw new ValidationError(m === 'cash'
+      ? 'Attach a photo of the receipt the person signed for the cash. They will see it as proof of payment.'
+      : 'Attach a screenshot of the payment (it must show the UTR / reference). The person you paid will see it as proof.');
+  }
+  const proof = ourPaymentProof(raw, user);
+  if (!proof) throw new ValidationError('Upload the payment screenshot here, from this page. Links to other sites are not accepted.');
   return { method: m, reference: ref, referenceKey: `${m}:${ref.replace(/[\s\-/]/g, '').toUpperCase()}`, proofUrl: proof };
+}
+
+/** One screenshot proves one payment: the same image cannot be attached to another payout. */
+export async function assertProofUnused(proofUrl, exceptId = null) {
+  const used = await FoodPayout.exists({ 'payment.proofUrl': proofUrl, ...(exceptId ? { _id: { $ne: exceptId } } : {}) });
+  if (used) throw new ValidationError('This screenshot is already the proof of another payout. Attach the screenshot of this payment.');
 }
 
 /** The filter a payer may act on: a payout addressed to the caller. */
@@ -285,7 +303,8 @@ export async function payPayout(user, id, body = {}) {
   const current = await FoodPayout.findOne({ _id: id, ...scope }).lean();
   if (!current) throw new NotFoundError('Payout not found');
   if (current.status !== 'pending') throw conflict(`This payout is already ${current.status}.`);
-  const pay = paymentOf(body);
+  const pay = paymentOf(body, user);
+  await assertProofUnused(pay.proofUrl, current._id);
   let amount = current.amount;
   let note = '';
   if (SALARY_KINDS.includes(current.kind) && body.amount !== undefined && body.amount !== null && body.amount !== '') {
@@ -304,7 +323,7 @@ export async function payPayout(user, id, body = {}) {
       {
         $set: { status: 'paid', amount, payment: { ...pay, paidAt: new Date(), paidBy: actor } },
         ...(Object.keys(unset).length ? { $unset: unset } : {}),
-        $push: { activity: { at: new Date(), action: 'paid', byRole: actor.role, byName: actor.name, note: `${pay.method === 'cash' ? 'Receipt' : 'UTR'} ${pay.reference}${note ? ` · ${note}` : ''}` } },
+        $push: { activity: { at: new Date(), action: 'paid', byRole: actor.role, byName: actor.name, note: `${pay.method === 'cash' ? 'Receipt' : 'UTR'} ${pay.reference} · proof attached${note ? ` · ${note}` : ''}` } },
       },
       { new: true }
     ).lean();

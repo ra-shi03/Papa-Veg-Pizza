@@ -197,6 +197,7 @@ export const PickupActionModal = ({
                    ref={cameraInputRef}
                    type="file"
                    accept="image/*"
+                   capture="environment"
                    onChange={(e) => handleBillImageSelect(e.target.files[0])}
                    className="hidden"
                  />

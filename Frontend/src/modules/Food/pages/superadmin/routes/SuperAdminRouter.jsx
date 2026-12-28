@@ -22,6 +22,7 @@ const DeliveryPartnersManagement = lazy(() => import("../userManagement/Delivery
 const PlatformPayouts = lazy(() => import("../payouts/PlatformPayouts"))
 const PlatformRevenue = lazy(() => import("../revenue/PlatformRevenue"))
 const GstReport = lazy(() => import("../revenue/GstReport"))
+const PlatformCashFlow = lazy(() => import("../cashFlow/PlatformCashFlow"))
 const KitchenStaffManagement = lazy(() => import("../userManagement/KitchenStaffManagement"))
 const RolesPermissionManagement = lazy(() => import("../userManagement/RolesPermissionManagement"))
 const ProductsManagement = lazy(() => import("../productsManagement/ProductsManagement"))
@@ -183,6 +184,7 @@ export default function SuperAdminRouter() {
             <Route path="/payouts" element={<PlatformPayouts />} />
             <Route path="/revenue" element={<PlatformRevenue />} />
             <Route path="/gst-report" element={<GstReport />} />
+            <Route path="/cash-flow" element={<PlatformCashFlow />} />
 
             <Route path="/coupons" element={<CouponsManagement />} />
 

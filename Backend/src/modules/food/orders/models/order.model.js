@@ -482,6 +482,34 @@ const orderSchema = new mongoose.Schema(
         deliveryFleet: { type: String, default: 'standard', trim: true },
         scheduledAt: { type: Date, default: null },
         riderEarning: { type: Number, default: 0, min: 0 },
+        /**
+         * Cash flow (client decision 2026-12-26, modules/food/cashflow): written once, when a rider completes a cash
+         * delivery. The rider keeps their pay out of the cash (riderKept) and owes the super admin the rest (payable).
+         * Orders delivered before this have no cashSettlement: the rider owed the whole bill and was paid separately.
+         */
+        cashSettlement: {
+            type: new mongoose.Schema({
+                version: { type: Number, default: 2 },
+                collected: { type: Number, default: 0, min: 0 },
+                riderKept: { type: Number, default: 0, min: 0 },
+                payable: { type: Number, default: 0, min: 0 },
+                recordedAt: { type: Date, default: null },
+            }, { _id: false }),
+            default: undefined,
+        },
+        /**
+         * Cash flow at the counter (2026-12-28, modules/food/cashflow): written once, when the store hands a pickup order
+         * to a customer who pays at the store. The store keeps the cash; the super admin's share of it is owed by the
+         * franchise (revenue/services/orderSplit.js franchiseDue).
+         */
+        counterCash: {
+            type: new mongoose.Schema({
+                collected: { type: Number, default: 0, min: 0 },
+                recordedAt: { type: Date, default: null },
+                recordedById: { type: mongoose.Schema.Types.ObjectId, default: null },
+            }, { _id: false }),
+            default: undefined,
+        },
         platformProfit: { type: Number, default: 0, min: 0 },
         /** Plain 4-digit OTP for handover; cleared after successful verify (never expose to partner in API responses). */
         deliveryOtp: { type: String, default: '', select: false },

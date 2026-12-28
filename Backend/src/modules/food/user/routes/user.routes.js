@@ -33,7 +33,8 @@ import {
     quitRewardsController,
     requestRefundController,
     listMyRefundsController,
-    getMyRefundController
+    getMyRefundController,
+    getOrderRefundInfoController
 } from '../controllers/userWallet.controller.js';
 import { getMyCouponHistoryController } from '../controllers/userCoupons.controller.js';
 import { listMyBulkOrders, getMyBulkOrder, cancelMyBulkOrder, payMyBulkOrder, verifyMyBulkOrderPayment } from '../controllers/userBulkOrders.controller.js';
@@ -96,6 +97,7 @@ router.post('/rewards/quit', quitRewardsController);
 // Refund requests (approval + crediting happen only in the admin workflow)
 router.post('/refunds', requestRefundController);
 router.get('/refunds', listMyRefundsController);
+router.get('/refunds/order/:orderId', getOrderRefundInfoController);
 router.get('/refunds/:id', getMyRefundController);
 
 // Referral stats (Bearer USER)

@@ -78,7 +78,7 @@ describe('a paid month\'s attendance is locked', () => {
         markId = mark.body.data._id || mark.body.data.id;
     });
     test('once paid: marking, leave and deleting a mark in that month are refused (409)', async () => {
-        ok(await fx.call('POST', '/v1/food/franchise/payouts/salaries', A.adminToken, { staffId: baker.staffId, period: month, amount: 3000, method: 'upi', reference: `LOCK${fx.ts}`, note: 'Advance for this month' }), 201);
+        ok(await fx.call('POST', '/v1/food/franchise/payouts/salaries', A.adminToken, { staffId: baker.staffId, period: month, amount: 3000, method: 'upi', reference: `LOCK${fx.ts}`, proofUrl: fx.proof(A.adminToken), note: 'Advance for this month' }), 201);
         const del = await fx.call('DELETE', `${ATT}/${markId}`, A.managerToken);
         assert.equal(del.status, 409, JSON.stringify(del.body));
         assert.match(del.body.message || del.body.error, /locked/);

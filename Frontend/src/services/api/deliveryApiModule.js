@@ -317,11 +317,6 @@ export const deliveryAPI = {
       payload
     );
   },
-  updateOrderStatus: (orderId, body = {}) =>
-    deliveryClient.patch(
-      `/food/delivery/orders/${String(orderId)}/status`,
-      body ?? {}
-    ),
   /** Registration Re-verification */
   reverify: () =>
     deliveryClient.post("/food/delivery/reverify", {}),
@@ -358,6 +353,9 @@ export const deliveryAPI = {
   reportPayoutNotReceived: (payoutId, note) =>
     deliveryClient.post(`/food/delivery/payouts/${String(payoutId)}/not-received`, { note: String(note || "") }),
   /** purpose: "cod_settlement" (pay back COD cash, the default) or "wallet_recharge" (add money to the delivery wallet) */
+  /** GET /food/delivery/cash-flow - wallet, dues, cash orders (collected / kept / to pay / paid) and payments */
+  getCashFlow: () =>
+    deliveryClient.get("/food/delivery/cash-flow"),
   createDepositOrder: (amount, purpose) =>
     deliveryClient.post("/food/delivery/wallet/deposit/order", { amount, ...(purpose ? { purpose } : {}) }),
   verifyDepositPayment: (body) =>

@@ -379,6 +379,31 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
     return () => clearInterval(pingInterval);
   }, [isOnline]);
 
+  // 3.6. Keep the screen on during a trip. A browser cannot read GPS while the phone is locked, so a locked screen would
+  // freeze the rider's position for the store and the customer; the screen wake lock stops the phone locking itself
+  // while an order is being carried (a rider pressing the power button still locks it). Released when the trip ends.
+  // Taken again when the app comes back to the front, because the browser drops it whenever the page is hidden.
+  useEffect(() => {
+    if (!isOnline || !activeOrder || typeof navigator === 'undefined' || !navigator.wakeLock?.request) return undefined;
+    let lock = null;
+    let stopped = false;
+    const take = async () => {
+      if (stopped || document.visibilityState !== 'visible' || (lock && !lock.released)) return;
+      try {
+        lock = await navigator.wakeLock.request('screen');
+      } catch {
+        lock = null; // battery saver or an unsupported browser: tracking still works while the screen is on
+      }
+    };
+    take();
+    document.addEventListener('visibilitychange', take);
+    return () => {
+      stopped = true;
+      document.removeEventListener('visibilitychange', take);
+      lock?.release?.().catch(() => {});
+    };
+  }, [isOnline, Boolean(activeOrder)]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useEffect(() => { if (newOrder) setIncomingOrder(newOrder); }, [newOrder]);
 
   useEffect(() => {
@@ -682,10 +707,10 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
               {!activeOrder && cashLimitNotice?.blocked && (
                 <div className="mt-3 rounded-2xl border border-amber-300/40 bg-amber-500/10 px-4 py-3">
                   <p className="text-[10px] font-black uppercase tracking-[0.14em] text-amber-200">
-                    Cash Limit Alert
+                    Cash orders paused
                   </p>
                   <p className="mt-1 text-[11px] font-semibold text-amber-100">
-                    {cashLimitNotice?.message || 'Please deposit your amount to get orders.'}
+                    {cashLimitNotice?.message || 'Recharge your wallet or pay your dues to get cash orders. Online orders still come to you.'}
                   </p>
                 </div>
               )}

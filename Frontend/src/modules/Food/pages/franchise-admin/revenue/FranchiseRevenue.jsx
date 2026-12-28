@@ -3,7 +3,7 @@ import { Link } from "react-router-dom"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
-import { REAL, errText, Tabs, PageHead } from "@food/components/payouts/PayoutKit"
+import { REAL, errText, Tabs, PageHead, money } from "@food/components/payouts/PayoutKit"
 import { RangeBar, Stat, Table, Pager, CHANNEL, ymd, monthStart, day, ruleText, kindText } from "@food/components/revenue/RevenueKit"
 
 // Franchise revenue (online payment flow): order amount (after coupon) + packaging (with handling) + delivery fee +
@@ -62,7 +62,7 @@ export default function FranchiseRevenue() {
             <Stat label="Overall revenue" value={t.revenue} hint="Order + packaging + delivery + cancellation" strong />
             <Stat label="Commission to super admin" value={t.commission} hint="Cut from the overall revenue" />
             <Stat label="Your revenue after commission" value={t.net} hint={`${t.orders || 0} orders in this range`} strong />
-            <Stat label="Rider pay on these orders" value={t.riderPay} hint="You pay riders (Payouts)" />
+            <Stat label="Rider pay on these orders" value={t.riderPay} hint={t.riderKeptCash > 0 ? `${money(t.riderKeptCash)} kept from cash: due to you ${money(t.due)}` : "You pay riders (Payouts)"} />
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <Stat label="Order amount" value={t.food} hint="Food, after coupon discounts" />

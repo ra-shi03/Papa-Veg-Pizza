@@ -4,8 +4,6 @@ import { FoodStore as FoodStore } from '../../store/models/store.model.js';
 import { FoodFranchise } from '../../franchise/models/franchise.model.js';
 import { FoodTransaction } from '../models/foodTransaction.model.js';
 import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
-import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashDeposit.model.js';
-import { FoodDeliveryCashLimit } from '../../admin/models/deliveryCashLimit.model.js';
 import {
   ValidationError,
   ForbiddenError,
@@ -23,6 +21,7 @@ import { fetchPolyline } from '../utils/googleMaps.js';
 import * as foodTransactionService from './foodTransaction.service.js';
 import * as dispatchService from './order-dispatch.service.js';
 import { assertCanTakeOrder, riderWalletStatus, missingPayoutDetails, PAYOUT_SELECT } from '../../delivery/services/riderReadiness.service.js';
+import { riderLedgers, cashSplitOf, isCashOrder, LEDGER_VERSION, PAY_ON_DELIVERY } from '../../cashflow/services/cashLedger.service.js';
 import { dispatchDueFilter } from './order-schedule.service.js';
 import { awardOrderPointsSafely } from '../../user/services/rewards.service.js';
 import {
@@ -111,83 +110,6 @@ async function claimStep(order, filter, set) {
     { $set: set },
   );
   return res.modifiedCount === 1;
-}
-
-async function getPartnerCashCapacity(deliveryPartnerId) {
-  const partnerObjectId = new mongoose.Types.ObjectId(deliveryPartnerId);
-  const limitDoc = await FoodDeliveryCashLimit.findOne({ isActive: true })
-    .sort({ createdAt: -1 })
-    .lean();
-
-  const totalCashLimit = Number(limitDoc?.deliveryCashLimit || 0);
-  // If limit is not configured, don't block assignments globally.
-  if (!Number.isFinite(totalCashLimit) || totalCashLimit <= 0) {
-    return {
-      totalCashLimit: 0,
-      cashInHand: 0,
-      availableCashLimit: Number.MAX_SAFE_INTEGER,
-      hasCapacity: true,
-    };
-  }
-
-  const [cashAgg, depositsAgg] = await Promise.all([
-    FoodOrder.aggregate([
-      {
-        $match: {
-          'dispatch.deliveryPartnerId': partnerObjectId,
-          orderStatus: 'delivered',
-        },
-      },
-      {
-        $lookup: {
-          from: 'food_transactions',
-          localField: '_id',
-          foreignField: 'orderId',
-          as: 'tx',
-        },
-      },
-      {
-        $match: {
-          $or: [
-            { 'tx.paymentMethod': 'cash' },
-            { 'tx': { $size: 0 }, 'payment.method': 'cash' }
-          ]
-        }
-      },
-      {
-        $group: {
-          _id: null,
-          grossCashCollected: { $sum: { $ifNull: ['$pricing.total', 0] } },
-        },
-      },
-    ]),
-    FoodDeliveryCashDeposit.aggregate([
-      {
-        $match: {
-          deliveryPartnerId: partnerObjectId,
-          status: 'Completed',
-        },
-      },
-      {
-        $group: {
-          _id: null,
-          depositedCash: { $sum: { $ifNull: ['$amount', 0] } },
-        },
-      },
-    ]),
-  ]);
-
-  const grossCashCollected = Number(cashAgg?.[0]?.grossCashCollected || 0);
-  const depositedCash = Number(depositsAgg?.[0]?.depositedCash || 0);
-  const cashInHand = Math.max(0, grossCashCollected - depositedCash);
-  const availableCashLimit = Math.max(0, totalCashLimit - cashInHand);
-
-  return {
-    totalCashLimit,
-    cashInHand,
-    availableCashLimit,
-    hasCapacity: availableCashLimit > 0,
-  };
 }
 
 function emitOrderUpdate(order, deliveryPartnerId, options = {}) {
@@ -373,16 +295,6 @@ export async function getCurrentTripDelivery(deliveryPartnerId) {
 
 export async function listOrdersAvailableDelivery(deliveryPartnerId, query) {
   const { page, limit, skip } = buildPaginationOptions(query);
-  const partnerCapacity = await getPartnerCashCapacity(deliveryPartnerId);
-  const cashLimit = {
-    blocked: !partnerCapacity.hasCapacity,
-    message: !partnerCapacity.hasCapacity
-      ? 'Please deposit your amount to get new orders.'
-      : '',
-    totalCashLimit: Number(partnerCapacity.totalCashLimit || 0),
-    cashInHand: Number(partnerCapacity.cashInHand || 0),
-    availableCashLimit: Number(partnerCapacity.availableCashLimit || 0),
-  };
 
   const activeOwnOrderFilter = {
     'dispatch.deliveryPartnerId': new mongoose.Types.ObjectId(deliveryPartnerId),
@@ -401,21 +313,47 @@ export async function listOrdersAvailableDelivery(deliveryPartnerId, query) {
   // a scheduled order is not offered until its slot is near (the same rule as auto-dispatch)
   // ($and, because the offer filter below has its own $or)
   const openOrders = { 'dispatch.status': 'unassigned', orderStatus: { $in: OFFER_STATUSES }, isPickup: { $ne: true }, $and: [dispatchDueFilter()] };
-  // No offers without bank and payment details; and none from a franchise whose wallet minimum the rider is below
+  // No offers without bank and payment details. Cash orders (cash flow, modules/food/cashflow) only when the delivery
+  // wallet covers what the rider will owe on them: bill - rider's pay <= balance - cash orders being carried - that
+  // order's franchise minimum. Online orders carry no cash and are always offered.
   const riderDoc = await FoodDeliveryPartner.findById(partnerId).select(`${PAYOUT_SELECT} franchiseId`).lean();
   const payoutMissing = missingPayoutDetails(riderDoc);
-  const wallet = await riderWalletStatus(partnerId, riderDoc?.franchiseId || null);
-  const blockedFranchises = await FoodFranchise.find({ riderWalletMinBalance: { $gt: wallet.balance } }).select('_id').lean();
-  if (blockedFranchises.length) openOrders.franchiseId = { $nin: blockedFranchises.map((f) => f._id) };
+  const [wallet, ledgers, minFranchises] = await Promise.all([
+    riderWalletStatus(partnerId, riderDoc?.franchiseId || null),
+    riderLedgers([partnerId]),
+    FoodFranchise.find({ riderWalletMinBalance: { $gt: 0 } }).select('_id riderWalletMinBalance').lean(),
+  ]);
+  const capacity = ledgers.get(String(partnerId))?.capacity || 0;
+  const payableExpr = {
+    $max: [0, { $subtract: [{ $ifNull: ['$pricing.total', 0] }, { $min: [{ $ifNull: ['$riderEarning', 0] }, { $ifNull: ['$pricing.total', 0] }] }] }],
+  };
+  const covered = (room) => ({ $expr: { $lte: [payableExpr, room + 0.005] } });
+  openOrders.$and.push({
+    $or: [
+      { 'payment.method': { $nin: PAY_ON_DELIVERY } },
+      { franchiseId: { $nin: minFranchises.map((f) => f._id) }, ...covered(capacity) },
+      ...minFranchises.map((f) => ({ franchiseId: f._id, ...covered(capacity - (Number(f.riderWalletMinBalance) || 0)) })),
+    ],
+  });
+  const blockedFranchises = minFranchises.filter((f) => capacity - (Number(f.riderWalletMinBalance) || 0) < 0).length + (capacity < 0 ? 1 : 0);
+  const cashMessage = wallet.canTakeCashOrders
+    ? ''
+    : `Recharge your wallet or pay your dues to get cash orders (add ₹${wallet.shortBy.toFixed(2)}). Online orders still come to you.`;
   const readiness = {
     payoutMissing,
     wallet,
-    blockedFranchises: blockedFranchises.length,
-    message: payoutMissing.length
-      ? 'Add your bank and payment details to get orders.'
-      : blockedFranchises.length ? `Recharge your wallet to get orders from every store (balance ₹${wallet.balance.toFixed(2)}).` : '',
+    blockedFranchises,
+    message: payoutMissing.length ? 'Add your bank and payment details to get orders.' : cashMessage,
   };
-  const canGetOffers = partnerCapacity.hasCapacity && !payoutMissing.length;
+  // The home screen's alert: cash orders are paused until the rider recharges or pays their dues
+  const cashLimit = {
+    blocked: !payoutMissing.length && !wallet.canTakeCashOrders,
+    message: cashMessage,
+    totalCashLimit: wallet.deposit,
+    cashInHand: wallet.dues,
+    availableCashLimit: wallet.cashOrderLimit,
+  };
+  const canGetOffers = !payoutMissing.length;
   const servedStores = canGetOffers
     ? await dispatchService.storesServedByRider(partnerId, await FoodOrder.distinct('storeId', openOrders))
     : [];
@@ -492,7 +430,7 @@ export async function acceptOrderDelivery(orderId, deliveryPartnerId) {
   const partnerId = new mongoose.Types.ObjectId(deliveryPartnerId);
 
   const existingOrder = await FoodOrder.findOne(identity)
-    .select('pricing payment dispatch orderStatus storeId franchiseId')
+    .select('pricing payment dispatch orderStatus storeId franchiseId riderEarning')
     .lean();
   if (!existingOrder) throw new NotFoundError('Order not found');
 
@@ -515,30 +453,12 @@ export async function acceptOrderDelivery(orderId, deliveryPartnerId) {
     }
   }
 
-  // Bank and payment details, and a delivery wallet balance at least this order's franchise minimum
+  // Bank and payment details; for a cash order, a delivery wallet that covers what the rider will owe on it
+  // (cash flow, modules/food/cashflow). The old global cash limit and its "over limit" bypass are retired.
   const orderFranchiseId = existingOrder.franchiseId
     || (await FoodStore.findById(existingOrder.storeId).select('franchiseId').lean())?.franchiseId
     || null;
-  await assertCanTakeOrder(deliveryPartnerId, orderFranchiseId);
-
-  const paymentMethod = String(existingOrder?.payment?.method || 'cash').toLowerCase();
-  const isCashOrder = paymentMethod === 'cash';
-  const orderAmount = Math.max(0, Number(existingOrder?.pricing?.total || 0));
-  const offeredEntry = (existingOrder?.dispatch?.offeredTo || []).find(
-    (entry) => String(entry?.partnerId || '') === String(deliveryPartnerId),
-  );
-  const canBypassCashLimit = Boolean(offeredEntry?.allowOverLimit);
-
-  const partnerCapacity = await getPartnerCashCapacity(deliveryPartnerId);
-  const hasAmountCapacity = Number(partnerCapacity.availableCashLimit || 0) >= orderAmount;
-
-  if (isCashOrder && !hasAmountCapacity && !canBypassCashLimit) {
-    throw new ValidationError('Cash limit is not enough for this order amount. Please deposit your amount to get orders.');
-  }
-
-  if (!partnerCapacity.hasCapacity && !canBypassCashLimit) {
-    throw new ValidationError('Cash limit reached. Please deposit your amount to get orders.');
-  }
+  await assertCanTakeOrder(deliveryPartnerId, orderFranchiseId, existingOrder);
 
   const now = new Date();
   const acceptedStatuses = ['confirmed', 'preparing', 'ready_for_pickup', 'picked_up'];
@@ -604,6 +524,29 @@ export async function acceptOrderDelivery(orderId, deliveryPartnerId) {
     refuseIfTaken(existing.dispatch);
 
     throw new ValidationError('Order is no longer available to accept');
+  }
+
+  // Two cash orders accepted at the same moment could each pass the wallet check alone: check again now that this one
+  // counts as carried, and give it back if the wallet no longer covers both.
+  if (isCashOrder(existingOrder)) {
+    try {
+      // this order now counts as carried: what is left after it (and the minimum) must not be below zero
+      await assertCanTakeOrder(deliveryPartnerId, orderFranchiseId, { ...existingOrder, _id: null, pricing: { total: 0 }, riderEarning: 0 });
+    } catch (err) {
+      const previous = existingOrder.dispatch || {};
+      await FoodOrder.updateOne(
+        { _id: order._id, 'dispatch.status': 'accepted', 'dispatch.deliveryPartnerId': partnerId },
+        {
+          $set: {
+            'dispatch.status': previous.status === 'assigned' ? 'assigned' : 'unassigned',
+            'dispatch.deliveryPartnerId': previous.status === 'assigned' ? partnerId : null,
+          },
+          $unset: { 'dispatch.acceptedAt': '' },
+          $push: { statusHistory: { byRole: 'SYSTEM', from: 'accepted', to: 'dispatchable', note: 'Accept undone: the wallet no longer covers this cash order', at: new Date() } },
+        },
+      );
+      throw err;
+    }
   }
 
   const responseOrder = sanitizeOrderForExternal(order);
@@ -1128,6 +1071,12 @@ export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
 
   // 4. Update Order State
   order.orderStatus = 'delivered';
+  // Cash flow (modules/food/cashflow): on a cash delivery the rider keeps their pay out of the cash and owes the super
+  // admin the rest. Saved once, here, so later changes to the rider's pay or the rules never rewrite it.
+  if (finalPayMethod === 'cash') {
+    const riderShare = tx?.amounts?.riderShare ?? order.riderEarning;
+    order.cashSettlement = { version: LEDGER_VERSION, ...cashSplitOf(order, riderShare), recordedAt: new Date() };
+  }
   order.deliveryState = {
     ...(order.deliveryState?.toObject?.() || order.deliveryState || {}),
     currentPhase: 'delivered',

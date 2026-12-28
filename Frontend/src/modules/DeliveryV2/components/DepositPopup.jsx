@@ -5,8 +5,9 @@ import { initRazorpayPayment } from "@food/utils/razorpay"
 import { toast } from "sonner"
 import { getCompanyNameAsync } from "@food/utils/businessSettings"
 
-export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
-  const [amount, setAmount] = useState("")
+// "Pay to company" for cash orders: at most what the rider owes (cashInHand = their dues, after keeping their pay).
+export default function DepositPopup({ onSuccess, cashInHand = 0, defaultAmount }) {
+  const [amount, setAmount] = useState(defaultAmount > 0 ? String(defaultAmount) : "")
   const [loading, setLoading] = useState(false)
   const [processing, setProcessing] = useState(false)
 
@@ -20,15 +21,15 @@ export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
   const handleDeposit = async () => {
     const amt = parseFloat(amount)
     if (!amount || isNaN(amt) || amt < 1) {
-      toast.error("Enter a valid amount (minimum ?1)")
+      toast.error("Enter a valid amount (minimum ₹1)")
       return
     }
     if (amt > 500000) {
-      toast.error("Maximum deposit is ?5,00,000")
+      toast.error("Maximum ₹5,00,000 at a time")
       return
     }
-    if (cashInHandNum > 0 && amt > cashInHandNum) {
-      toast.error(`Deposit amount cannot exceed cash in hand (?${cashInHandNum.toFixed(2)})`)
+    if (cashInHandNum > 0 && amt > cashInHandNum + 0.005) {
+      toast.error(`You owe ₹${cashInHandNum.toFixed(2)} for cash orders: pay at most that`)
       return
     }
 
@@ -62,7 +63,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
         currency: rp.currency || "INR",
         order_id: rp.orderId,
         name: companyName,
-        description: `Cash limit deposit - ?${amt.toFixed(2)}`,
+        description: `Cash orders: paid to company - ₹${amt.toFixed(2)}`,
         prefill: { name, email, contact: phone },
         handler: async (res) => {
           try {
@@ -73,7 +74,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
               amount: amt
             })
             if (verifyRes?.data?.success) {
-              toast.success(`Deposit of ?${amt.toFixed(2)} successful. Available limit updated.`)
+              toast.success(`Paid ₹${amt.toFixed(2)} to the company. Your cash order limit is updated.`)
               setAmount("")
               window.dispatchEvent(new CustomEvent("deliveryWalletStateUpdated"))
               if (onSuccess) onSuccess()
@@ -102,7 +103,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
   return (
     <div className="flex flex-col p-4 space-y-4">
       <div>
-        <label className="block text-sm font-medium text-slate-700 mb-2">Amount (?)</label>
+        <label className="block text-sm font-medium text-slate-700 mb-2">Amount (₹)</label>
         <div className="relative">
           <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500">
             <IndianRupee className="w-4 h-4" />
@@ -118,7 +119,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
         </div>
         {cashInHandNum > 0 && (
           <p className="text-xs text-slate-500 mt-1">
-            Cash in hand: ₹{cashInHandNum.toFixed(2)}. Deposit cannot exceed this.
+            You owe ₹{cashInHandNum.toFixed(2)} for cash orders. Pay at most this.
           </p>
         )}
       </div>
@@ -131,7 +132,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0 }) {
         {loading || processing ? (
           <Loader2 className="w-4 h-4 animate-spin" />
         ) : null}
-        {loading ? "Creating…" : processing ? "Complete payment…" : "Deposit"}
+        {loading ? "Creating…" : processing ? "Complete payment…" : "Pay"}
       </button>
     </div>
   )

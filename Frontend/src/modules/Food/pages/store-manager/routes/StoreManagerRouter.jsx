@@ -20,6 +20,7 @@ import DeliveryTracking from "../deliveryOperations/DeliveryTracking"
 import DeliveryIssue from "../deliveryOperations/DeliveryIssue"
 import RiderTickets from "../deliveryOperations/RiderTickets"
 import StorePayouts from "../payouts/StorePayouts"
+import StoreCashFlow from "../cashFlow/StoreCashFlow"
 import IngredientStock from "../inventory/IngredientStock"
 import StockRequests from "../inventory/StockRequests"
 import WasteManagement from "../inventory/WasteManagement"
@@ -452,6 +453,15 @@ export default function StoreManagerRouter() {
             element={
               <RoleProtectedRoute allowedRoles={["store_manager"]}>
                 <StorePayouts />
+              </RoleProtectedRoute>
+            }
+          />
+          {/* Cash flow: this store's cash orders (riders keep their pay, the rest goes to the company) */}
+          <Route
+            path="cash-flow"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <StoreCashFlow />
               </RoleProtectedRoute>
             }
           />

@@ -27,7 +27,7 @@ const ok = (res) => {
 const partners = () => mongoose.connection.collection('food_delivery_partners');
 
 async function rider(key, set = {}) {
-    const r = await fx.partner();
+    const r = await fx.partner('approved', { wallet: 100000 });
     await partners().updateOne({ _id: oid(r.id) }, { $set: { name: `Rider ${key}`, storeId: null, franchiseId: null, ...set } });
     riders[key] = r;
 }

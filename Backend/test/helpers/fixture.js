@@ -265,19 +265,39 @@ async function build(ctx) {
         }
     };
 
+    /**
+     * A payment proof image the payer (the token's owner) uploaded here: super admin -> `uploads`, franchise admin ->
+     * `franchises/<id>/uploads` (payouts/services/paymentProof.js). A new image every call.
+     */
+    let proofSeq = 0;
+    const proof = (token) => {
+        const claims = JSON.parse(Buffer.from(String(token).split('.')[1], 'base64url').toString());
+        const folder = claims.franchiseId ? `franchises/${claims.franchiseId}/uploads` : 'uploads';
+        return `https://res.cloudinary.com/${process.env.CLOUDINARY_CLOUD_NAME}/image/upload/v1/${folder}/proof_${Date.now()}_${++proofSeq}.jpg`;
+    };
+
+    /** Money in a rider's delivery wallet (a completed recharge). */
+    const fund = (riderId, amount) => mongoose.connection.collection('food_delivery_cash_deposits').insertOne({
+        deliveryPartnerId: new mongoose.Types.ObjectId(String(riderId)), amount, purpose: 'wallet_recharge', status: 'Completed', paymentMethod: 'razorpay',
+        razorpayOrderId: `o_fund_${new mongoose.Types.ObjectId()}`, ledgerVersion: 2, source: 'app', createdAt: new Date(), updatedAt: new Date(),
+    });
+
     return {
-        runKitchen, api, baseUrl: `http://127.0.0.1:${ctx.server.address().port}`, call, bearer, tokenFor, models, ts, F, SA, superUser, roles, staff, legacyStaff, legacySupervisor,
+        runKitchen, api, proof, baseUrl: `http://127.0.0.1:${ctx.server.address().port}`, call, bearer, tokenFor, models, ts, F, SA, superUser, roles, staff, legacyStaff, legacySupervisor,
         /** A real delivery partner record (status: approved | suspended | rejected | pending) and a token for it. */
-        // with bank and payment details (needed to go online and accept); pass { payout: false } for a rider without them
-        partner: async (status = 'approved', { payout = true, ...extra } = {}) => {
+        // with bank and payment details (needed to go online and accept); pass { payout: false } for a rider without them.
+        // { wallet: ₹ } puts that much in the rider's delivery wallet (a cash order is taken only when the wallet covers it).
+        partner: async (status = 'approved', { payout = true, wallet = 0, ...extra } = {}) => {
             const _id = new mongoose.Types.ObjectId();
             await mongoose.connection.collection('food_delivery_partners').insertOne({
                 _id, name: 'Test Rider', phone: `9${String(Date.now()).slice(-9)}${Math.floor(Math.random() * 90 + 10)}`.slice(0, 12), status,
                 availabilityStatus: 'online', createdAt: new Date(), updatedAt: new Date(),
                 ...(payout ? PAYOUT : {}), ...extra,
             });
+            if (wallet > 0) await fund(_id, wallet);
             return { id: String(_id), token: tokenFor(_id, 'DELIVERY_PARTNER') };
         },
+        fund,
         /** a signed token for an existing user, claiming any role/scope */
         claim: (role, scope) => tokenFor(F.A.adminUserId, role, scope),
     };

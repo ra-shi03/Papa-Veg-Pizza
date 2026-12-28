@@ -38,6 +38,7 @@ import { FoodTransaction } from '../../orders/models/foodTransaction.model.js';
 import { FoodDeliveryWallet } from '../../delivery/models/deliveryWallet.model.js';
 import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashDeposit.model.js';
 import { walletBalances, riderWalletStatus, missingPayoutDetails } from '../../delivery/services/riderReadiness.service.js';
+import { expireStalePayments } from '../../cashflow/services/cashLedger.service.js';
 import {
     backfillLegacyCategoryWorkflow,
     categoryAllowsFoodType,
@@ -3253,13 +3254,6 @@ export async function getDeliveryJoinRequests(query) {
     return { requests };
 }
 
-export function getDeliveryWalletsStub() {
-    return {
-        wallets: [],
-        pagination: { page: 1, limit: 100, total: 0, pages: 0 }
-    };
-}
-
 // ----- Support tickets -----
 export async function getSupportTicketStats() {
     const [open, inProgress, resolved, closed] = await Promise.all([
@@ -3418,6 +3412,7 @@ export async function getDeliveryPartners(query) {
 
     const deliveryPartners = list.map((doc, index) => ({
         walletBalance: balances.get(String(doc._id))?.balance ?? 0,
+        cashDues: balances.get(String(doc._id))?.dues ?? 0,
         payoutDetailsComplete: missingPayoutDetails(doc).length === 0,
         _id: doc._id,
         sl: skip + index + 1,
@@ -4027,11 +4022,13 @@ export async function getDeliveryPartnerById(id) {
         partner.franchiseId ? mongoose.model('FoodFranchise').findById(partner.franchiseId).select('name').lean() : null,
         partner.approvedBy ? mongoose.model('User').findById(partner.approvedBy).select('email').lean() : null,
     ]);
-    // The delivery wallet (recharges + COD deposits minus COD cash collected) and the recent money in
+    // The delivery wallet (recharges + COD deposits minus COD cash collected) and the recent money in. A payment started
+    // and not finished in 30 minutes shows as Expired (no money came in), not as waiting.
+    await expireStalePayments();
     const [deliveryWallet, walletDeposits] = await Promise.all([
         riderWalletStatus(partner._id, partner.franchiseId || null),
         FoodDeliveryCashDeposit.find({ deliveryPartnerId: partner._id }).sort({ createdAt: -1 }).limit(20)
-            .select('amount purpose status paymentMethod razorpayPaymentId createdAt').lean(),
+            .select('amount purpose status paymentMethod razorpayPaymentId source reference ledgerVersion adminNote createdAt').lean(),
     ]);
     return {
         ...partner,
@@ -4490,141 +4487,6 @@ export async function updateDeliveryWithdrawalStatus(id, { status, adminNote, re
     }
 
     return updated;
-}
-
-/**
- * Fetch delivery partner wallets with financial summary
- */
-export async function getDeliveryWallets(query = {}) {
-    const limit = parseInt(query.limit, 10) || 20;
-    const page = parseInt(query.page, 10) || 1;
-    const skip = (page - 1) * limit;
-
-    const filter = { status: 'approved' };
-    if (query.search) {
-        filter.$or = [
-            { name: new RegExp(query.search, 'i') },
-            { phone: new RegExp(query.search, 'i') }
-        ];
-    }
-
-    const [partners, total] = await Promise.all([
-        FoodDeliveryPartner.find(filter)
-            .sort({ createdAt: -1 })
-            .skip(skip)
-            .limit(limit)
-            .lean(),
-        FoodDeliveryPartner.countDocuments(filter)
-    ]);
-
-    const cashLimitSettings = await FoodDeliveryCashLimit.findOne({ isActive: true }).lean();
-    const globalLimit = Number(cashLimitSettings?.deliveryCashLimit || 0);
-
-    const wallets = await Promise.all(partners.map(async (p) => {
-        const wallet = await FoodDeliveryWallet.findOne({ deliveryPartnerId: p._id }).lean();
-        const partnerIdstr = p._id ? `DP-${p._id.toString().slice(-8).toUpperCase()}` : '—';
-
-        if (!p._id) {
-            return {
-                walletId: wallet?._id,
-                deliveryId: p._id,
-                name: p.name,
-                phone: p.phone || '',
-                deliveryIdString: partnerIdstr,
-                pocketBalance: 0,
-                remainingCashLimit: globalLimit,
-                cashCollected: 0,
-                totalEarning: 0,
-                bonus: 0,
-                totalWithdrawn: 0,
-                cashInHand: 0,
-            };
-        }
-
-        const partnerId = new mongoose.Types.ObjectId(p._id);
-
-        const [earningsAgg, cashCollectedAgg, cashDepositsAgg, bonusAgg, withdrawalAgg] = await Promise.all([
-            FoodOrder.aggregate([
-                { $match: { 'dispatch.deliveryPartnerId': partnerId, orderStatus: 'delivered' } },
-                { $group: { _id: null, totalEarned: { $sum: { $ifNull: ['$riderEarning', 0] } } } }
-            ]),
-            FoodOrder.aggregate([
-                {
-                    $match: {
-                        'dispatch.deliveryPartnerId': partnerId,
-                        orderStatus: 'delivered',
-                        'payment.method': 'cash'
-                    }
-                },
-                { $group: { _id: null, cashCollected: { $sum: { $ifNull: ['$pricing.total', 0] } } } }
-            ]),
-            FoodDeliveryCashDeposit.aggregate([
-                {
-                    $match: {
-                        deliveryPartnerId: partnerId,
-                        status: 'Completed'
-                    }
-                },
-                { $group: { _id: null, depositedCash: { $sum: { $ifNull: ['$amount', 0] } } } }
-            ]),
-            DeliveryBonusTransaction.aggregate([
-                { $match: { deliveryPartnerId: partnerId } },
-                { $group: { _id: null, total: { $sum: '$amount' } } }
-            ]),
-            FoodDeliveryWithdrawal.aggregate([
-                { $match: { deliveryPartnerId: partnerId } },
-                {
-                    $group: {
-                        _id: null,
-                        totalWithdrawn: {
-                            $sum: {
-                                $cond: [{ $eq: ['$status', 'approved'] }, { $ifNull: ['$amount', 0] }, 0]
-                            }
-                        },
-                        pendingWithdrawals: {
-                            $sum: {
-                                $cond: [{ $eq: ['$status', 'pending'] }, { $ifNull: ['$amount', 0] }, 0]
-                            }
-                        }
-                    }
-                }
-            ])
-        ]);
-
-        const totalEarned = Number(earningsAgg?.[0]?.totalEarned) || 0;
-        const grossCashCollected = Number(cashCollectedAgg?.[0]?.cashCollected) || 0;
-        const totalDepositedCash = Number(cashDepositsAgg?.[0]?.depositedCash) || 0;
-        const cashInHand = Math.max(0, grossCashCollected - totalDepositedCash);
-        const totalBonus = Number(bonusAgg?.[0]?.total) || 0;
-        const totalWithdrawn = Number(withdrawalAgg?.[0]?.totalWithdrawn) || 0;
-        const pendingWithdrawals = Number(withdrawalAgg?.[0]?.pendingWithdrawals) || 0;
-        const pocketBalance = Math.max(0, (totalEarned + totalBonus) - (totalWithdrawn + pendingWithdrawals));
-
-        return {
-            walletId: wallet?._id,
-            deliveryId: p._id,
-            name: p.name,
-            phone: p.phone || '',
-            deliveryIdString: partnerIdstr,
-            pocketBalance,
-            remainingCashLimit: Math.max(0, globalLimit - cashInHand),
-            cashCollected: grossCashCollected,
-            totalEarning: totalEarned,
-            bonus: totalBonus,
-            totalWithdrawn,
-            cashInHand,
-        };
-    }));
-
-    return {
-        wallets,
-        pagination: {
-            total,
-            page,
-            limit,
-            pages: Math.ceil(total / limit) || 1
-        }
-    };
 }
 
 /**

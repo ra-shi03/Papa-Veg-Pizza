@@ -85,6 +85,8 @@ const Rewards = lazy(() => import("@food/pages/user/Rewards"))
 // Complaints
 const SubmitComplaint = lazy(() => import("@food/pages/user/complaints/SubmitComplaint"))
 const MyComplaints = lazy(() => import("@food/pages/user/complaints/MyComplaints"))
+// Refunds
+const MyRefunds = lazy(() => import("@food/pages/user/refunds/MyRefunds"))
 
 export default function UserRouter() {
   return (
@@ -284,6 +286,16 @@ export default function UserRouter() {
           {/* Wallet & Rewards */}
           <Route path="wallet" element={<Wallet />} />
           <Route path="rewards" element={<Rewards />} />
+
+          {/* Refunds - Protected (user auth): asked for from an order's details */}
+          <Route
+            path="refunds"
+            element={
+              <ProtectedRoute requiredRole="user" loginPath="/user/auth/login">
+                <MyRefunds />
+              </ProtectedRoute>
+            }
+          />
 
           {/* Complaints - Protected (user auth) */}
           <Route

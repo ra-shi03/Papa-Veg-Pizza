@@ -16,6 +16,24 @@
 // A delivered order counts everything. A cancelled order counts only the cancellation fee kept (no food was sold, so no
 // GST or platform fee is earned). A fully refunded order counts nothing. Orders placed before the commission setting
 // existed use the commission amount they were placed with (pricing.storeCommission).
+//
+// Cash orders (cash flow, client decision 2026-12-26, modules/food/cashflow): the rider keeps their own pay out of the
+// cash (order.cashSettlement.riderKept) and pays the super admin the rest. Rider pay is the franchise's cost, so the
+// franchise has in effect paid the rider already: what the super admin owes the franchise for that order is
+//   franchiseDue = franchiseNet - riderKeptCash
+// (and the rider is not paid that amount again: payouts/services/payoutBalance.service.js). This holds for a refunded
+// order too: the rider kept the cash, so the franchise takes it back from the rider's next pay.
+//
+// Cash at the counter (2026-12-28): a pickup order paid in cash at the store (order.counterCash). The store keeps the
+// whole bill, so the franchise already holds its net and the super admin's share:
+//   franchiseDue = franchiseNet - riderKeptCash - storeKeptCash      (below 0: the franchise owes the super admin)
+// It is netted against what the super admin owes the franchise on its other orders; what is left over the franchise
+// pays with Pay to company (modules/food/cashflow). A refunded counter order: the super admin refunded the customer, the
+// store still has the cash, so the whole bill is owed.
+//
+// "Paid at the door" (order.payment.method 'cash' or 'razorpay_qr') is decided when the order is placed. A prepaid
+// order (online or wallet) can never be turned into cash later: the rider and the store can only complete it once the
+// online payment is verified (orders/services/order-delivery.service.js, store/services/storeDelivery.service.js).
 // Pure functions: nothing is read or saved here.
 
 export const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
@@ -46,7 +64,7 @@ export function commissionOn(base, type, value) {
  * The split of one order. `tx` (its FoodTransaction, optional) only tells a full refund apart.
  * -> { counted, kind: 'delivered' | 'cancelled' | 'none', channel, foodAmount, packagingAmount, deliveryFee,
  *      cancellationFee, franchiseRevenue, commission, commissionRule, franchiseNet, platformFee, gst, superAdminShare,
- *      riderPay }
+ *      riderPay, riderKeptCash, storeKeptCash, franchiseDue }
  */
 export function splitOrder(order, tx = null) {
   const p = order?.pricing || {};
@@ -55,8 +73,12 @@ export function splitOrder(order, tx = null) {
   const zero = {
     counted: false, kind: 'none', channel: paymentChannel(order), foodAmount: 0, packagingAmount: 0, deliveryFee: 0,
     cancellationFee: 0, franchiseRevenue: 0, commission: 0, commissionRule: null, franchiseNet: 0, platformFee: 0, gst: 0,
-    superAdminShare: 0, riderPay: 0,
+    superAdminShare: 0, riderPay: 0, riderKeptCash: 0, storeKeptCash: 0, franchiseDue: 0,
   };
+  const cs = order?.cashSettlement;
+  const riderKeptCash = status === 'delivered' && cs && Number(cs.version) === 2 ? r2(num(cs.riderKept)) : 0;
+  const storeKeptCash = status === 'delivered' && order?.counterCash ? r2(num(order.counterCash.collected)) : 0;
+  if (status === 'delivered' && refunded) return { ...zero, riderKeptCash, storeKeptCash, franchiseDue: r2(-riderKeptCash - storeKeptCash) };
   const rule = p.commissionType ? { type: p.commissionType, value: num(p.commissionValue) } : null;
 
   if (status === 'delivered' && !refunded) {
@@ -71,6 +93,7 @@ export function splitOrder(order, tx = null) {
       ...zero, counted: true, kind: 'delivered', foodAmount, packagingAmount, deliveryFee, franchiseRevenue, commission,
       commissionRule: rule, franchiseNet: r2(franchiseRevenue - commission), platformFee, gst,
       superAdminShare: r2(gst + platformFee + commission), riderPay: r2(num(order?.riderEarning)),
+      riderKeptCash, storeKeptCash, franchiseDue: r2(franchiseRevenue - commission - riderKeptCash - storeKeptCash),
     };
   }
 
@@ -79,7 +102,7 @@ export function splitOrder(order, tx = null) {
     const commission = rule ? commissionOn(fee, rule.type, rule.value) : 0;
     return {
       ...zero, counted: true, kind: 'cancelled', cancellationFee: fee, franchiseRevenue: fee, commission, commissionRule: rule,
-      franchiseNet: r2(fee - commission), superAdminShare: commission,
+      franchiseNet: r2(fee - commission), franchiseDue: r2(fee - commission), superAdminShare: commission,
     };
   }
   return zero;
@@ -100,4 +123,4 @@ export const MONEY_ORDER_FILTER = {
 };
 
 /** The fields splitOrder and settledAtOf read. */
-export const SPLIT_FIELDS = 'orderId order_id storeId franchiseId orderStatus payment.method payment.status riderEarning pricing deliveryState.deliveredAt createdAt updatedAt';
+export const SPLIT_FIELDS = 'orderId order_id storeId franchiseId orderStatus payment.method payment.status riderEarning cashSettlement counterCash pricing deliveryState.deliveredAt createdAt updatedAt';

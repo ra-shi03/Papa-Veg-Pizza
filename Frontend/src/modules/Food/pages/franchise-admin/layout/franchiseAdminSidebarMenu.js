@@ -32,6 +32,7 @@ export const franchiseAdminSidebarMenu = [
     label: "PAYOUTS",
     items: [
       { type: "link", label: "Revenue", path: "/franchise-admin/revenue", icon: "TrendingUp" },
+      { type: "link", label: "Cash Flow", path: "/franchise-admin/cash-flow", icon: "Banknote" },
       { type: "link", label: "Payouts", path: "/franchise-admin/payouts", icon: "Wallet" },
       { type: "link", label: "Salaries", path: "/franchise-admin/salaries", icon: "IndianRupee" },
     ],

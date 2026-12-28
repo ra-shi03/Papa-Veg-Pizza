@@ -33,7 +33,7 @@ before(async () => {
     chef = await makeStaff('Pizza Maker', 'cfchef');
     baker = await makeStaff('Baker', 'cfbaker');
     packer = await makeStaff('Packager', 'cfpacker');
-    rider = await fx.partner();
+    rider = await fx.partner('approved', { wallet: 100000 });
     await mongoose.connection.collection('food_delivery_partners').updateMany({ _id: new mongoose.Types.ObjectId(rider.id) }, { $set: { storeId: new mongoose.Types.ObjectId(A.storeId), franchiseId: new mongoose.Types.ObjectId(A.franchiseId) } });
 });
 after(async () => { await fx?.teardown(); });

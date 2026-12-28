@@ -1,10 +1,6 @@
-import apiClient, { userClient, restaurantClient, deliveryClient, adminClient } from "./axios.js";
-import { API_ENDPOINTS } from "./config.js";
-import * as authService from "./auth.js";
-import { createStubAPI, emptyDataStub, stub } from "./core.js";
-
-
-export const locationAPI = createStubAPI();
+import { userClient } from "./axios.js";
+// the real location calls (serviceability, nearby stores, reverse geocode)
+export { locationAPI } from "./location.js";
 export const zoneAPI = {
   /**
    * Public: is this point served? Asks GET /food/stores/resolve (the nearest approved, open store, zone-aware) and

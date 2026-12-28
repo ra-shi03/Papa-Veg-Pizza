@@ -136,41 +136,41 @@ function formatRefund(refund) {
     };
 }
 
-/**
- * Customer refund request. Creates a PENDING record only — no money moves until a trusted
- * admin approval (approveRefund). Ownership is enforced from the authenticated userId.
- */
-export async function requestRefund({ userId, orderId, reason = '', destination = 'wallet', amount, enforceWindow = false }) {
+async function findOwnOrder(userId, orderId) {
     const identity = buildOrderIdentityFilter(orderId);
     if (!identity) throw new ValidationError('orderId is required');
     if (!mongoose.isValidObjectId(String(userId || ''))) throw new ValidationError('User not found');
-
     const order = await FoodOrder.findOne({ ...identity, userId: new mongoose.Types.ObjectId(String(userId)) }).lean();
     if (!order) throw new NotFoundError('Order not found');
+    return order;
+}
 
+/**
+ * Whether a refund can be asked for on this order now, and how much is left. Throws a ValidationError with the reason
+ * the customer is shown when it cannot. `enforceWindow`: the customer's own request (Settings > Order Settings:
+ * refundWindowHours after delivery / cancellation, 0 = no limit); an admin's refund has no window.
+ */
+async function checkRefundable(order, { enforceWindow = false } = {}) {
     const method = String(order.payment?.method || '').toLowerCase();
     const paymentStatus = String(order.payment?.status || '').toLowerCase();
-    if (paymentStatus !== 'paid') throw new ValidationError('Only paid orders can be refunded');
-
     const status = String(order.orderStatus || '');
     if (status !== 'delivered' && !status.startsWith('cancelled')) {
         throw new ValidationError('A refund can be requested once the order is delivered or cancelled');
     }
+    if (paymentStatus === 'refunded') throw new ValidationError('This order has already been fully refunded');
+    if (paymentStatus !== 'paid') throw new ValidationError('Nothing was paid for this order, so there is nothing to refund');
 
-    // Settings > Order Settings: how long after delivery / cancellation a customer may still ask (0 = no limit)
+    let windowEndsAt = null;
     if (enforceWindow) {
         const { refundWindowHours } = await getPlatformRules();
         const endedAt = order.deliveryState?.deliveredAt || order.updatedAt;
-        if (refundWindowHours && endedAt && Date.now() - new Date(endedAt).getTime() > refundWindowHours * 3600 * 1000) {
-            throw new ValidationError(`Refunds can only be requested within ${refundWindowHours} hours of the order.`);
+        if (refundWindowHours && endedAt) {
+            windowEndsAt = new Date(new Date(endedAt).getTime() + refundWindowHours * 3600 * 1000);
+            if (Date.now() > windowEndsAt.getTime()) {
+                throw new ValidationError(`Refunds can only be requested within ${refundWindowHours} hours of the order.`);
+            }
         }
     }
-
-    const wantsSource = String(destination || '').toLowerCase() === 'source';
-    if (wantsSource && method !== 'razorpay') {
-        throw new ValidationError('This order can only be refunded to your wallet');
-    }
-    const refundTo = wantsSource ? 'gateway' : 'wallet';
 
     if (await Refund.exists({ orderId: order._id, status: { $in: ['pending', 'processing'] } })) {
         throw new ValidationError('A refund request for this order is already in progress');
@@ -178,6 +178,50 @@ export async function requestRefund({ userId, orderId, reason = '', destination 
 
     const remainingPaise = await getRemainingRefundablePaise(order);
     if (remainingPaise <= 0) throw new ValidationError('This order has already been fully refunded');
+    return { method, remainingPaise, windowEndsAt };
+}
+
+/**
+ * GET /food/user/refunds/order/:orderId : what the customer's order details screen needs to offer a refund request:
+ * whether one can be asked for now (and why not), the most that can be asked, where it can go, and this order's
+ * refund requests so far. The customer's own orders only (another customer's order is 404).
+ */
+export async function getRefundEligibility(userId, orderId) {
+    const order = await findOwnOrder(userId, orderId);
+    const rows = await Refund.find({ orderId: order._id, userId: order.userId }).sort({ createdAt: -1 }).limit(20).lean();
+    const base = {
+        orderId: String(order._id),
+        orderNumber: order.order_id || order.orderId || String(order._id),
+        orderTotal: Number(order.pricing?.total) || 0,
+        refunds: rows.map(formatRefund),
+    };
+    try {
+        const { method, remainingPaise, windowEndsAt } = await checkRefundable(order, { enforceWindow: true });
+        return {
+            ...base, canRequest: true, reason: '', maxAmount: paiseToRupees(remainingPaise), windowEndsAt,
+            destinations: method === 'razorpay' ? ['wallet', 'source'] : ['wallet'],
+        };
+    } catch (err) {
+        if (!(err instanceof ValidationError)) throw err;
+        return { ...base, canRequest: false, reason: err.message, maxAmount: 0, windowEndsAt: null, destinations: [] };
+    }
+}
+
+/**
+ * Customer refund request. Creates a PENDING record only — no money moves until a trusted
+ * admin approval (approveRefund). Ownership is enforced from the authenticated userId.
+ */
+export async function requestRefund({ userId, orderId, reason = '', destination = 'wallet', amount, enforceWindow = false }) {
+    const order = await findOwnOrder(userId, orderId);
+    // the customer says what went wrong; the super admin decides on it
+    if (enforceWindow && String(reason || '').trim().length < 3) throw new ValidationError('Tell us what went wrong with this order');
+
+    const wantsSource = String(destination || '').toLowerCase() === 'source';
+    const { method, remainingPaise } = await checkRefundable(order, { enforceWindow });
+    if (wantsSource && method !== 'razorpay') {
+        throw new ValidationError('This order can only be refunded to your wallet');
+    }
+    const refundTo = wantsSource ? 'gateway' : 'wallet';
 
     const requestedPaise = amount == null || amount === '' ? remainingPaise : rupeesToPaise(amount);
     if (!Number.isInteger(requestedPaise) || requestedPaise <= 0) throw new ValidationError('Invalid refund amount');
@@ -210,16 +254,29 @@ export async function getRefundForUser(userId, refundId) {
     return formatRefund(refund);
 }
 
-export async function listRefundsForUser(userId, { page = 1, limit = 20 } = {}) {
+export async function listRefundsForUser(userId, { page = 1, limit = 20, status } = {}) {
     if (!mongoose.isValidObjectId(String(userId || ''))) throw new ValidationError('User not found');
     const safePage = Math.max(1, parseInt(page, 10) || 1);
     const safeLimit = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
     const filter = { userId: new mongoose.Types.ObjectId(String(userId)) };
+    // the My refunds screen's tabs: open (waiting / being paid) and closed (paid, refused, failed)
+    if (status === 'open') filter.status = { $in: ['pending', 'processing'] };
+    else if (status === 'closed') filter.status = { $in: ['processed', 'rejected', 'failed'] };
     const [rows, total] = await Promise.all([
         Refund.find(filter).sort({ createdAt: -1 }).skip((safePage - 1) * safeLimit).limit(safeLimit).lean(),
         Refund.countDocuments(filter)
     ]);
-    return { refunds: rows.map(formatRefund), total, page: safePage, limit: safeLimit, totalPages: Math.ceil(total / safeLimit) };
+    // the order number the customer knows the order by
+    const orderIds = [...new Set(rows.map((r) => String(r.orderId)).filter((id) => mongoose.isValidObjectId(id)))];
+    const orders = orderIds.length
+        ? await FoodOrder.find({ _id: { $in: orderIds } }).select('order_id orderId pricing.total').lean()
+        : [];
+    const byId = new Map(orders.map((o) => [String(o._id), o]));
+    const refunds = rows.map((r) => {
+        const o = byId.get(String(r.orderId));
+        return { ...formatRefund(r), orderNumber: o ? o.order_id || o.orderId || String(o._id) : '', orderTotal: Number(o?.pricing?.total) || 0 };
+    });
+    return { refunds, total, page: safePage, limit: safeLimit, totalPages: Math.ceil(total / safeLimit) };
 }
 
 /**

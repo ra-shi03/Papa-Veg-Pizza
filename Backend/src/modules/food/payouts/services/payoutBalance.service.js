@@ -6,12 +6,19 @@ import { DeliveryBonusTransaction } from '../../admin/models/deliveryBonusTransa
 import { FoodDeliveryWithdrawal } from '../../delivery/models/foodDeliveryWithdrawal.model.js';
 import { FoodPayout } from '../models/payout.model.js';
 import { splitOrder, settledAtOf, MONEY_ORDER_FILTER, SPLIT_FIELDS } from '../../revenue/services/orderSplit.js';
+import { riderKeptOf } from '../../cashflow/services/cashLedger.service.js';
+import { FranchiseCashPayment } from '../../cashflow/models/franchiseCashPayment.model.js';
 
 // What each level is owed, worked out only from orders (never from an amount someone typed):
 //   rider, per store  = the rider's pay on orders delivered for that store + bonuses counted to that store
+//                       - the pay the rider already kept out of the cash on cash orders (cash flow, 2026-12-26)
 //                       (paid by that store's franchise admin)
-//   franchise         = for each order of its stores: the franchise revenue after the super admin's commission
-//                       (revenue/services/orderSplit.js) + the rider bonuses the franchise pays for the super admin
+//   franchise         = for each order of its stores: the franchise revenue after the super admin's commission,
+//                       minus the rider pay kept out of the cash on cash orders and the cash its stores took at the
+//                       counter (orderSplit.js franchiseDue)
+//                       + the rider bonuses the franchise pays for the super admin
+//                       + what the franchise paid the super admin (Pay to company, cashflow FranchiseCashPayment)
+//                       (below 0 after payouts = the franchise owes the super admin: owedToCompany)
 // minus every payout already paid or still waiting. An order counts once it was delivered (or cancelled with a fee kept)
 // more than HOLD_HOURS ago (time for a cancellation or full refund to land); until then it shows as "on hold". A fully
 // refunded order counts for nothing. Salaries and rider pay are the franchise's own costs: they do not change what the
@@ -44,7 +51,7 @@ async function transactionsFor(orderIds) {
   return new Map(rows.map((t) => [String(t.orderId), t]));
 }
 
-const DELIVERED_FIELDS = 'storeId riderEarning pricing.subtotal pricing.packagingFee pricing.storeCommission deliveryState.deliveredAt updatedAt createdAt dispatch.deliveryPartnerId';
+const DELIVERED_FIELDS = 'storeId orderStatus riderEarning cashSettlement pricing.subtotal pricing.packagingFee pricing.storeCommission deliveryState.deliveredAt updatedAt createdAt dispatch.deliveryPartnerId';
 
 /**
  * Each bonus a super admin gave a rider counts to one store: the store of the rider's last delivery before the bonus
@@ -93,14 +100,17 @@ export async function riderBalances(riderId, now = new Date()) {
   const byStore = new Map();
   const row = (storeId) => {
     const k = String(storeId);
-    if (!byStore.has(k)) byStore.set(k, { storeId: k, earned: 0, onHold: 0 });
+    if (!byStore.has(k)) byStore.set(k, { storeId: k, earned: 0, onHold: 0, keptFromCash: 0 });
     return byStore.get(k);
   };
   for (const o of orders) {
     if (!o.storeId) continue;
     const { riderShare } = sharesOf(o, txs.get(String(o._id)));
-    if (cleared(o, now)) row(o.storeId).earned += riderShare;
-    else row(o.storeId).onHold += riderShare;
+    // on a cash order the rider kept their pay out of the cash: only the rest (normally nothing) is still owed
+    const kept = riderKeptOf(o);
+    row(o.storeId).keptFromCash += kept;
+    if (cleared(o, now)) row(o.storeId).earned += riderShare - kept;
+    else row(o.storeId).onHold += riderShare - kept;
   }
   for (const b of await attributedBonuses({ deliveryPartnerId: rider })) row(b.storeId).earned += b.amount;
 
@@ -130,23 +140,41 @@ export async function riderBalances(riderId, now = new Date()) {
     storeName: storeById.get(b.storeId)?.storeName || 'Store',
     franchiseId: storeById.get(b.storeId)?.franchiseId ? String(storeById.get(b.storeId).franchiseId) : null,
     ...summary(b),
+    keptFromCash: r2(b.keptFromCash),
   }));
 }
 
-/** The franchise's earnings from its stores' orders (before any payout): { earned, onHold, revenue, commission }. */
+/** What a franchise has paid the super admin (Pay to company / recorded at the office): completed payments only. */
+async function franchisePaidToCompany(franchiseId) {
+  const [row] = await FranchiseCashPayment.aggregate([
+    { $match: { franchiseId: oid(franchiseId), status: 'Completed' } },
+    { $group: { _id: null, sum: { $sum: '$amount' } } },
+  ]);
+  return r2(row?.sum || 0);
+}
+
+/**
+ * The franchise's earnings from its stores' orders (before any payout):
+ * { earned, onHold, revenue, commission, riderKeptCash, storeKeptCash, paidToCompany }.
+ */
 export async function franchiseEarnings(franchiseId, now = new Date()) {
   const stores = await FoodStore.find({ franchiseId: oid(franchiseId) }).select('_id').lean();
   const ids = stores.map((s) => s._id);
-  const out = { earned: 0, onHold: 0, revenue: 0, commission: 0 };
-  if (!ids.length) return out;
+  const paidToCompany = await franchisePaidToCompany(franchiseId);
+  const out = { earned: paidToCompany, onHold: 0, revenue: 0, commission: 0, riderKeptCash: 0, storeKeptCash: 0 };
+  if (!ids.length) return { ...out, paidToCompany };
   const orders = await FoodOrder.find({ storeId: { $in: ids }, ...MONEY_ORDER_FILTER }).select(SPLIT_FIELDS).lean();
   const txs = await transactionsFor(orders.map((o) => o._id));
   for (const o of orders) {
     const s = splitOrder(o, txs.get(String(o._id)));
-    if (!s.counted) continue;
+    if (!s.counted && !s.riderKeptCash && !s.storeKeptCash) continue;
     const at = settledAtOf(o);
     const isCleared = at ? now.getTime() - new Date(at).getTime() >= HOLD_MS : false;
-    if (isCleared) { out.earned += s.franchiseNet; out.revenue += s.franchiseRevenue; out.commission += s.commission; } else out.onHold += s.franchiseNet;
+    // franchiseDue: the franchise net minus the rider pay already kept out of the cash on a cash order
+    if (isCleared) {
+      out.earned += s.franchiseDue; out.revenue += s.franchiseRevenue; out.commission += s.commission;
+      out.riderKeptCash += s.riderKeptCash; out.storeKeptCash += s.storeKeptCash;
+    } else out.onHold += s.franchiseDue;
   }
   // bonuses the super admin gave riders of these stores: the franchise pays them, so the super admin owes them back
   const storeSet = new Set(ids.map(String));
@@ -156,12 +184,21 @@ export async function franchiseEarnings(franchiseId, now = new Date()) {
       if (storeSet.has(b.storeId)) out.earned += b.amount;
     }
   }
-  return { earned: r2(out.earned), onHold: r2(out.onHold), revenue: r2(out.revenue), commission: r2(out.commission) };
+  return {
+    earned: r2(out.earned), onHold: r2(out.onHold), revenue: r2(out.revenue), commission: r2(out.commission),
+    riderKeptCash: r2(out.riderKeptCash), storeKeptCash: r2(out.storeKeptCash), paidToCompany,
+  };
 }
 
 /** A franchise's balance with the platform: its revenue after commission, minus the platform's payouts to it. */
 export async function franchiseBalance(franchiseId, now = new Date()) {
   const e = await franchiseEarnings(franchiseId, now);
   const held = (await heldBy({ kind: 'franchise_payout', payeeId: oid(franchiseId) })).get('null') || { paid: 0, pending: 0 };
-  return { ...summary({ earned: e.earned, onHold: e.onHold, ...held }), revenue: e.revenue, commission: e.commission };
+  const s = summary({ earned: e.earned, onHold: e.onHold, ...held });
+  return {
+    ...s, revenue: e.revenue, commission: e.commission, riderKeptCash: e.riderKeptCash, storeKeptCash: e.storeKeptCash,
+    paidToCompany: e.paidToCompany,
+    // the franchise owes the super admin (cash its stores kept beat what it is owed): paid with Pay to company
+    owedToCompany: r2(Math.max(0, -s.owedAfterPayouts)),
+  };
 }

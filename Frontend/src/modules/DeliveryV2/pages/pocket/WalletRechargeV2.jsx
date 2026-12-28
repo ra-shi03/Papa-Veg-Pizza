@@ -114,13 +114,14 @@ export default function WalletRechargeV2() {
           </div>
           <div className="grid grid-cols-2 gap-3 text-xs font-bold">
             <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Added by you</span>{inr(w.paidIn)}</div>
-            <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">COD cash collected</span>{inr(w.codCollected)}</div>
-            <div className="bg-gray-50 rounded-xl p-3 col-span-2"><span className="block text-[10px] text-gray-400 uppercase">Minimum to accept orders</span>{inr(w.minBalance)}</div>
+            <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Owed on cash orders</span>{inr(w.codCollected)}</div>
+            <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Still to pay</span>{inr(w.dues)}</div>
+            <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Minimum kept</span>{inr(w.minBalance)}</div>
           </div>
           <p className={`mt-3 text-xs font-bold ${w.canAccept ? "text-green-600" : "text-red-600"}`}>
-            {w.canAccept ? "You can accept orders." : `Add at least ${inr(w.shortBy)} to accept orders.`}
+            {w.canAccept ? `You can take cash orders up to ${inr(w.cashOrderLimit)} to pay.` : `Add at least ${inr(w.shortBy)} to get cash orders.`}
           </p>
-          <p className="mt-1 text-[10px] text-gray-400">Cash you collect on COD orders is taken from this wallet. Each store's franchise sets its own minimum.</p>
+          <p className="mt-1 text-[10px] text-gray-400">On a cash order you keep your pay and owe the rest, which is taken from this wallet. Online orders need no wallet money. Each store's franchise sets its own minimum.</p>
         </div>
 
         <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100 space-y-3">

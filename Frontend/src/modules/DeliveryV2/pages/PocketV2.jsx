@@ -111,8 +111,9 @@ export const PocketV2 = () => {
       return;
     }
     
-    if (amt > walletState.cashInHand) {
-       toast.error(`Deposit amount cannot exceed cash in hand (₹${walletState.cashInHand})`);
+    // Pay to company: at most what is owed for cash orders (the rider already kept their pay out of the cash)
+    if (amt > walletState.cashInHand + 0.005) {
+       toast.error(`You owe ₹${walletState.cashInHand.toFixed(2)} for cash orders: pay at most that`);
        return;
     }
 
@@ -138,7 +139,7 @@ export const PocketV2 = () => {
         currency: rp.currency || "INR",
         order_id: rp.orderId,
         name: companyName,
-        description: `Cash limit deposit - ₹${amt}`,
+        description: `Cash orders: paid to company - ₹${amt}`,
         prefill: { 
            name: profile.name, 
            email: profile.email, 
@@ -153,14 +154,14 @@ export const PocketV2 = () => {
               amount: amt
             });
             if (verifyRes?.data?.success) {
-              toast.success("Deposit successful");
+              toast.success(`Paid ₹${amt.toFixed(2)} to the company`);
               setShowDepositPopup(false);
               setDepositAmount("");
               // Refresh data
               window.location.reload();
             }
           } catch (err) {
-            toast.error("Verification failed");
+            toast.error(err?.response?.data?.message || "Verification failed");
           } finally {
             setDepositing(false);
           }
@@ -170,7 +171,7 @@ export const PocketV2 = () => {
       });
     } catch (err) {
       setDepositing(false);
-      toast.error("Deposit failed to start");
+      toast.error(err?.response?.data?.message || "Payment failed to start");
     }
   };
 
@@ -348,8 +349,8 @@ export const PocketV2 = () => {
                       <ShieldCheck className="w-6 h-6" />
                    </div>
                    <div className="min-w-0">
-                      <span className="text-sm font-bold text-gray-800 block">Cash you can hold</span>
-                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">COD cash limit · Deposit Cash to free it</p>
+                      <span className="text-sm font-bold text-gray-800 block">Cash orders you can take</span>
+                      <p className="text-[10px] text-gray-400 font-bold uppercase tracking-tight">Up to this much to pay per order · details</p>
                    </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -360,10 +361,11 @@ export const PocketV2 = () => {
 
              <div className="p-5">
                 <button 
-                   onClick={() => setShowDepositPopup(true)}
-                   className="w-full py-4 bg-primary hover:bg-primary-hover text-white rounded-xl font-bold text-sm shadow-lg shadow-primary/20 active:scale-95 transition-all"
+                   onClick={() => { setDepositAmount(walletState.cashInHand > 0 ? String(walletState.cashInHand) : ""); setShowDepositPopup(true); }}
+                   disabled={!(walletState.cashInHand > 0)}
+                   className="w-full py-4 bg-primary hover:bg-primary-hover text-white rounded-xl font-bold text-sm shadow-lg shadow-primary/20 active:scale-95 transition-all disabled:bg-gray-300 disabled:shadow-none"
                 >
-                   Deposit Cash
+                   {walletState.cashInHand > 0 ? `Pay to company · ₹${walletState.cashInHand.toFixed(2)}` : "Nothing to pay for cash orders"}
                 </button>
              </div>
           </div>
@@ -384,7 +386,7 @@ export const PocketV2 = () => {
                    <div className="w-10 h-10 bg-primary/10 rounded-xl flex items-center justify-center text-primary mb-4 border border-primary/20">
                       <Receipt className="w-5 h-5" />
                    </div>
-                   <p className="text-sm font-bold text-gray-800 leading-tight">Limit Settlement</p>
+                   <p className="text-sm font-bold text-gray-800 leading-tight">Payments to company</p>
                 </div>
              </div>
 
@@ -418,24 +420,24 @@ export const PocketV2 = () => {
                       <div className="w-20 h-20 bg-primary/10 rounded-3xl flex items-center justify-center mx-auto mb-4 border border-primary/20 text-primary">
                          <IndianRupee className="w-10 h-10" />
                       </div>
-                      <h3 className="text-2xl font-black text-black mb-1">Deposit Cash</h3>
-                      <p className="text-sm text-gray-400 font-bold uppercase tracking-widest">Settle Hand Dues</p>
+                      <h3 className="text-2xl font-black text-black mb-1">Pay to company</h3>
+                      <p className="text-sm text-gray-400 font-bold uppercase tracking-widest">Cash orders · your pay is already kept</p>
                    </div>
                    
                    <div className="bg-gray-50 rounded-2xl p-6 mb-8 border border-gray-100">
                       <div className="flex justify-between items-center mb-4">
-                         <span className="text-xs font-bold text-gray-400 uppercase">Cash in your hand</span>
-                         <span className="text-base font-black text-black">₹{walletState.cashInHand}</span>
+                         <span className="text-xs font-bold text-gray-400 uppercase">To pay for cash orders</span>
+                         <span className="text-base font-black text-black">₹{walletState.cashInHand.toFixed(2)}</span>
                       </div>
                       <div className="relative">
                          <IndianRupee className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
                          <input 
                             type="number" value={depositAmount} onChange={(e) => setDepositAmount(e.target.value)}
-                            placeholder="Enter amount to deposit"
+                            placeholder="Enter amount to pay"
                             className="w-full bg-white border border-gray-200 rounded-xl py-4 pl-12 pr-4 text-xl font-bold focus:border-primary focus:ring-4 focus:ring-primary/10 outline-none transition-all"
                          />
                       </div>
-                      <p className="text-[10px] font-bold text-gray-400 mt-3 text-center uppercase tracking-tight">Minimum deposit ₹1 • Instant limit update</p>
+                      <p className="text-[10px] font-bold text-gray-400 mt-3 text-center uppercase tracking-tight">Minimum ₹1 • Frees your cash order limit at once</p>
                    </div>
                    
                    <div className="space-y-3">

@@ -41,7 +41,7 @@ const R = '/v1/food/delivery/payouts';
 const S = '/v1/food/store/payouts';
 const FR = '/v1/food/franchise/payouts';
 const P = '/v1/food/admin/payouts';
-const pay = (token, base, id, ref = `UTR${++seq}${fx.ts}`, extra = {}) => fx.call('POST', `${base}/${id}/pay`, token, { method: 'bank_transfer', reference: ref, ...extra });
+const pay = (token, base, id, ref = `UTR${++seq}${fx.ts}`, extra = {}) => fx.call('POST', `${base}/${id}/pay`, token, { method: 'bank_transfer', reference: ref, proofUrl: fx.proof(token), ...extra });
 
 before(async () => {
     fx = await createFixture(); A = fx.F.A; B = fx.F.B;
@@ -85,15 +85,39 @@ describe('rider withdrawals (paid by the franchise admin of each store)', () => 
         assert.equal((await pay(fx.SA, P, reqA.id)).status, 404, 'the super admin pays franchises only');
         for (const t of [kitchen.token, A.customerToken, rider.token]) assert.equal((await pay(t, FR, reqA.id)).status, 403);
     });
+    test('paying needs proof: a screenshot the payer uploaded here, never a link elsewhere or someone else\'s image', async () => {
+        const noProof = await fx.call('POST', `${FR}/${reqA.id}/pay`, A.adminToken, { method: 'bank_transfer', reference: 'UTRPROOF01' });
+        assert.equal(noProof.status, 400);
+        assert.match(noProof.body.message || noProof.body.error, /screenshot/);
+        const cashNoProof = await fx.call('POST', `${FR}/${reqA.id}/pay`, A.adminToken, { method: 'cash', reference: 'RCPTPROOF1' });
+        assert.match(cashNoProof.body.message || cashNoProof.body.error, /receipt/);
+        for (const proofUrl of [
+            'https://evil.example.com/paid.jpg',                                                    // another site
+            `http://res.cloudinary.com/test/image/upload/v1/franchises/${A.franchiseId}/uploads/a.jpg`,   // not https
+            `https://res.cloudinary.com/other/image/upload/v1/franchises/${A.franchiseId}/uploads/a.jpg`, // another cloud
+            fx.proof(B.adminToken),                                                                  // franchise B's upload
+            fx.proof(fx.SA),                                                                         // the super admin's upload
+            `https://res.cloudinary.com/test/image/upload/v1/franchises/${A.franchiseId}/uploads/%2e%2e/%2e%2e/uploads/a.jpg`,
+        ]) assert.equal((await pay(A.adminToken, FR, reqA.id, 'UTRPROOF02', { proofUrl })).status, 400, proofUrl);
+        assert.equal(ok(await fx.call('GET', R, rider.token)).payouts.find((p) => p.id === reqA.id).status, 'pending', 'nothing was paid');
+    });
     test('paying needs a method and a reference; it is paid once; a reference cannot be reused', async () => {
         assert.equal((await fx.call('POST', `${FR}/${reqA.id}/pay`, A.adminToken, { method: 'bank_transfer' })).status, 400);
-        ok(await pay(A.adminToken, FR, reqA.id, 'UTRFRA0001'));
+        const proofUrl = fx.proof(A.adminToken);
+        ok(await pay(A.adminToken, FR, reqA.id, 'UTRFRA0001', { proofUrl }));
+        // the rider sees the proof next to the UTR (Payouts and the wallet history in the app)
+        assert.equal(ok(await fx.call('GET', R, rider.token)).payouts.find((p) => p.id === reqA.id).payment.proofUrl, proofUrl);
+        const tx = ok(await fx.call('GET', '/v1/food/delivery/wallet', rider.token)).wallet.transactions.find((t) => String(t.id) === reqA.id);
+        assert.deepEqual([tx.proofUrl, tx.reference], [proofUrl, 'UTRFRA0001']);
         assert.equal((await pay(A.adminToken, FR, reqA.id, 'UTRFRA0002')).status, 409);
         assert.equal(ok(await fx.call('GET', R, rider.token)).stores.find((s) => s.storeId === A.storeId).available, 0);
         const again = await fx.partner('approved');
         await delivered(A, again.id, { riderEarning: 120 });
         const [req] = ok(await fx.call('POST', R, again.token, {}), 201).requests;
         assert.equal((await pay(A.adminToken, FR, req.id, 'UTR-FRA-0001')).status, 409, 'spaces and dashes do not make it new');
+        const reused = await pay(A.adminToken, FR, req.id, 'UTRFRA0009', { proofUrl });
+        assert.equal(reused.status, 400, 'one screenshot proves one payment');
+        assert.match(reused.body.message || reused.body.error, /already the proof/);
     });
     test('rejecting needs a reason; the amount returns to the balance', async () => {
         assert.equal((await fx.call('POST', `${FR}/${reqB.id}/reject`, B.adminToken, { reason: 'no' })).status, 400);
@@ -125,8 +149,12 @@ describe('franchise payouts: the franchise revenue after the super admin\'s comm
         const req = ok(await fx.call('POST', `${FR}/request`, A.adminToken, {}), 201).payout;
         assert.equal(req.amount, b.available);
         assert.equal((await pay(A.adminToken, FR, req.id)).status, 404, 'a franchise cannot pay itself');
-        ok(await pay(fx.SA, P, req.id, 'NEFTSA0001', { method: 'upi' }));
-        assert.equal(ok(await fx.call('GET', FR, A.adminToken)).balance.available, 0);
+        assert.equal((await pay(fx.SA, P, req.id, 'NEFTSA0001', { method: 'upi', proofUrl: fx.proof(A.adminToken) })).status, 400, 'the super admin uploads its own proof');
+        const proofUrl = fx.proof(fx.SA);
+        ok(await pay(fx.SA, P, req.id, 'NEFTSA0001', { method: 'upi', proofUrl }));
+        const after = ok(await fx.call('GET', FR, A.adminToken));
+        assert.equal(after.balance.available, 0);
+        assert.equal(after.myRequests.find((p) => p.id === req.id).payment.proofUrl, proofUrl, 'the franchise admin sees the proof');
     });
 });
 
@@ -182,6 +210,11 @@ describe('salaries: the franchise admin pays store managers and kitchen staff, b
         const paid = ok(await pay(A.adminToken, FR, mineReq.id, 'SALFR0002', { amount: 25000, note: 'Advance of 2000 taken in the month' })).payout;
         assert.deepEqual([paid.status, paid.amount], ['paid', 25000]);
         ok(await pay(A.adminToken, FR, staffReq.id, 'SALFR0003'));
+        // the store manager sees the proof of their own salary and of their kitchen staff's
+        const me = ok(await fx.call('GET', S, A.managerToken)).me;
+        assert.match(me.payouts.find((p) => p.id === mineReq.id).payment.proofUrl, new RegExp(`/franchises/${A.franchiseId}/uploads/`));
+        const cook = ok(await fx.call('GET', `${S}/staff`, A.managerToken)).staff.find((s) => s.staffId === kitchen.staffId);
+        assert.ok(cook.payouts.find((p) => p.id === staffReq.id).payment.proofUrl);
     });
     test('the manager can report their salary not received; the super admin decides', async () => {
         ok(await fx.call('POST', `${S}/${mineReq.id}/not-received`, A.managerToken, { note: 'Nothing arrived in my HDFC account.' }));
@@ -190,9 +223,10 @@ describe('salaries: the franchise admin pays store managers and kitchen staff, b
     });
     test('the franchise admin records a salary it paid without a request; a month is paid once', async () => {
         const suggested = Math.round(12000 * 15 / daysIn(older));
-        const rec = (extra) => fx.call('POST', `${FR}/salaries`, A.adminToken, { staffId: kitchen.staffId, period: older, method: 'upi', reference: `SALREC${++seq}`, ...extra });
+        const rec = (extra) => fx.call('POST', `${FR}/salaries`, A.adminToken, { staffId: kitchen.staffId, period: older, method: 'upi', reference: `SALREC${++seq}`, proofUrl: fx.proof(A.adminToken), ...extra });
         assert.equal((await rec({ amount: suggested + 500 })).status, 400, 'a different amount needs a note');
-        assert.equal((await fx.call('POST', `${FR}/salaries`, B.adminToken, { staffId: kitchen.staffId, period: older, amount: suggested, method: 'cash', reference: 'RCPT0001' })).status, 404);
+        assert.equal((await rec({ amount: suggested, proofUrl: '' })).status, 400, 'a recorded salary needs proof too');
+        assert.equal((await fx.call('POST', `${FR}/salaries`, B.adminToken, { staffId: kitchen.staffId, period: older, amount: suggested, method: 'cash', reference: 'RCPT0001', proofUrl: fx.proof(B.adminToken) })).status, 404);
         const p = ok(await rec({ amount: suggested }), 201).payout;
         assert.deepEqual([p.status, p.kind], ['paid', 'staff_salary']);
         assert.equal((await rec({ amount: suggested })).status, 409);

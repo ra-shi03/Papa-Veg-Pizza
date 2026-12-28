@@ -1,18 +1,17 @@
 import mongoose from 'mongoose';
 import { FoodDeliveryPartner } from '../models/deliveryPartner.model.js';
-import { FoodDeliveryCashDeposit } from '../models/foodDeliveryCashDeposit.model.js';
-import { FoodOrder } from '../../orders/models/order.model.js';
-import { FoodFranchise } from '../../franchise/models/franchise.model.js';
+import {
+  riderLedgers, walletView, riderWallet, franchiseMinBalance as minOf, coversOrder, isCashOrder,
+} from '../../cashflow/services/cashLedger.service.js';
 
 // What a delivery partner needs before taking orders:
-//   1. payout details: bank account (holder, number, IFSC) and a UPI id. Needed to go online and to accept an order.
-//   2. the delivery wallet: money the rider adds (recharges, and the older COD cash deposits) minus the COD cash the
-//      rider has collected on delivered orders. It goes below zero as the rider collects cash; the rider recharges.
-//      To accept an order the balance must be at least the minimum set by that order's franchise admin
-//      (FoodFranchise.riderWalletMinBalance, ₹0 when not set).
+//   1. payout details: bank account (holder, number, IFSC) and a UPI id. Needed to go online and to accept any order.
+//   2. for a CASH order only (cash flow, client decision 2026-12-26, modules/food/cashflow): the delivery wallet must
+//      cover what the rider will owe on it (the bill minus their own pay), counting the cash orders they are carrying
+//      and that order's franchise minimum (FoodFranchise.riderWalletMinBalance, ₹0 when not set). Online orders carry
+//      no cash: no wallet check.
 
 const toId = (v) => new mongoose.Types.ObjectId(String(v));
-const round2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 
 /** An error the app can act on: `code` tells it which screen to open, `data` carries the numbers. */
 export const readinessError = (message, code, data = {}) =>
@@ -42,73 +41,59 @@ export function assertPayoutDetails(partner) {
   }
 }
 
-/** Delivery wallet balances for many riders at once: Map(riderId -> { paidIn, codCollected, balance }). */
+/** Delivery wallet figures for many riders at once: Map(riderId -> walletView without a minimum). */
 export async function walletBalances(riderIds = []) {
-  const ids = [...new Set(riderIds.map(String))].filter((v) => mongoose.Types.ObjectId.isValid(v)).map(toId);
-  const out = new Map(ids.map((id) => [String(id), { paidIn: 0, recharged: 0, codCollected: 0, balance: 0 }]));
-  if (!ids.length) return out;
-  const [paid, cod] = await Promise.all([
-    FoodDeliveryCashDeposit.aggregate([
-      { $match: { deliveryPartnerId: { $in: ids }, status: 'Completed' } },
-      {
-        $group: {
-          _id: '$deliveryPartnerId',
-          paidIn: { $sum: { $ifNull: ['$amount', 0] } },
-          recharged: { $sum: { $cond: [{ $eq: ['$purpose', 'wallet_recharge'] }, { $ifNull: ['$amount', 0] }, 0] } },
-        },
-      },
-    ]),
-    FoodOrder.aggregate([
-      { $match: { 'dispatch.deliveryPartnerId': { $in: ids }, orderStatus: 'delivered', 'payment.method': 'cash' } },
-      { $group: { _id: '$dispatch.deliveryPartnerId', cod: { $sum: { $ifNull: ['$pricing.total', 0] } } } },
-    ]),
-  ]);
-  for (const p of paid) Object.assign(out.get(String(p._id)), { paidIn: round2(p.paidIn), recharged: round2(p.recharged) });
-  for (const c of cod) out.get(String(c._id)).codCollected = round2(c.cod);
-  for (const v of out.values()) v.balance = round2(v.paidIn - v.codCollected);
-  return out;
+  const ledgers = await riderLedgers(riderIds);
+  return new Map([...ledgers].map(([id, l]) => [id, walletView(l, 0)]));
 }
 
-export async function franchiseMinBalance(franchiseId) {
-  if (!franchiseId || !mongoose.Types.ObjectId.isValid(String(franchiseId))) return 0;
-  const f = await FoodFranchise.findById(franchiseId).select('riderWalletMinBalance').lean();
-  return Math.max(0, Number(f?.riderWalletMinBalance) || 0);
-}
+export const franchiseMinBalance = minOf;
 
-/** The rider's wallet with the rule for one franchise: what the app shows and what accept checks. */
+/** The rider's wallet with the rule for one franchise: what the app shows. */
 export async function riderWalletStatus(riderId, franchiseId = null) {
-  const w = (await walletBalances([riderId])).get(String(riderId)) || { paidIn: 0, recharged: 0, codCollected: 0, balance: 0 };
-  const minBalance = await franchiseMinBalance(franchiseId);
-  const shortBy = round2(Math.max(0, minBalance - w.balance));
-  return { ...w, minBalance, shortBy, canAccept: w.balance >= minBalance };
+  return riderWallet(riderId, franchiseId);
 }
 
-/** Before a rider takes an order: payout details complete and wallet balance at least that franchise's minimum. */
-export async function assertCanTakeOrder(riderId, franchiseId) {
+const cashMessage = (w, cover) => `This is a cash order: after keeping your pay you will owe ₹${cover.payable.toFixed(2)} for it. `
+  + `Your wallet covers ₹${Math.max(0, w.cashOrderLimit - w.shortBy).toFixed(2)} now (balance ₹${w.balance.toFixed(2)}`
+  + `${w.carrying > 0 ? `, ₹${w.carrying.toFixed(2)} on cash orders you are carrying` : ''}`
+  + `${w.minBalance > 0 ? `, minimum ₹${w.minBalance.toFixed(2)}` : ''}). Recharge or pay your dues: add at least ₹${cover.shortBy.toFixed(2)}.`;
+
+/**
+ * Before a rider takes an order: payout details complete; for a cash order, a wallet that covers it.
+ * `order` needs pricing.total, riderEarning, payment.method and _id.
+ */
+export async function assertCanTakeOrder(riderId, franchiseId, order = null) {
   const partner = await FoodDeliveryPartner.findById(riderId).select(PAYOUT_SELECT).lean();
   assertPayoutDetails(partner);
-  const wallet = await riderWalletStatus(riderId, franchiseId);
-  if (!wallet.canAccept) {
-    throw readinessError(
-      `Recharge your wallet to accept orders. Balance ₹${wallet.balance.toFixed(2)}, minimum ₹${wallet.minBalance.toFixed(2)}: add at least ₹${wallet.shortBy.toFixed(2)}.`,
-      'WALLET_RECHARGE_REQUIRED',
-      wallet,
-    );
+  if (!order || !isCashOrder(order)) return null;
+  const wallet = await riderWallet(riderId, franchiseId, { excludeOrderId: order._id });
+  const cover = coversOrder(wallet, order);
+  if (!cover.ok) {
+    throw readinessError(cashMessage(wallet, cover), 'WALLET_RECHARGE_REQUIRED', { ...wallet, orderPayable: cover.payable, shortBy: cover.shortBy });
   }
   return wallet;
 }
 
-/** Of these riders, the ones who may take an order of this franchise now (payout details + wallet). */
-export async function readyRiderIds(riderIds = [], franchiseId = null) {
+/** Of these riders, the ones who may take this order now (payout details; for a cash order, a wallet that covers it). */
+export async function readyRiderIds(riderIds = [], franchiseId = null, order = null) {
   if (!riderIds.length) return new Set();
-  const [partners, balances, minBalance] = await Promise.all([
+  const cash = order && isCashOrder(order);
+  const [partners, ledgers, minBalance] = await Promise.all([
     FoodDeliveryPartner.find({ _id: { $in: riderIds.map(toId) } }).select(PAYOUT_SELECT).lean(),
-    walletBalances(riderIds),
-    franchiseMinBalance(franchiseId),
+    cash ? riderLedgers(riderIds, { excludeOrderId: order._id }) : Promise.resolve(new Map()),
+    cash ? minOf(franchiseId) : Promise.resolve(0),
   ]);
   return new Set(
     partners
-      .filter((p) => !missingPayoutDetails(p).length && (balances.get(String(p._id))?.balance ?? 0) >= minBalance)
+      .filter((p) => !missingPayoutDetails(p).length)
+      .filter((p) => !cash || coversOrder(walletView(ledgers.get(String(p._id)), minBalance), order).ok)
       .map((p) => String(p._id)),
   );
+}
+
+/** For lists: each rider's largest cash order (what they would owe on it) they can take now for this franchise. */
+export async function cashOrderLimits(riderIds = [], franchiseId = null) {
+  const [ledgers, minBalance] = await Promise.all([riderLedgers(riderIds), minOf(franchiseId)]);
+  return new Map([...ledgers].map(([id, l]) => [id, walletView(l, minBalance)]));
 }

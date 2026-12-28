@@ -1,4 +1,5 @@
-import { readyRiderIds } from '../../delivery/services/riderReadiness.service.js';
+import { readyRiderIds, cashOrderLimits, assertCanTakeOrder } from '../../delivery/services/riderReadiness.service.js';
+import { cashSplitOf, isCashOrder } from '../../cashflow/services/cashLedger.service.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
 import { FoodStore } from '../models/store.model.js';
 import { DeliveryIssue } from '../models/deliveryIssue.model.js';
@@ -222,23 +223,31 @@ export async function riderDetails(user, riderId, q = {}) {
 /**
  * Riders who can take an order now: approved, online and near the store; idle ones first, then nearest. Pending
  * riders are left out here because they cannot be assigned (they are listed by listRiders).
+ * With ?orderId= a cash order lists only riders whose delivery wallet covers it (cash flow, modules/food/cashflow).
+ * Every row says how big a cash order the rider can take now (cashOrderLimit: what they may owe on it).
  */
 export async function availableRiders(user, q = {}) {
   const ctx = await deliveryContext(user, q);
   const { area, filter } = await riderScope(ctx.store, { approvedOnly: true });
   const online = await FoodDeliveryPartner.find({ ...filter, availabilityStatus: 'online' }).select(RIDER_FIELDS).lean();
-  // only riders who can accept now: bank / payment details and the franchise's delivery wallet minimum
-  const ready = await readyRiderIds(online.map((p) => p._id), ctx.store.franchiseId || null);
+  const order = q.orderId ? await findOrder(ctx, String(q.orderId), 'pricing payment riderEarning') : null;
+  // only riders who can accept now: bank / payment details; for a cash order, a wallet that covers it
+  const [ready, limits] = await Promise.all([
+    readyRiderIds(online.map((p) => p._id), ctx.store.franchiseId || null, order),
+    cashOrderLimits(online.map((p) => p._id), ctx.store.franchiseId || null),
+  ]);
   const partners = online.filter((p) => ready.has(String(p._id)));
   const stats = await riderStats(partners.map((p) => p._id));
   const out = partners.map((p) => {
     const active = stats.get(String(p._id))?.active || 0;
     const km = kmFrom(area, p);
+    const w = limits.get(String(p._id));
     return {
       _id: String(p._id), name: p.name, mobile: seesFullPhone(ctx) ? p.phone : maskPhone(p.phone), vehicleType: p.vehicleType || '', currentStatus: 'online',
       status: 'online', area: riderAreaOf(p), lastSeen: p.lastLocationAt || p.updatedAt,
       activeOrders: active, availability: active ? 'busy' : 'idle', rating: p.rating || 0,
       distanceFromStore: km ?? 0, _known: km != null,
+      canTakeCashOrders: Boolean(w?.canTakeCashOrders), cashOrderLimit: w?.cashOrderLimit ?? 0,
     };
   });
   out.sort((a, b) => (a.activeOrders ? 1 : 0) - (b.activeOrders ? 1 : 0) || (b._known - a._known) || a.distanceFromStore - b.distanceFromStore);
@@ -409,11 +418,13 @@ async function assign(ctx, order, rider) {
 export async function assignRider(user, body = {}, q = {}) {
   const ctx = await deliveryContext(user, q, { write: true });
   const dto = validateAssignDto(body);
-  const order = await findOrder(ctx, dto.orderId, 'order_id orderStatus dispatch items pricing payment deliveryAddress customerName customerPhone note storeId userId isPickup');
+  const order = await findOrder(ctx, dto.orderId, 'order_id orderStatus dispatch items pricing payment riderEarning deliveryAddress customerName customerPhone note storeId userId isPickup');
   if (order.isPickup) throw new ValidationError('This order is collected at the store, no rider is needed. Hand it over to the customer.');
   const rider = await findRider(ctx, dto.riderId, { approvedOnly: true });
-  if (!(await readyRiderIds([rider._id], ctx.store.franchiseId || null)).has(String(rider._id))) {
-    throw new ValidationError(`${rider.name || 'This rider'} cannot take orders yet: the bank / payment details are missing or the delivery wallet is below your franchise minimum.`);
+  if (!(await readyRiderIds([rider._id], ctx.store.franchiseId || null, order)).has(String(rider._id))) {
+    throw new ValidationError(isCashOrder(order)
+      ? `${rider.name || 'This rider'} cannot take this cash order: the bank / payment details are missing, or the delivery wallet does not cover the ₹${cashSplitOf(order).payable.toFixed(2)} they would owe on it. Ask them to recharge or pay their dues, or pick another rider.`
+      : `${rider.name || 'This rider'} cannot take orders yet: the bank / payment details are missing.`);
   }
   return assign(ctx, order, rider);
 }
@@ -445,6 +456,13 @@ export async function confirmPickup(user, orderId, body = {}, q = {}) {
   // order, so a rider who was assigned but never tapped Accept is accepted here; otherwise the order would be out for
   // delivery with nothing in their app.
   const wasAccepted = order.dispatch?.status === 'accepted';
+  // Accepting for the rider here is still taking the order: a cash order needs a wallet that covers it
+  if (!wasAccepted) {
+    await assertCanTakeOrder(riderId, ctx.store.franchiseId || null, order).catch((err) => {
+      if (err?.publicCode !== 'WALLET_RECHARGE_REQUIRED') throw err;
+      throw new ValidationError(`The rider's delivery wallet does not cover this cash order (they would owe ₹${Number(err.publicData?.orderPayable || 0).toFixed(2)}, short by ₹${Number(err.publicData?.shortBy || 0).toFixed(2)}). Ask them to recharge or pay their dues in the app, or assign another rider.`);
+    });
+  }
   if (!wasAccepted) {
     order.dispatch.status = 'accepted';
     order.dispatch.acceptedAt = pickedUpAt;
@@ -478,7 +496,13 @@ async function handOverToCustomer(ctx, order, notes) {
   const at = new Date();
   order.orderStatus = 'delivered';
   order.deliveryState = { ...(order.deliveryState?.toObject?.() || order.deliveryState || {}), currentPhase: 'delivered', status: 'delivered', deliveredAt: at };
-  pushStatusHistory(order, { byRole: 'STORE_MANAGER', byId: ctx.user.userId, from, to: 'delivered', note: `Handed over to the customer${notes ? `: ${notes}` : ''}` });
+  // cash flow at the counter (modules/food/cashflow): the store keeps the cash; the super admin's share of it is owed by
+  // the franchise (taken off its payout, or paid with Pay to company). Written once.
+  const collected = Math.round((Number(order.pricing?.total) || 0) * 100) / 100;
+  if (payAtStore && collected > 0 && !order.counterCash) {
+    order.counterCash = { collected, recordedAt: at, recordedById: isId(ctx.user.userId) ? toId(ctx.user.userId) : null };
+  }
+  pushStatusHistory(order, { byRole: 'STORE_MANAGER', byId: ctx.user.userId, from, to: 'delivered', note: `Handed over to the customer${notes ? `: ${notes}` : ''}${payAtStore && collected > 0 ? ` · ₹${collected} cash taken at the counter` : ''}` });
   await order.save();
   if (payAtStore) {
     await foodTransactionService.updateTransactionStatus(order._id, 'cod_marked_paid_on_delivery', {

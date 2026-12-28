@@ -14,7 +14,7 @@ before(async () => {
     fx = await createFixture(); A = fx.F.A; B = fx.F.B;
     const { Product } = await import('../src/modules/food/admin/models/product.model.js');
     pizza = await Product.create({ name: 'Margherita', categoryId: new mongoose.Types.ObjectId(), status: 'Active', sizes: [{ size: 'Regular', price: 200 }], price: 200 });
-    rider = await fx.partner();
+    rider = await fx.partner('approved', { wallet: 100000 });
     await mongoose.connection.collection('food_delivery_partners').updateOne({ _id: new mongoose.Types.ObjectId(rider.id) }, { $set: { storeId: new mongoose.Types.ObjectId(A.storeId), franchiseId: new mongoose.Types.ObjectId(A.franchiseId) } });
     const placed = await fx.call('POST', '/v1/food/orders', A.customerToken, {
         items: [{ itemId: String(pizza._id), name: 'Margherita', price: 200, quantity: 1, size: 'Regular', kind: 'product' }],
@@ -39,7 +39,7 @@ describe('bill photo before the store hands the order over', () => {
         assert.notEqual((await fx.models.FoodOrder.findById(id).lean()).orderStatus, 'picked_up');
     });
     test('the rider saves it (own order only, a real link only); the store sees it', async () => {
-        const other = await fx.partner();
+        const other = await fx.partner('approved', { wallet: 100000 });
         assert.equal((await fx.call('PATCH', R(`${id}/bill-photo`), other.token, { billImageUrl: BILL })).status, 403);
         assert.equal((await fx.call('PATCH', R(`${id}/bill-photo`), rider.token, { billImageUrl: 'nope' })).status, 400);
         assert.equal((await fx.call('PATCH', R(`${id}/bill-photo`), rider.token, { billImageUrl: BILL })).status, 200);

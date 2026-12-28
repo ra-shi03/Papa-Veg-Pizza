@@ -3,8 +3,6 @@ import mongoose from 'mongoose';
 import { FoodOrder, FoodSettings } from '../models/order.model.js';
 import { FoodStore as FoodStore } from '../../store/models/store.model.js';
 import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
-import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashDeposit.model.js';
-import { FoodDeliveryCashLimit } from '../../admin/models/deliveryCashLimit.model.js';
 import { ValidationError, NotFoundError } from '../../../../core/auth/errors.js';
 import { logger } from '../../../../utils/logger.js';
 import { riderScope } from '../../store/services/storeDelivery.service.js';
@@ -35,115 +33,11 @@ export async function storesServedByRider(partnerId, storeIds = []) {
   return served.filter(Boolean);
 }
 
-async function filterPartnersByCashLimit(partners = [], options = {}) {
-  if (!Array.isArray(partners) || partners.length === 0) return [];
-  const requiredAmount = Math.max(0, Number(options.requiredAmount || 0));
-  const allowOverLimitFallback = options.allowOverLimitFallback !== false;
-
-  const limitDoc = await FoodDeliveryCashLimit.findOne({ isActive: true })
-    .sort({ createdAt: -1 })
-    .lean();
-  const totalCashLimit = Number(limitDoc?.deliveryCashLimit || 0);
-
-  // Treat missing/non-positive setting as "no cap" to avoid blocking all dispatch.
-  if (!Number.isFinite(totalCashLimit) || totalCashLimit <= 0) {
-    return partners.map((p) => ({
-      ...p,
-      availableCashLimit: Number.MAX_SAFE_INTEGER,
-      allowOverLimit: false,
-      requiredCashForOrder: requiredAmount,
-    }));
-  }
-
-  const partnerIds = partners
-    .map((p) => p?.partnerId || p?._id)
-    .filter(Boolean)
-    .map((id) => new mongoose.Types.ObjectId(String(id)));
-
-  if (partnerIds.length === 0) return [];
-
-  const [cashAgg, depositsAgg] = await Promise.all([
-    FoodOrder.aggregate([
-      {
-        $match: {
-          'dispatch.deliveryPartnerId': { $in: partnerIds },
-          orderStatus: 'delivered',
-          'payment.method': 'cash',
-        },
-      },
-      {
-        $group: {
-          _id: '$dispatch.deliveryPartnerId',
-          grossCashCollected: { $sum: { $ifNull: ['$pricing.total', 0] } },
-        },
-      },
-    ]),
-    FoodDeliveryCashDeposit.aggregate([
-      {
-        $match: {
-          deliveryPartnerId: { $in: partnerIds },
-          status: 'Completed',
-        },
-      },
-      {
-        $group: {
-          _id: '$deliveryPartnerId',
-          depositedCash: { $sum: { $ifNull: ['$amount', 0] } },
-        },
-      },
-    ]),
-  ]);
-
-  const grossCashByPartner = new Map(
-    (cashAgg || []).map((row) => [String(row._id), Number(row.grossCashCollected || 0)]),
-  );
-  const depositedByPartner = new Map(
-    (depositsAgg || []).map((row) => [String(row._id), Number(row.depositedCash || 0)]),
-  );
-
-  const withCapacity = partners.map((p) => {
-    const partnerId = String(p?.partnerId || p?._id || '');
-    if (!partnerId) return null;
-    const grossCash = grossCashByPartner.get(partnerId) || 0;
-    const depositedCash = depositedByPartner.get(partnerId) || 0;
-    const cashInHand = Math.max(0, grossCash - depositedCash);
-    const availableCashLimit = Math.max(0, totalCashLimit - cashInHand);
-    return {
-      ...p,
-      availableCashLimit,
-      allowOverLimit: false,
-      requiredCashForOrder: requiredAmount,
-    };
-  }).filter(Boolean);
-
-  // Base block: riders with zero available limit should not receive fresh offers.
-  const baseEligible = withCapacity.filter((p) => Number(p.availableCashLimit || 0) > 0);
-  if (baseEligible.length === 0) return [];
-
-  if (requiredAmount <= 0) return baseEligible;
-
-  const sufficient = baseEligible.filter(
-    (p) => Number(p.availableCashLimit || 0) >= requiredAmount,
-  );
-  if (sufficient.length > 0) return sufficient;
-
-  if (!allowOverLimitFallback) return [];
-
-  // Fallback: keep order moving by offering to highest available-limit riders.
-  return baseEligible
-    .slice()
-    .sort((a, b) => Number(b.availableCashLimit || 0) - Number(a.availableCashLimit || 0))
-    .map((p) => ({
-      ...p,
-      allowOverLimit: true,
-    }));
-}
-
 // Auto-dispatch offers an order only to approved, online riders the store panel also lists for that store: the same
 // nearby rule (store/services/nearby.js via riderScope), so a rider far from the store is never offered its orders.
 export async function listNearbyOnlineDeliveryPartners(
   storeId,
-  { maxKm = 15, limit = 25, requiredAmount = 0, allowOverLimitFallback = true } = {},
+  { maxKm = 15, limit = 25, requiredAmount = 0, order = null } = {},
 ) {
   const rId = (storeId?._id || storeId).toString();
   const store = await FoodStore.findById(rId).select("franchiseId latitude longitude").lean();
@@ -170,11 +64,13 @@ export async function listNearbyOnlineDeliveryPartners(
     if (Number.isFinite(d) && d <= limitKm) scored.push({ partnerId: p._id, distanceKm: d, status: p.status });
   }
   scored.sort((a, b) => a.distanceKm - b.distanceKm);
-  // only riders with bank / payment details and enough delivery wallet balance for this store's franchise
-  const ready = await readyRiderIds(scored.map((s) => s.partnerId), store.franchiseId || null);
-  const picked = scored.filter((s) => ready.has(String(s.partnerId))).slice(0, Math.max(1, limit));
-
-  const partners = await filterPartnersByCashLimit(picked, { requiredAmount, allowOverLimitFallback });
+  // only riders with bank / payment details and, for a cash order, a delivery wallet that covers what they will owe on
+  // it (cash flow, modules/food/cashflow). No "over the limit" fallback: a rider who is short never gets a cash order.
+  const ready = await readyRiderIds(scored.map((s) => s.partnerId), store.franchiseId || null, order);
+  const partners = scored
+    .filter((s) => ready.has(String(s.partnerId)))
+    .slice(0, Math.max(1, limit))
+    .map((p) => ({ ...p, allowOverLimit: false, requiredCashForOrder: requiredAmount }));
   return { partners };
 }
 
@@ -245,7 +141,7 @@ export async function tryAutoAssign(orderId, options = {}) {
   try {
     const offeredIds = (order.dispatch?.offeredTo || []).map(o => o.partnerId.toString());
     const paymentMethod = String(order.payment?.method || 'cash').toLowerCase();
-    const isCashOrder = paymentMethod === 'cash';
+    const isCashOrder = paymentMethod === 'cash' || paymentMethod === 'razorpay_qr';
     const requiredAmount = isCashOrder ? Number(order?.pricing?.total || 0) : 0;
     
     // RADIUS EXPANSION LOGIC
@@ -259,7 +155,7 @@ export async function tryAutoAssign(orderId, options = {}) {
       maxKm,
       limit: 15,
       requiredAmount,
-      allowOverLimitFallback: true,
+      order,
     };
     const { partners } = await listNearbyOnlineDeliveryPartners(order.storeId, searchOptions);
     
@@ -466,7 +362,7 @@ export async function resendDeliveryNotificationStore(orderId, storeId) {
     maxKm: 15,
     limit: 15,
     requiredAmount,
-    allowOverLimitFallback: true,
+    order,
   });
   const shortlistedCount = Array.isArray(preview?.partners) ? preview.partners.length : 0;
 

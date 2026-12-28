@@ -5,7 +5,7 @@ export { authAPI } from "./authApiModule.js";
 export { supportAPI, notificationAPI } from "./supportApiModule.js";
 export { adminAPI } from "./adminApiModule.js";
 export { restaurantAPI } from "./restaurantApiModule.js";
-export { userAPI, publicGetOnce, heroBannerAPI, publicAPI } from "./userApiModule.js";
+export { userAPI, publicGetOnce, publicAPI } from "./userApiModule.js";
 export { deliveryAPI } from "./deliveryApiModule.js";
 export { locationAPI, zoneAPI, storeAPI } from "./locationApiModule.js";
 export { orderAPI, uploadAPI } from "./orderApiModule.js";

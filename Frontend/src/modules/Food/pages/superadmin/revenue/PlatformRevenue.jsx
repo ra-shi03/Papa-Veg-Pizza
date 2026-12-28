@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
-import { REAL, errText, Tabs, PageHead } from "@food/components/payouts/PayoutKit"
+import { REAL, errText, Tabs, PageHead, money } from "@food/components/payouts/PayoutKit"
 import { RangeBar, Stat, Table, Pager, CHANNEL, ymd, monthStart, day, ruleText, kindText } from "@food/components/revenue/RevenueKit"
 
 // Super admin's share of every order (online payment flow): GST + platform fee + commission. All online money (and COD
@@ -76,12 +76,13 @@ export default function PlatformRevenue() {
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
             <Stat label="Collected from customers" value={t.collected} hint={`${t.orders || 0} orders (${t.delivered || 0} delivered, ${t.cancelled || 0} cancelled with fee)`} />
-            <Stat label="Owed to franchises" value={t.franchiseNet} hint="Their revenue after commission" />
+            <Stat label="Owed to franchises" value={t.franchiseDue ?? t.franchiseNet} hint={t.riderKeptCash > 0 ? `After commission, less ${money(t.riderKeptCash)} rider pay kept from cash` : "Their revenue after commission"} />
             <Stat label={CHANNEL.online} value={t.byChannel?.online} hint="Razorpay at checkout" />
             <Stat label={CHANNEL.cod_online} value={t.byChannel?.cod_online} hint="Rider's QR at the door" />
           </div>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
-            <Stat label={CHANNEL.cash} value={t.byChannel?.cash} hint="Riders deposit it to you" />
+            <Stat label={CHANNEL.cash} value={t.byChannel?.cash} hint="Riders keep their pay, pay you the rest" />
+            <Stat label="Cash still with riders" value={data?.cashWithRiders?.dues} hint={`${data?.cashWithRiders?.riders || 0} rider(s), all time · Cash Flow`} />
             <Stat label={CHANNEL.wallet} value={t.byChannel?.wallet} hint="Customer wallet" />
           </div>
           <p className="text-xs font-bold text-zinc-500">By franchise</p>
@@ -92,7 +93,7 @@ export default function PlatformRevenue() {
             { key: "platformFee", label: "Platform fee", money: true },
             { key: "commission", label: "Commission", money: true },
             { key: "overall", label: "Your revenue", money: true },
-            { key: "franchiseNet", label: "Owed to franchise", money: true },
+            { key: "franchiseDue", label: "Owed to franchise", money: true },
           ]} />
         </div>
       ) : (

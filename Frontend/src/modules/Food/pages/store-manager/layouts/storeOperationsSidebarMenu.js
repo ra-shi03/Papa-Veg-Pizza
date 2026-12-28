@@ -260,6 +260,14 @@ export const storeOperationsSidebarMenu = [
     allowedRoles: ["store_manager"]
   },
   {
+    // cash orders of this store: what riders collected, kept as their pay and paid to the company
+    type: "link",
+    label: "Cash Flow",
+    path: "/store-operations/cash-flow",
+    icon: "Banknote",
+    allowedRoles: ["store_manager"]
+  },
+  {
     type: "section",
     label: "Pet Pooja",
     allowedRoles: ["store_manager"],

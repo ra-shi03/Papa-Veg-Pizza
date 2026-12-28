@@ -19,7 +19,9 @@ const foodDeliveryCashDepositSchema = new mongoose.Schema({
     },
     status: {
         type: String,
-        enum: ['Pending', 'Completed', 'Failed'],
+        // Expired: started and not finished within 30 minutes, no money came in (cashflow expireStalePayments); a payment
+        // Razorpay still reports later completes it then
+        enum: ['Pending', 'Completed', 'Failed', 'Expired'],
         default: 'Pending',
         index: true
     },
@@ -33,15 +35,25 @@ const foodDeliveryCashDepositSchema = new mongoose.Schema({
     },
     razorpayOrderId: {
         type: String,
-        default: ''
+        default: '',
+        index: true
     },
     razorpayPaymentId: String,
+    // Cash flow (2026-12-26, modules/food/cashflow): 2 = made under "the rider keeps their share" rule. Only a version 2
+    // cod_settlement pays off the rider's cash dues; older rows still count in the wallet balance.
+    ledgerVersion: { type: Number },
+    // app = Razorpay from the delivery app; office = recorded by the super admin (cash / bank / UPI handed over)
+    source: { type: String, enum: ['app', 'office'], default: 'app' },
+    // office receipts: the receipt number or UTR (never reused)
+    reference: { type: String, default: '', trim: true },
     adminId: {
         type: mongoose.Schema.Types.ObjectId,
         ref: 'User'
     },
-    adminNote: String
-}, { 
+    adminName: String,
+    adminNote: String,
+    expiredAt: Date
+}, {
     collection: 'food_delivery_cash_deposits', 
     timestamps: true 
 });

@@ -11,7 +11,9 @@ import { toast } from 'sonner';
 import useDeliveryBackNavigation from '../../hooks/useDeliveryBackNavigation';
 
 /**
- * LimitSettlementV2 - 1:1 Match with Old LimitSettlement UI.
+ * Pocket > Payments to company (route kept at /pocket/limit-settlement): the rider's wallet recharges and the payments
+ * they made to the company for the cash orders they collected (Pay to company, or paid at the office). A payment that
+ * was started and not finished in 30 minutes shows as Expired (no money was taken).
  * Background: #f6e9dc (for consistency with Pocket)
  * Font: Poppins
  */
@@ -24,7 +26,7 @@ export const LimitSettlementV2 = () => {
     const fetchData = async () => {
       try {
         setLoading(true);
-        // Fetch deposit (cash limit settlement) transactions
+        // Wallet recharges and payments to the company (type 'deposit')
         const response = await deliveryAPI.getWalletTransactions({ 
           type: 'deposit', 
           limit: 100 
@@ -36,7 +38,7 @@ export const LimitSettlementV2 = () => {
             id: t._id || t.id,
             amount: t.amount || 0,
             status: t.status || 'Pending',
-            description: t.description || 'Available limit settlement',
+            description: t.description || 'Payment to company',
             date: new Date(t.date || t.createdAt).toLocaleDateString('en-IN', {
               day: '2-digit',
               month: 'short',
@@ -47,7 +49,7 @@ export const LimitSettlementV2 = () => {
           })));
         }
       } catch (err) {
-        toast.error('Failed to load settlement history');
+        toast.error('Failed to load your payments');
       } finally {
         setLoading(false);
       }
@@ -71,6 +73,13 @@ export const LimitSettlementV2 = () => {
           color: 'text-blue-600',
           bgColor: 'bg-blue-50',
           borderColor: 'border-blue-200'
+        };
+      case 'expired':
+        return {
+          icon: XCircle,
+          color: 'text-gray-500',
+          bgColor: 'bg-gray-100',
+          borderColor: 'border-gray-200'
         };
       case 'denied':
       case 'rejected':
@@ -101,7 +110,7 @@ export const LimitSettlementV2 = () => {
             <ArrowLeft className="w-5 h-5 text-gray-600" />
           </button>
           <h1 className="text-lg md:text-xl font-bold text-gray-900">
-             Available limit settlement
+             Payments to company
           </h1>
        </div>
 
@@ -149,9 +158,9 @@ export const LimitSettlementV2 = () => {
                 <div className="w-16 h-16 rounded-full bg-white flex items-center justify-center mb-4 border border-gray-100">
                    <Clock className="w-8 h-8 text-gray-200" />
                 </div>
-                <p className="text-gray-900 text-lg font-bold mb-2">No settlement transactions</p>
+                <p className="text-gray-900 text-lg font-bold mb-2">No payments yet</p>
                 <p className="text-gray-400 text-xs font-semibold leading-relaxed">
-                   Whenever you settle the available limit, the payment transactions will appear here.
+                   Your wallet recharges and the cash you pay to the company for cash orders will appear here.
                 </p>
              </div>
           )}

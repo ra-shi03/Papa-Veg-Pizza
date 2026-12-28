@@ -54,7 +54,7 @@ describe('who may write the settings', () => {
     test('only the super admin', async () => {
         const body = { stations: [{ name: 'Bhopal Jn', code: 'BPL', storeId: A.storeId }] };
         assert.equal((await save(body, null)).status, 401);
-        const rider = await fx.partner();
+        const rider = await fx.partner('approved', { wallet: 100000 });
         for (const token of [A.adminToken, A.managerToken, A.customerToken, rider.token]) assert.equal((await save(body, token)).status, 403);
         refused(await place({ ...JOURNEY, stationCode: 'BPL' }));
     });
@@ -169,7 +169,7 @@ describe('what is saved and what the rider sees', () => {
         const res = await place({ ...JOURNEY, stationCode: 'BPL', stationName: 'Client Text' });
         assert.equal(res.status, 201, JSON.stringify(res.body));
         order = res.body.data.order;
-        rider = await fx.partner();
+        rider = await fx.partner('approved', { wallet: 100000 });
     });
 
     test('the address names the station; the PNR is not a street', async () => {

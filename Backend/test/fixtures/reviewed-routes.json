@@ -12,6 +12,8 @@
     "GET /api/v1/env/public",
     "GET /api/v1/fcm-tokens/check",
     "GET /api/v1/fee-config",
+    "GET /api/v1/food/addon-types/public",
+    "GET /api/v1/food/admin/addon-types/public",
     "GET /api/v1/food/admin/addons/public",
     "GET /api/v1/food/admin/business-settings/public",
     "GET /api/v1/food/admin/categories/public",

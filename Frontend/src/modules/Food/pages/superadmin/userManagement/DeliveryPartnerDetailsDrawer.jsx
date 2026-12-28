@@ -295,7 +295,7 @@ export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, o
                 )}
               </section>
 
-              {/* Delivery wallet: recharges + COD deposits minus COD cash collected */}
+              {/* Delivery wallet (cash flow): money paid in minus what the rider owes on cash orders (bill minus their pay) */}
               {d.deliveryWallet && (
                 <section className="space-y-3">
                   <div className="flex items-center gap-2 text-[var(--primary)]">
@@ -305,9 +305,13 @@ export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, o
                   <div className="p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 space-y-1.5 text-[10px]">
                     {[
                       ["Balance", d.deliveryWallet.balance],
-                      ["Recharged by rider", d.deliveryWallet.recharged],
-                      ["All money in (recharges + COD deposits)", d.deliveryWallet.paidIn],
-                      ["COD cash collected", d.deliveryWallet.codCollected],
+                      ["Deposit", d.deliveryWallet.deposit],
+                      ["Owes for cash orders now", d.deliveryWallet.dues],
+                      ["All money in (recharges + payments)", d.deliveryWallet.paidIn],
+                      ["Cash collected", d.deliveryWallet.cashCollected],
+                      ["Pay kept from cash", d.deliveryWallet.keptFromCash],
+                      ["Owed on cash orders (all time)", d.deliveryWallet.codCollected],
+                      ["Carrying now", d.deliveryWallet.carrying],
                       ["Own franchise minimum", d.deliveryWallet.minBalance],
                     ].map(([k, v]) => (
                       <div key={k} className="flex justify-between">
@@ -316,15 +320,15 @@ export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, o
                       </div>
                     ))}
                     <p className={`font-bold pt-1 ${d.deliveryWallet.canAccept ? "text-emerald-600" : "text-red-600"}`}>
-                      {d.deliveryWallet.canAccept ? "Can accept orders" : `Needs ₹${(Number(d.deliveryWallet.shortBy) || 0).toFixed(2)} more to accept orders`}
+                      {d.deliveryWallet.canAccept ? `Can take cash orders up to ₹${(Number(d.deliveryWallet.cashOrderLimit) || 0).toFixed(2)} to pay` : `Needs ₹${(Number(d.deliveryWallet.shortBy) || 0).toFixed(2)} more for cash orders (online orders are fine)`}
                     </p>
                   </div>
                   {Array.isArray(d.walletDeposits) && d.walletDeposits.length > 0 && (
                     <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-150 dark:divide-zinc-850 text-[10px]">
                       {d.walletDeposits.map((x) => (
                         <div key={x._id} className="flex justify-between px-3 py-1.5">
-                          <span className="text-zinc-500">{x.purpose === "wallet_recharge" ? "Recharge" : "COD deposit"} · {new Date(x.createdAt).toLocaleString("en-IN")}</span>
-                          <span className={`font-bold ${x.status === "Completed" ? "text-emerald-600" : "text-zinc-400"}`}>₹{(Number(x.amount) || 0).toFixed(2)} {x.status !== "Completed" ? `(${x.status})` : ""}</span>
+                          <span className="text-zinc-500">{x.purpose === "wallet_recharge" ? "Recharge" : "Paid for cash orders"}{x.source === "office" ? ` · office${x.reference ? ` (${x.reference})` : ""}` : ""} · {new Date(x.createdAt).toLocaleString("en-IN")}</span>
+                          <span className={`font-bold ${x.status === "Completed" ? "text-emerald-600" : "text-zinc-400"}`}>₹{(Number(x.amount) || 0).toFixed(2)} {x.status === "Expired" ? "(not completed, no money received)" : x.status === "Pending" ? "(paying now)" : x.status !== "Completed" ? `(${x.status})` : ""}</span>
                         </div>
                       ))}
                     </div>

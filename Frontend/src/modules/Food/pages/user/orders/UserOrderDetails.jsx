@@ -24,8 +24,11 @@ import {
   Banknote,
   ChevronRight,
   PhoneCall,
+  ReceiptIndianRupee,
 } from "lucide-react"
-import { orderAPI } from "@food/api"
+import { orderAPI, userAPI } from "@food/api"
+import RefundRequestSheet from "@food/pages/user/refunds/RefundRequestSheet"
+import { refundStatusOf, rupees as refundRupees } from "@food/pages/user/refunds/refundUi"
 import { replaceCartWithLines } from "@food/utils/userCart"
 import { toast } from "sonner"
 import { jsPDF } from "jspdf"
@@ -122,6 +125,9 @@ export default function UserOrderDetails() {
   const [failed, setFailed] = useState(false)
   const [copied, setCopied] = useState(false)
   const [callOpen, setCallOpen] = useState(false)
+  // Refund: what the server says can be asked for on this order (GET /food/user/refunds/order/:orderId)
+  const [refundInfo, setRefundInfo] = useState(null)
+  const [refundOpen, setRefundOpen] = useState(false)
 
   const load = useCallback(async () => {
     try {
@@ -175,6 +181,22 @@ export default function UserOrderDetails() {
       cancelMessage: order.cancellationMessage || order.cancellation?.message || "",
     }
   }, [order, orderId])
+
+  // only a finished order (delivered or cancelled) can be refunded; the server decides the rest
+  const refundOrderId = order && (d?.status === "delivered" || d?.cancelled) ? String(order._id || orderId) : ""
+  const loadRefund = useCallback(async () => {
+    if (!refundOrderId) return setRefundInfo(null)
+    try {
+      const res = await userAPI.getOrderRefund(refundOrderId)
+      setRefundInfo(res?.data?.data || null)
+    } catch {
+      setRefundInfo(null)
+    }
+  }, [refundOrderId])
+  useEffect(() => {
+    loadRefund()
+  }, [loadRefund])
+  const lastRefund = refundInfo?.refunds?.[0] || null
 
   const copyId = async () => {
     try {
@@ -531,6 +553,33 @@ export default function UserOrderDetails() {
           </div>
         </Reveal>
 
+        {refundInfo && (refundInfo.canRequest || lastRefund) && (
+          <Reveal i={5}>
+            <div className="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm dark:border-gray-800 dark:bg-[#121212]">
+              <div className="flex items-center gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-900/20"><ReceiptIndianRupee className="h-4.5 w-4.5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-bold text-gray-900 dark:text-gray-100">Refund</span>
+                  <span className="block text-xs text-gray-500">
+                    {lastRefund ? `${refundRupees(lastRefund.amount)} · ${refundStatusOf(lastRefund.status).label}` : `Up to ${refundRupees(refundInfo.maxAmount)} can be refunded`}
+                  </span>
+                </span>
+                {lastRefund && (
+                  <button type="button" onClick={() => navigate("/user/refunds")} className="shrink-0 text-xs font-bold text-[var(--primary)]">My refunds</button>
+                )}
+              </div>
+              {lastRefund?.status === "rejected" && lastRefund.rejectionReason && (
+                <p className="mt-2 rounded-xl bg-red-50 p-2.5 text-xs text-red-700 dark:bg-red-900/10 dark:text-red-400">Not approved: {lastRefund.rejectionReason}</p>
+              )}
+              {refundInfo.canRequest && (
+                <button type="button" onClick={() => setRefundOpen(true)} className="mt-3 w-full rounded-xl border border-[var(--primary)] py-2.5 text-sm font-bold text-[var(--primary)] active:scale-[0.98]">
+                  {lastRefund ? "Request another refund" : "Request a refund"}
+                </button>
+              )}
+            </div>
+          </Reveal>
+        )}
+
         <Reveal i={5}>
           <button type="button" onClick={reportIssue} className="flex w-full items-center justify-between rounded-2xl border border-gray-100 bg-white p-4 text-left shadow-sm active:scale-[0.99] dark:border-gray-800 dark:bg-[#121212]">
             <span className="flex items-center gap-3">
@@ -554,6 +603,18 @@ export default function UserOrderDetails() {
           <Download className="h-4 w-4" /> Invoice
         </button>
       </div>
+
+      <RefundRequestSheet
+        open={refundOpen}
+        orderId={refundOrderId}
+        orderNumber={d.displayId}
+        info={refundInfo}
+        onClose={() => setRefundOpen(false)}
+        onDone={() => {
+          setRefundOpen(false)
+          loadRefund()
+        }}
+      />
 
       {/* call sheet: the number is the store manager's, so say so before dialling */}
       <AnimatePresence>

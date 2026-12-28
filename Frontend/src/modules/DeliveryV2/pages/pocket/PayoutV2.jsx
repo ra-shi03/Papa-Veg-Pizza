@@ -76,6 +76,7 @@ export const PayoutV2 = () => {
             failureReason: t.failureReason || null,
             description: t.description || '',
             reference: t.reference || '',
+            proofUrl: t.proofUrl || '',
             dispute: t.dispute || null,
             canReportNotReceived: Boolean(t.canReportNotReceived)
           })));
@@ -180,6 +181,12 @@ export const PayoutV2 = () => {
                       )}
                       {withdrawal.reference && (
                         <p className="text-gray-700 text-[11px] font-bold mt-1">Ref: {withdrawal.reference}</p>
+                      )}
+                      {withdrawal.proofUrl && (
+                        <a href={withdrawal.proofUrl} target="_blank" rel="noreferrer" className="mt-2 block">
+                          <img src={withdrawal.proofUrl} alt="Payment proof" className="h-20 rounded-lg border border-gray-200 object-contain bg-white" />
+                          <span className="text-[11px] font-bold text-blue-600 underline">View payment proof</span>
+                        </a>
                       )}
                       {withdrawal.failureReason && (
                         <p className="text-red-600 text-[11px] mt-2 font-bold">

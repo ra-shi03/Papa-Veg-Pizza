@@ -366,6 +366,7 @@ export default function ProfileDetails() {
     { key: "addresses", label: "My Addresses", icon: "location_on", onClick: () => go("/user/location/setup", { mode: "my_addresses", from: "/user/account/profile-details" }) },
     { key: "orders", label: "My Orders", icon: "receipt_long", onClick: () => go("/user/order-history") },
     { key: "complaints", label: "My Complaints", icon: "report", onClick: () => go("/user/complaints") },
+    { key: "refunds", label: "My Refunds", icon: "currency_exchange", onClick: () => go("/user/refunds") },
     { key: "help", label: "Need Help", icon: "support_agent", onClick: () => go("/user/help") },
     { key: "about", label: "About Us", icon: "info", onClick: () => go("/user/profile/about") },
     { key: "privacy", label: "Privacy Policy", icon: "shield_lock", onClick: () => go("/user/account/privacy") },

@@ -1,137 +1,19 @@
-import apiClient, { userClient, restaurantClient, deliveryClient, adminClient } from "./axios.js";
-import { API_ENDPOINTS } from "./config.js";
+import { userClient } from "./axios.js";
 import * as authService from "./auth.js";
-import { createStubAPI, emptyDataStub, stub } from "./core.js";
 
 
+/** A public GET through the user client (no auth needed). The `noCache` option is accepted and ignored: nothing is cached. */
 export const publicGetOnce = (url, config = {}) => {
   const safeUrl = typeof url === "string" ? url.trim() : "";
-  const { noCache, params, ...axiosConfig } = config || {};
+  const { noCache: _noCache, params, ...axiosConfig } = config || {};
   if (!safeUrl) return Promise.reject(new Error("url is required"));
-
-  if (noCache) {
-    return userClient.get(safeUrl, { params, ...axiosConfig });
-  }
-
-  const keyParams =
-    params && typeof params === "object" ? { ...params } : params;
-  if (keyParams && typeof keyParams === "object") {
-    // `_ts` is used as a cache-buster in some call sites; ignore it for dedupe purposes.
-    delete keyParams._ts;
-  }
-
-  const key = `GET:${safeUrl}:${stableStringify(keyParams)}`;
-  return publicGenericGetCache.getOrCreate(key, () =>
-    userClient.get(safeUrl, { params, ...axiosConfig }),
-  );
-};
-
-const getPublicRestaurantsOnce = (params = {}, config = {}) => {
-  const { noCache, ...axiosConfig } = config || {};
-  if (noCache) {
-    return userClient.get("/food/restaurant/restaurants", {
-      params: { limit: 1000, ...params },
-      ...axiosConfig,
-    });
-  }
-  const keyParams = { limit: 1000, ...params };
-  // `_ts` is an explicit cache-buster in many call sites; ignore it for dedupe purposes.
-  if (keyParams && typeof keyParams === "object") {
-    delete keyParams._ts;
-  }
-  const key = `restaurants:${stableStringify(keyParams)}`;
-  return publicRestaurantsCache.getOrCreate(key, () =>
-    userClient.get("/food/restaurant/restaurants", {
-      params: { limit: 1000, ...params },
-      ...axiosConfig,
-    }),
-  );
-};
-
-const getPublicRestaurantMenuOnce = (id, config = {}) => {
-  const safeId = String(id || "").trim();
-  const { noCache, ...axiosConfig } = config || {};
-  if (!safeId) {
-    return Promise.resolve({
-      data: { success: false, data: null },
-      status: 200,
-      statusText: "OK",
-      headers: {},
-      config: {},
-    });
-  }
-  if (noCache) {
-    return userClient.get(`/food/restaurant/restaurants/${safeId}/menu`, {
-      ...axiosConfig,
-    });
-  }
-  const key = `menu:${safeId}`;
-  return publicRestaurantMenuCache.getOrCreate(key, () =>
-    userClient.get(`/food/restaurant/restaurants/${safeId}/menu`, {
-      ...axiosConfig,
-    }),
-  );
-};
-
-const getPublicRestaurantOutletTimingsOnce = (id, config = {}) => {
-  const safeId = String(id || "").trim();
-  const { noCache, ...axiosConfig } = config || {};
-  if (!safeId) {
-    return Promise.resolve({
-      data: { success: false, data: null },
-      status: 200,
-      statusText: "OK",
-      headers: {},
-      config: {},
-    });
-  }
-  if (noCache) {
-    return userClient.get(
-      `/food/restaurant/restaurants/${safeId}/outlet-timings`,
-      { ...axiosConfig },
-    );
-  }
-  const key = `outletTimings:${safeId}`;
-  return publicRestaurantOutletTimingsCache.getOrCreate(key, () =>
-    userClient.get(`/food/restaurant/restaurants/${safeId}/outlet-timings`, {
-      ...axiosConfig,
-    }),
-  );
-};
-
-/** Single in-flight + short cache for restaurant /food/restaurant/current - prevents request storms. */
-let restaurantCurrentInFlight = null;
-let restaurantCurrentCached = null;
-let restaurantCurrentCacheTime = 0;
-const RESTAURANT_CURRENT_CACHE_MS = 3000;
-
-const getRestaurantCurrentOnce = () => {
-  const now = Date.now();
-  if (
-    restaurantCurrentCached &&
-    now - restaurantCurrentCacheTime < RESTAURANT_CURRENT_CACHE_MS
-  ) {
-    return Promise.resolve(restaurantCurrentCached);
-  }
-  if (!restaurantCurrentInFlight) {
-    restaurantCurrentInFlight = restaurantClient
-      .get("/food/restaurant/current")
-      .then((res) => {
-        restaurantCurrentCached = res;
-        restaurantCurrentCacheTime = Date.now();
-        return res;
-      })
-      .finally(() => {
-        restaurantCurrentInFlight = null;
-      });
-  }
-  return restaurantCurrentInFlight;
+  return userClient.get(safeUrl, { params, ...axiosConfig });
 };
 
 export const userAPI = {
   /** Get current user profile (Bearer USER). */
   getProfile: () =>
-    getUserMeOnce().then((res) => {
+    authService.getMe("user").then((res) => {
       const user =
         res?.data?.data?.user ??
         res?.data?.user ??
@@ -212,6 +94,12 @@ export const userAPI = {
   /** GET /food/user/refunds/:id (Bearer USER) */
   getRefund: (id) =>
     userClient.get(`/food/user/refunds/${id}`),
+  /** GET /food/user/refunds (Bearer USER). Params: { page, limit, status: 'open' | 'closed' } */
+  listRefunds: (params) =>
+    userClient.get("/food/user/refunds", { params }),
+  /** GET /food/user/refunds/order/:orderId (Bearer USER): can a refund be asked for now, why not, the most, past requests */
+  getOrderRefund: (orderId) =>
+    userClient.get(`/food/user/refunds/order/${encodeURIComponent(String(orderId))}`),
   /** GET /food/user/referrals/stats (Bearer USER) */
   getReferralStats: () =>
     userClient.get("/food/user/referrals/stats"),
@@ -317,8 +205,6 @@ export const userAPI = {
     userClient.delete("/food/user/account"),
 };
 
-
-export const heroBannerAPI = createStubAPI();
 
 export const publicAPI = {
   getPrivacy: (key = "privacy") => userClient.get(`/food/pages/${key}`),

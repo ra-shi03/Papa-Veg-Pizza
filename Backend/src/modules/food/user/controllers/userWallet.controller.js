@@ -12,7 +12,7 @@ import {
 } from '../services/walletLedger.service.js';
 import { getRewardsSummary, listRewardTransactions, enrollMember, quitMember } from '../services/rewards.service.js';
 import { createRedemption, listMyRedemptions, cancelRedemption } from '../services/rewardRedemption.service.js';
-import { requestRefund, getRefundForUser, listRefundsForUser } from '../../../../core/payments/refund.service.js';
+import { requestRefund, getRefundForUser, listRefundsForUser, getRefundEligibility } from '../../../../core/payments/refund.service.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
 import { payOrderWithWallet } from '../../orders/services/order.service.js';
 import { buildOrderIdentityFilter } from '../../orders/services/order.helpers.js';
@@ -209,9 +209,18 @@ export const requestRefundController = async (req, res, next) => {
 
 export const listMyRefundsController = async (req, res, next) => {
     try {
-        const { page, limit } = req.query || {};
-        const data = await listRefundsForUser(req.user?.userId, { page, limit });
+        const { page, limit, status } = req.query || {};
+        const data = await listRefundsForUser(req.user?.userId, { page, limit, status });
         return sendResponse(res, 200, 'Refunds fetched successfully', data);
+    } catch (error) {
+        next(error);
+    }
+};
+
+export const getOrderRefundInfoController = async (req, res, next) => {
+    try {
+        const data = await getRefundEligibility(req.user?.userId, req.params.orderId);
+        return sendResponse(res, 200, 'Refund details fetched successfully', data);
     } catch (error) {
         next(error);
     }
