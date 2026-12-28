@@ -29,7 +29,10 @@ server {
     # ssl_certificate     /etc/letsencrypt/live/api.example.com/fullchain.pem;
     # ssl_certificate_key /etc/letsencrypt/live/api.example.com/privkey.pem;
 
-    client_max_body_size 12m;                     # above the 5 MB per-image upload limit (several images per request)
+    # The rider sign-up sends up to 8 photos in ONE request (/api/v1/food/delivery/register, up to 5 MB each). nginx's
+    # default is 1 MB and answers "413 Request Entity Too Large" above it, so raise it here (and in any other server
+    # block that proxies /api, e.g. the main website's). The apps shrink photos first, but old app builds may not.
+    client_max_body_size 50m;
 
     # Uploaded images are saved in /var/www/uploads on the API server. Create the folder once and give it to the user
     # the API runs as:  sudo mkdir -p /var/www/uploads && sudo chown -R <api-user>: /var/www/uploads

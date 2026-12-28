@@ -2,6 +2,7 @@ import apiClient, { userClient, restaurantClient, deliveryClient, adminClient } 
 import { API_ENDPOINTS } from "./config.js";
 import * as authService from "./auth.js";
 import { createStubAPI, emptyDataStub, stub } from "./core.js";
+import { shrinkFormDataImages } from "@/shared/utils/shrinkImage.js";
 
 
 /** Single in-flight + short cache for delivery /auth/me - one call per page load / refresh. */
@@ -73,7 +74,8 @@ export const deliveryAPI = {
         new Error("FormData with details and document files is required"),
       );
     }
-    return deliveryClient.post("/food/delivery/register", formData);
+    // photos are shrunk first: several full-size camera photos in one request are too large for the server
+    return shrinkFormDataImages(formData).then((small) => deliveryClient.post("/food/delivery/register", small));
   },
   /** PATCH /food/delivery/profile - complete profile after OTP (Bearer token required). */
   completeProfile: (formData) => {
@@ -82,7 +84,7 @@ export const deliveryAPI = {
         new Error("FormData with details and document files is required"),
       );
     }
-    return deliveryClient.patch("/food/delivery/profile", formData);
+    return shrinkFormDataImages(formData).then((small) => deliveryClient.patch("/food/delivery/profile", small));
   },
   /** PATCH /food/delivery/profile/details - JSON updates (vehicle number, etc). */
   updateProfileDetails: (payload) =>
@@ -92,7 +94,7 @@ export const deliveryAPI = {
     if (!formData || !(formData instanceof FormData)) {
       return Promise.reject(new Error("FormData is required"));
     }
-    return deliveryClient.patch("/food/delivery/profile", formData);
+    return shrinkFormDataImages(formData).then((small) => deliveryClient.patch("/food/delivery/profile", small));
   },
   /** POST /food/delivery/profile/photo-base64 - Flutter in-app camera base64 upload. */
   updateProfilePhotoBase64: (payload) =>

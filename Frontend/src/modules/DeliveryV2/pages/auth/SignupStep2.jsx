@@ -5,6 +5,7 @@ import { deliveryAPI } from "@food/api"
 import { toast } from "sonner"
 import { isFlutterBridgeAvailable, openCamera } from "@food/utils/imageUploadUtils"
 import useDeliveryBackNavigation from "../../hooks/useDeliveryBackNavigation"
+import { shrinkImage } from "@/shared/utils/shrinkImage"
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -53,6 +54,10 @@ const sanitizeUploadedDocValue = (value) => {
 const sanitizeUploadedDocs = (docs) => Object.fromEntries(DOC_TYPES.map((t) => [t, sanitizeUploadedDocValue(docs?.[t])]))
 
 const getFriendlyRegistrationError = (error) => {
+  // the web server refused the upload size (it answers with an HTML page, not our JSON)
+  if (error?.response?.status === 413) {
+    return "The photos are too large to upload together. Please retake them or choose smaller photos and try again."
+  }
   const rawMessage =
     error?.response?.data?.message ||
     error?.response?.data?.error ||
@@ -154,13 +159,15 @@ export default function SignupStep2() {
     fileInputRefs.current[docType]?.click()
   }
 
-  const handleFileSelect = async (docType, file) => {
-    if (!file) return
+  const handleFileSelect = async (docType, picked) => {
+    if (!picked) return
 
-    if (!file.type.startsWith("image/")) {
+    if (!picked.type.startsWith("image/")) {
       toast.error("Please select an image file")
       return
     }
+    // a full-size camera photo is shrunk to a readable JPEG first, so the 5 MB limit applies to what is sent
+    const file = await shrinkImage(picked)
     if (file.size > 5 * 1024 * 1024) {
       toast.error("Image size should be less than 5MB")
       return
