@@ -10,7 +10,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuSeparator
 } from "@food/components/ui/dropdown-menu";
-import { Eye, History, RefreshCw, MoreVertical, ShieldAlert } from "lucide-react";
+import { Pencil, Eye, History, RefreshCw, MoreVertical, ShieldAlert } from "lucide-react";
 
 export function IngredientsTable({
   data = [],
@@ -24,6 +24,7 @@ export function IngredientsTable({
   onColumnVisibilityChange,
   onViewDetails,
   onUpdateStock,
+  onEdit,
   onViewHistory
 }) {
 
@@ -202,6 +203,17 @@ export function IngredientsTable({
                   </DropdownMenuItem>
                 ) : null}
 
+                {/* Edit levels and details (Store Manager only) */}
+                {role === "store_manager" ? (
+                  <DropdownMenuItem 
+                    onClick={() => onEdit(item)}
+                    className="text-xs font-semibold py-2 px-2.5 flex items-center gap-2 cursor-pointer focus:bg-slate-50 dark:focus:bg-zinc-850"
+                  >
+                    <Pencil size={14} className="text-amber-500" />
+                    <span>Edit Ingredient</span>
+                  </DropdownMenuItem>
+                ) : null}
+
                 {/* 3. History (Store Manager) */}
                 {role === "store_manager" ? (
                   <DropdownMenuItem 
@@ -222,7 +234,7 @@ export function IngredientsTable({
       enableHiding: false,
       size: 80,
     }
-  ], [role, onViewDetails, onUpdateStock, onViewHistory]);
+  ], [role, onViewDetails, onUpdateStock, onEdit, onViewHistory]);
 
   return (
     <DataTable

@@ -29,8 +29,10 @@ export const STATUS_CODES = {
     10: 'delivered',
 };
 
+// Staging addresses as printed in petpooja-api-docs.pdf (save order is on another host than the rest). Tested 2026-12-28 with
+// the store's saved staging outlet: save order and cancel work; Fetch Menu does not (their staging has no menu file).
 const ENDPOINTS = {
-    save_order: { env: 'PETPOOJA_SAVE_ORDER_URL', path: 'save_order', staging: 'https://qle1yy2ydc.execute-api.ap-southeast-1.amazonaws.com/V1/save_order' },
+    save_order: { env: 'PETPOOJA_SAVE_ORDER_URL', path: 'save_order', staging: 'https://47pfzh5sf2.execute-api.ap-southeast-1.amazonaws.com/V1/save_order' },
     update_order_status: { env: 'PETPOOJA_UPDATE_ORDER_STATUS_URL', path: 'update_order_status', staging: 'https://qle1yy2ydc.execute-api.ap-southeast-1.amazonaws.com/V1/update_order_status' },
     fetch_menu: { env: 'PETPOOJA_FETCH_MENU_URL', path: 'mapped_restaurant_menus', staging: 'https://qle1yy2ydc.execute-api.ap-southeast-1.amazonaws.com/V1/mapped_restaurant_menus' },
 };

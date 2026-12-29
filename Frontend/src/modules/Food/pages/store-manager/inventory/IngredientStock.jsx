@@ -26,6 +26,7 @@ import { Pagination } from "./components/Pagination";
 import { IngredientDetailsModal } from "./components/IngredientDetailsModal";
 import { UpdateStockModal } from "./components/UpdateStockModal";
 import { HistoryModal } from "./components/HistoryModal";
+import { IngredientFormModal } from "./components/IngredientFormModal";
 
 export default function IngredientStock() {
   // Retrieve current user role from Outlet Context (provided by StoreOperationsLayout)
@@ -38,6 +39,7 @@ export default function IngredientStock() {
   const [activeDetailsId, setActiveDetailsId] = useState(null);
   const [activeUpdateId, setActiveUpdateId] = useState(null);
   const [activeHistoryId, setActiveHistoryId] = useState(null);
+  const [formIngredient, setFormIngredient] = useState(null); // {} = add, a row = edit
 
   // Table State
   const [rowSelection, setRowSelection] = useState({});
@@ -202,6 +204,17 @@ export default function IngredientStock() {
             </button>
           )}
 
+          {/* Add Ingredient (Store Manager only) */}
+          {role === "store_manager" && (
+            <button
+              onClick={() => setFormIngredient({})}
+              className="h-8 px-2.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs font-bold text-zinc-700 dark:text-zinc-355 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-all flex items-center gap-1 bg-white dark:bg-zinc-900 cursor-pointer"
+            >
+              <Plus size={12} className="text-[var(--primary)]" />
+              Add Ingredient
+            </button>
+          )}
+
           {/* Quick Update Stock (Store Manager only) */}
           {role === "store_manager" && (
             <button
@@ -240,6 +253,7 @@ export default function IngredientStock() {
           onColumnVisibilityChange={setColumnVisibility}
           onViewDetails={setActiveDetailsId}
           onUpdateStock={setActiveUpdateId}
+          onEdit={setFormIngredient}
           onViewHistory={setActiveHistoryId}
         />
 
@@ -269,6 +283,11 @@ export default function IngredientStock() {
           setRowSelection({}); // Reset selections on success/cancel
         }}
         ingredientId={activeUpdateId}
+      />
+
+      <IngredientFormModal
+        ingredient={formIngredient}
+        onClose={() => setFormIngredient(null)}
       />
 
       <HistoryModal 

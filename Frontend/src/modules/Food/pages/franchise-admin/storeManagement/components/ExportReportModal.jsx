@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
 import React, { useState } from "react"
 import { X, Download, FileText, Settings, Calendar, CheckSquare, Square } from "lucide-react"
 import { adminAPI } from "@food/api"
@@ -9,7 +10,7 @@ export default function ExportReportModal({ isOpen, onClose, stores = [], onExpo
   const [endDate, setEndDate] = useState("")
   const [selectedStores, setSelectedStores] = useState(["all"])
   const [includeCharts, setIncludeCharts] = useState(true)
-  const [includeInventory, setIncludeInventory] = useState(true)
+  const [includeInventory, setIncludeInventory] = useState(INVENTORY_ENABLED)
   const [includeStaff, setIncludeStaff] = useState(false)
   
   const [exporting, setExporting] = useState(false)
@@ -220,7 +221,7 @@ export default function ExportReportModal({ isOpen, onClose, stores = [], onExpo
                 />
                 Include Analytics Charts
               </label>
-              <label className="flex items-center gap-2 text-xs font-semibold text-slate-655 dark:text-slate-350 cursor-pointer">
+              {INVENTORY_ENABLED && <label className="flex items-center gap-2 text-xs font-semibold text-slate-655 dark:text-slate-350 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={includeInventory}
@@ -228,7 +229,7 @@ export default function ExportReportModal({ isOpen, onClose, stores = [], onExpo
                   className="rounded text-primary focus:ring-primary border-slate-300 w-3.5 h-3.5"
                 />
                 Include Inventory Waste
-              </label>
+              </label>}
               <label className="flex items-center gap-2 text-xs font-semibold text-slate-655 dark:text-slate-350 cursor-pointer">
                 <input
                   type="checkbox"

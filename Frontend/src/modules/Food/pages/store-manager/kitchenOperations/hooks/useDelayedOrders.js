@@ -8,11 +8,6 @@ import apiClient from "@/services/api/axios";
 
 const KITCHEN = "/food/store/kitchen";
 
-const managementStaff = [];
-const emptyChefs = [];
-const emptyStaff = [];
-const packagingStaff = [];
-
 // LocalStorage Keys
 
 
@@ -81,12 +76,8 @@ export function useDelayedOrders(filters = {}) {
   };
 }
 
-// Helper to get staff name by ID
-export function getStaffName(staffId) {
-  const allStaff = [...emptyChefs, ...emptyStaff, ...packagingStaff, ...managementStaff];
-  const found = allStaff.find(s => s._id === staffId);
-  return found ? found.name : "Unassigned";
-}
+// The names of the staff on an order
+export const staffNamesOf = (order) => (order?.assignedStaffList || []).map((s) => s.name).filter(Boolean).join(", ") || "Unassigned";
 
 // Helper to get all staff for reassign
 export function useActiveStaff() {

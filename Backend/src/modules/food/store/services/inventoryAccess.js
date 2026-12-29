@@ -59,8 +59,9 @@ export async function actorName(ctx) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Default ingredient list. No screen creates ingredients, so a store starts with this master list at zero
-// stock ("not counted yet"): the manager enters real counts with Update Stock. Nothing is invented about
+// Default ingredient list. A store starts with this master list at zero
+// stock ("not counted yet"): the manager enters real counts with Update Stock,
+// and adds or edits ingredients on the same screen. Nothing is invented about
 // quantities or prices.
 // ---------------------------------------------------------------------------------------------
 

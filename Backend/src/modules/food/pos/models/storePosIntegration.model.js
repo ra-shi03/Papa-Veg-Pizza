@@ -47,7 +47,8 @@ const storePosIntegrationSchema = new mongoose.Schema(
         accessToken: { type: secretSchema, default: () => ({}) },
         // Our item -> Pet Pooja item, for the order lines (services/posMenu.service.js; key / value format in petpooja.adapter.js)
         itemMap: { type: Map, of: String, default: () => new Map() },
-        // Items Pet Pooja switched off until a set time, and a store closure with a reopening time (released by the outbox sweep)
+        // A store closure with a reopening time (released by the outbox sweep). stockHolds: items switched off until a set time
+        // before Menu Stock (food_store_item_stock) kept that; no longer written.
         stockHolds: {
             type: [{ _id: false, productId: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' }, until: Date }],
             default: [],

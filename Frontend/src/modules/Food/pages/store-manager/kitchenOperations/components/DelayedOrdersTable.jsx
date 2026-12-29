@@ -16,11 +16,7 @@ import {
   ShieldAlert,
   ListCollapse
 } from "lucide-react";
-import { getStaffName } from "../hooks/useDelayedOrders";
-
-const chefs = [];
-const emptyStaff = [];
-const packagingStaff = [];
+import { staffNamesOf } from "../hooks/useDelayedOrders";
 
 export default function DelayedOrdersTable({
   data = [],
@@ -32,13 +28,6 @@ export default function DelayedOrdersTable({
   onOpenResolve
 }) {
   const safeData = Array.isArray(data) ? data : [];
-
-  // Look up staff info
-  const getStaffData = (staffId) => {
-    if (!staffId) return null;
-    const allStaff = [...chefs, ...emptyStaff, ...packagingStaff];
-    return allStaff.find((s) => s._id === staffId);
-  };
 
   const formatTime = (timeStr) => {
     if (!timeStr) return "-";
@@ -105,19 +94,9 @@ export default function DelayedOrdersTable({
         accessorKey: "assigned_staff",
         header: "Assigned Staff",
         cell: (info) => {
-          const staffId = info.getValue();
-          const staffMember = getStaffData(staffId);
-          if (staffMember) {
-            return (
-              <div className="flex items-center gap-1.5">
-                <img
-                  src={staffMember.avatar}
-                  alt={staffMember.name}
-                  className="w-5 h-5 rounded-full object-cover shrink-0 border border-slate-200 dark:border-zinc-800"
-                />
-                <span className="text-[10px] truncate max-w-[90px] font-extrabold">{staffMember.name}</span>
-              </div>
-            );
+          if (info.getValue()) {
+            const names = staffNamesOf(info.row.original);
+            return <span title={names} className="text-[10px] truncate block max-w-[120px] font-extrabold">{names}</span>;
           }
           return (
             <span className="text-slate-400 flex items-center gap-1 text-[10px] font-bold">
@@ -344,7 +323,6 @@ export default function DelayedOrdersTable({
           </div>
         ) : (
           safeData.map((order) => {
-            const staffMember = getStaffData(order.assigned_staff);
             const isCritical = order.delay_duration > 20;
             return (
               <div key={order._id} className="p-4 space-y-3 font-bold">
@@ -388,7 +366,7 @@ export default function DelayedOrdersTable({
                   <div>
                     <span className="text-slate-400 block uppercase text-[8px]">Assigned Staff</span>
                     <span className="font-extrabold text-slate-800 dark:text-zinc-200 truncate block max-w-[100px]">
-                      {staffMember ? staffMember.name : "Unassigned"}
+                      {staffNamesOf(order)}
                     </span>
                   </div>
                   <div>

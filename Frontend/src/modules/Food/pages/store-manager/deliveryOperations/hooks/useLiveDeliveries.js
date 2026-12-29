@@ -39,6 +39,7 @@ export default function useLiveDeliveries(filters = {}) {
       }
 
       return list;
-    }
+    },
+    refetchInterval: 30000   // a rider locked out of the OTP shows without a manual refresh
   });
 }

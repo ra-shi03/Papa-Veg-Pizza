@@ -73,7 +73,7 @@ export async function getMenuByRestaurantId(id, config = {}) {
     if (!sections.has(key)) sections.set(key, { id: key, name: cat.label || cat.name || "Menu", items: [], subsections: [] });
     sections.get(key).items.push({
       id: p._id, _id: p._id, name: p.name, description: p.shortDescription || p.description || "", image: p.image || "",
-      price: p.price, originalPrice: p.originalPrice || undefined, foodType: FOOD_TYPE[p.vegType] || "Veg", isAvailable: true,
+      price: p.price, originalPrice: p.originalPrice || undefined, foodType: FOOD_TYPE[p.vegType] || "Veg", isAvailable: p.inStock !== false,
       approvalStatus: "approved", category: cat.label || cat.name || "Menu",
       variants: (p.sizes || []).map((s, i) => ({ id: String(s._id || `${p._id}-${i}`), name: s.size, price: s.price })),
     });

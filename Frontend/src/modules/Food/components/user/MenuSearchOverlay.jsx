@@ -1135,7 +1135,7 @@ const getImageForAddon = (name, type, existingImage) => {
                             <img
                               src={item.image}
                               alt={item.title}
-                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                              className={`w-full h-full object-cover group-hover:scale-105 transition-transform duration-300 ${item.inStock === false ? 'grayscale opacity-60' : ''}`}
                               loading="lazy"
                             />
                           ) : (
@@ -1206,9 +1206,10 @@ const getImageForAddon = (name, type, existingImage) => {
                                   onOpenCustomize(item);
                                 }
                               }}
-                              className="px-5 py-1.5 rounded-lg bg-[#EE3A43] hover:bg-[#d92d36] text-white font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer"
+                              disabled={item.inStock === false}
+                              className="px-5 py-1.5 rounded-lg bg-[#EE3A43] hover:bg-[#d92d36] text-white font-bold text-xs sm:text-sm shadow-xs active:scale-95 transition-all cursor-pointer disabled:bg-zinc-400 disabled:px-3 disabled:cursor-not-allowed"
                             >
-                              Add +
+                              {item.inStock === false ? 'Out of stock' : 'Add +'}
                             </button>
                           </div>
                         </div>

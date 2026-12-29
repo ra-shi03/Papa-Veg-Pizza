@@ -114,7 +114,7 @@ export function getSectionGradient(section, isDarkMode) {
   return isDarkMode ? preset.dark : preset.light;
 }
 
-export function ShowcaseSections({ onAddToCart, triggerToast, isDarkMode }) {
+export function ShowcaseSections({ onAddToCart, triggerToast, isDarkMode, outOfStockIds }) {
   const [sections, setSections] = useState(() => {
     try {
       const stored = localStorage.getItem('pvp_showcase_sections');
@@ -269,6 +269,7 @@ export function ShowcaseSections({ onAddToCart, triggerToast, isDarkMode }) {
                 const hasDiscount = Boolean(product.originalPrice && Number(product.originalPrice) > Number(product.price));
                 const saveAmount = hasDiscount ? (Number(product.originalPrice) - Number(product.price)) : 0;
                 const toppingsLine = product.customDescription || product.description || '';
+                const isOut = Boolean(outOfStockIds?.has(String(product.productId || product._id)));
 
                 return (
                   <div
@@ -280,7 +281,7 @@ export function ShowcaseSections({ onAddToCart, triggerToast, isDarkMode }) {
                     {/* Full-bleed Product Image covering entire card (Matching Menu Page) */}
                     {product.image && (
                       <img
-                        className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${isOut ? 'grayscale opacity-60' : ''}`}
                         alt={product.title}
                         src={product.image}
                         loading="lazy"
@@ -354,10 +355,11 @@ export function ShowcaseSections({ onAddToCart, triggerToast, isDarkMode }) {
                             e.stopPropagation();
                             handleActionClick(product);
                           }}
-                          className="shrink-0 h-9 sm:h-10 px-4 sm:px-5 bg-[var(--accent-red,#EE3A43)] hover:opacity-95 active:scale-95 text-white font-semibold text-xs sm:text-sm rounded-xl transition-all shadow-lg shadow-[var(--accent-red,#EE3A43)]/30 cursor-pointer flex items-center gap-1.5 select-none font-['Poppins',sans-serif] border-0"
+                          disabled={isOut}
+                          className="disabled:bg-zinc-500 disabled:shadow-none disabled:cursor-not-allowed shrink-0 h-9 sm:h-10 px-4 sm:px-5 bg-[var(--accent-red,#EE3A43)] hover:opacity-95 active:scale-95 text-white font-semibold text-xs sm:text-sm rounded-xl transition-all shadow-lg shadow-[var(--accent-red,#EE3A43)]/30 cursor-pointer flex items-center gap-1.5 select-none font-['Poppins',sans-serif] border-0"
                         >
-                          <span>{toTitleCase(product.buttonText || 'Add')}</span>
-                          <span className="text-base leading-none font-semibold">+</span>
+                          <span>{isOut ? 'Out of stock' : toTitleCase(product.buttonText || 'Add')}</span>
+                          {!isOut && <span className="text-base leading-none font-semibold">+</span>}
                         </button>
                       </div>
                     </div>

@@ -7,10 +7,16 @@ import { adminClient } from "@/services/api/axios"
 // in Pet Pooja updates the order here by itself. The buttons on this screen keep working (for when Pet Pooja is down).
 export default function PetPoojaModeBanner() {
   const [on, setOn] = useState(false)
+  const [notSent, setNotSent] = useState(0)
   useEffect(() => {
     let alive = true
     adminClient.get("/food/store/pos/petpooja")
-      .then((res) => { if (alive) setOn(!!res?.data?.data?.runsOrdersInPos) })
+      .then((res) => {
+        if (!alive) return
+        const d = res?.data?.data
+        setOn(!!d?.runsOrdersInPos)
+        setNotSent(d?.stats?.ordersNotSent || 0)
+      })
       .catch(() => {})
     return () => { alive = false }
   }, [])
@@ -21,6 +27,11 @@ export default function PetPoojaModeBanner() {
       <span>
         This store runs its orders in Pet Pooja. Accept, mark food ready or cancel there and this list updates by itself; riders are still assigned here.
         You can also act from this screen if Pet Pooja is down. <Link to="/store-operations/integrations/petpooja" className="underline">Pet Pooja settings</Link>
+        {notSent > 0 && (
+          <Link to="/store-operations/integrations/petpooja/links#not-sent" className="block mt-1 font-bold text-rose-600 dark:text-rose-400 underline">
+            {notSent} {notSent === 1 ? "order update" : "order updates"} did not reach Pet Pooja: see why and send again
+          </Link>
+        )}
       </span>
     </div>
   )

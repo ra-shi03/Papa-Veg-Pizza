@@ -10,7 +10,7 @@ const stockTransactionSchema = new mongoose.Schema(
         previousStock: { type: Number, required: true, min: 0 },
         newStock: { type: Number, required: true, min: 0 },
         reason: { type: String, default: '', trim: true, maxlength: 600 },
-        source: { type: String, enum: ['manual', 'waste', 'stock_request', 'transfer'], default: 'manual' },
+        source: { type: String, enum: ['manual', 'waste', 'stock_request', 'transfer', 'order'], default: 'manual' },
         createdBy: { type: String, default: '', trim: true },
         createdById: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null }
     },

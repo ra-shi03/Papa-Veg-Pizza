@@ -16,14 +16,13 @@ import { useOutletContext } from "react-router-dom";
 
 export default function OrderCard({
   order,
-  chefs = [],
   onAccept,
-  onOpenAssignChef,
+  onOpenAssignStaff,
   onOpenRejectItem,
   onOpenDetails,
   onMarkPreparing
 }) {
-  // Accepting, starting prep, assigning a chef and rejecting an item are for the store manager (the server
+  // Accepting, starting prep, assigning staff and rejecting an item are for the store manager (the server
   // refuses everyone else); kitchen staff only look at the card.
   const { role } = useOutletContext() || {};
   const canManage = !role || role === "store_manager";
@@ -51,8 +50,9 @@ export default function OrderCard({
     }
   };
 
-  // Get assigned chef's data
-  const assignedChef = chefs.find((c) => c._id === order.assigned_chef);
+  // The staff the manager put on this order
+  const staff = order.assignedStaffList || [];
+  const staffNames = staff.map((s) => s.name).filter(Boolean).join(", ");
 
   // Format date helper
   const formatTime = (dateStr) => {
@@ -138,20 +138,14 @@ export default function OrderCard({
         </Tooltip>
       )}
 
-      {/* Assigned Chef Row */}
+      {/* Assigned Staff Row */}
       <div className="flex items-center justify-between pt-1 border-t border-slate-50 dark:border-zinc-850">
         <div className="flex items-center gap-1.5">
-          {assignedChef ? (
-            <>
-              <img
-                src={assignedChef.avatar}
-                alt={assignedChef.name}
-                className="w-5 h-5 rounded-full object-cover border border-slate-200 dark:border-zinc-850"
-              />
-              <span className="text-[9px] font-extrabold text-slate-700 dark:text-zinc-350">
-                {assignedChef.name.split(" ").slice(-1)[0]}
-              </span>
-            </>
+          {staff.length ? (
+            <span title={staffNames} className="text-[9px] font-extrabold text-slate-700 dark:text-zinc-350 flex items-center gap-1 min-w-0">
+              <UserCheck size={10} className="shrink-0" />
+              <span className="truncate max-w-[110px]">{staffNames}</span>
+            </span>
           ) : (
             <span className="text-[9px] font-bold text-slate-400 dark:text-zinc-550 flex items-center gap-1">
               <UserCheck size={10} />
@@ -162,10 +156,10 @@ export default function OrderCard({
 
         {canManage && order.status !== "confirmed" && (
           <button
-            onClick={() => onOpenAssignChef(order)}
+            onClick={() => onOpenAssignStaff(order)}
             className="text-[9px] font-black text-[var(--secondary)] hover:text-[var(--sa-secondary-hover)] cursor-pointer"
           >
-            {assignedChef ? "Change Chef" : "+ Assign Chef"}
+            {staff.length ? "Change Staff" : "+ Assign Staff"}
           </button>
         )}
       </div>

@@ -287,7 +287,9 @@ const kitchenSchema = new mongoose.Schema(
         estimatedPrepMinutes: { type: Number, default: 0, min: 0 },
         acceptedAt: { type: Date, default: null },
         expectedReadyAt: { type: Date, default: null },
-        readyAt: { type: Date, default: null }
+        readyAt: { type: Date, default: null },
+        // When this order's ingredients were taken off the store's stock (store/services/stockUsage.service.js), once
+        stockUsedAt: { type: Date, default: null }
     },
     { _id: false }
 );

@@ -121,6 +121,9 @@ export function CartItemRow({ item, index, ui, onQty, onRemove }) {
           <p className="text-[11px] mt-0.5 capitalize font-medium whitespace-nowrap overflow-hidden text-ellipsis" style={{ color: ui.muted }}>
             {variantLine}
           </p>
+          {item.outOfStock && (
+            <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white bg-zinc-500">Out of stock</span>
+          )}
           {item.isLimitedOffer && (
             <span className="inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold text-white" style={{ backgroundColor: "#1b8a3a" }}>
               LIMITED TIME OFFER

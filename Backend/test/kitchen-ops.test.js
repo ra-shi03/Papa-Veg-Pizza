@@ -1,9 +1,9 @@
-// Kitchen operations (queue, preparation board, pizza / baking / packaging stations, ovens, issues, delayed orders)
+// Kitchen operations (queue, item rejection, delayed orders; the pizza / baking / packaging stations are removed)
 // and the My Tasks ingredient request + quality check, driven through the real order flow.
 //
 // Who may do what, always decided from the token (there is no kitchen supervisor any more, and kitchen staff have no login:
 // docs/kitchen-staff-removal.md):
-//   store manager  -> everything in their store, for the staff record on each station (who holds it is still recorded)
+//   store manager  -> everything in their store, for the staff they put on each order
 //   an old kitchen staff token -> refused (403) everywhere
 //   other store, other franchise, customers -> nothing
 // Anything outside a caller's reach answers 404 (existence not revealed) or 403 (visible but not theirs).
@@ -30,32 +30,26 @@ const newOrder = async (f, items) => {
     return { id: String(r.insertedId), ref };
 };
 const accept = (f, order) => fx.call('PATCH', `/v1/food/store/orders/${order.id}/accept`, f.managerToken, { estimatedPreparationTime: 15, priority: 'urgent' });
-const assign = (token, order, staff, slot) => fx.call('PATCH', `/v1/food/store/orders/${order.id}/assign-staff`, token, { staffId: staff.id, role: slot });
+const assign = (token, order, staff) => fx.call('PATCH', `/v1/food/store/orders/${order.id}/assign-staff`, token, { staffIds: staff.map((s) => s.id) });
 const dbOrder = (o) => fx.models.FoodOrder.findById(o.id).lean();
 
-/** An order accepted by A's manager, with chef / baker / packer assigned by the manager. */
+/** An order accepted by A's manager, with chef, baker and packer put on it (one kind of staff, in that order). */
 const kitchenOrder = async (items) => {
     const o = await newOrder(A, items);
     assert.equal((await accept(A, o)).status, 200);
-    for (const [who, slot] of [[chef, 'pizza_chef'], [baker, 'baking_chef'], [packer, 'packaging_staff']]) assert.equal((await assign(A.managerToken, o, who, slot)).status, 200);
+    assert.equal((await assign(A.managerToken, o, [chef, baker, packer])).status, 200);
     return o;
 };
-const board = async (who) => (await fx.call('GET', `${K}/preparation-board`, who.token)).body.data;
-const itemsOf = async (o, who = { token: A.managerToken }) => (await board(who)).filter((i) => i.orderNumber === o.ref);
+/** The cards of an order (made the first time a kitchen screen loads it), not the rejected ones. */
+const itemsOf = async (o) => {
+    assert.equal((await get({ token: A.managerToken }, '/queue')).status, 200);
+    const rows = await mongoose.connection.collection('food_kitchen_items').find({ orderId: new mongoose.Types.ObjectId(o.id), rejected: { $ne: true } }).sort({ index: 1 }).toArray();
+    return rows.map((r) => ({ ...r, _id: String(r._id) }));
+};
 const put = (who, path, body) => fx.call('PUT', `${K}${path}`, who.token, body);
 const post = (who, path, body) => fx.call('POST', `${K}${path}`, who.token, body);
 const get = (who, path) => fx.call('GET', `${K}${path}`, who.token);
 const mgr = { token: null };
-
-/** Takes a fresh order's pizza to "ready for baking" and returns it. */
-const readyForBaking = async () => {
-    const o = await kitchenOrder();
-    const [it] = await itemsOf(o);
-    assert.equal((await put(mgrA, '/pizza-station/start', { orderItemId: it._id })).status, 200);
-    assert.equal((await put(mgrA, '/pizza-station/complete', { orderItemId: it._id })).status, 200);
-    return { o, id: it._id };
-};
-const ovenId = async (n = 0) => (await get({ token: A.managerToken }, '/ovens')).body.data[n]._id;
 
 before(async () => {
     fx = await createFixture(); A = fx.F.A; B = fx.F.B; mgr.token = A.managerToken;
@@ -68,7 +62,7 @@ before(async () => {
 });
 after(async () => { await fx?.teardown(); });
 
-const READS = ['/queue', '/preparation-board', '/pizza-station', '/baking-station', '/ovens', '/kitchen-issues', '/packaging', '/delayed-orders', '/inventory-requests', '/quality-checks'];
+const READS = ['/queue', '/delayed-orders', '/inventory-requests', '/quality-checks'];
 
 describe('authentication and roles', () => {
     for (const path of READS) {
@@ -77,13 +71,18 @@ describe('authentication and roles', () => {
             for (const token of [A.customerToken, A.adminToken, fx.SA]) assert.equal((await fx.call('GET', `${K}${path}`, token)).status, 403, path);
         });
     }
-    test('every station read works for the manager; an old kitchen staff token gets 403 (never a 500)', async () => {
+    test('the pizza, baking and packaging station routes are gone (404)', async () => {
+        const id = '000000000000000000000001';
+        for (const path of ['/preparation-board', '/prep-times', '/pizza-station', '/baking-station', '/ovens', '/kitchen-issues', '/packaging']) assert.equal((await get(mgrA, path)).status, 404, path);
+        for (const path of [`/orders/${id}/assign-chef`, `/orders/${id}/ready`, `/order-item/${id}/stage`, '/pizza-station/start', '/baking/start', '/packaging/start']) assert.equal((await put(mgrA, path, {})).status, 404, path);
+    });
+    test('every kitchen read works for the manager; an old kitchen staff token gets 403 (never a 500)', async () => {
         for (const path of READS) {
             assert.equal((await get(mgrA, path)).status, 200, path);
             assert.equal((await get(chef, path)).status, 403, path);
         }
     });
-    test('delayed orders: the manager and kitchen staff (staff only see the orders where they hold a station)', async () => {
+    test('delayed orders: the manager and kitchen staff (an old staff token is refused above)', async () => {
         assert.equal((await get(mgrA, '/delayed-orders')).status, 200);
         assert.equal((await get(mgrA, '/delayed-orders')).status, 200);
     });
@@ -130,13 +129,17 @@ describe('kitchen queue', () => {
         assert.equal(res.body.data.status, 'queued');
         assert.equal((await put(mgrA, `/orders/${o.id}/accept`, {})).status, 400);
     });
-    test('assign chef: staff without a station 404, staff on the order 403, the manager 200; someone from another store 400', async () => {
-        assert.equal((await put(chef2, `/orders/${o.id}/assign-chef`, { chefId: chef.id })).status, 403);
-        assert.equal((await put(mgrA, `/orders/${o.id}/assign-chef`, { chefId: bStaff.id })).status, 400);
-        const res = await put(mgrA, `/orders/${o.id}/assign-chef`, { chefId: chef.id });
-        assert.equal(res.status, 200, JSON.stringify(res.body));
-        assert.equal(res.body.data.assigned_chef, chef.id);
-        assert.equal((await put(chef, `/orders/${o.id}/assign-chef`, { chefId: chef2.id })).status, 403);
+    test('staff put on the order show on the queue by name, and the staff filters follow', async () => {
+        const has = async (qs) => (await get(mgrA, `/queue?${qs}`)).body.data.orders.some((x) => x.orderNumber === o.ref);
+        assert.equal(await has('assignedChef=Unassigned'), true);
+        assert.equal((await assign(mgrA.token, o, [chef, chef2])).status, 200);
+        const q = await queueOf(mgrA);
+        assert.equal(q.assigned_chef, chef.id);
+        assert.deepEqual(q.assignedStaffList.map((s) => s.name), [chef.name, chef2.name]);
+        assert.equal(await has('assignedChef=Unassigned'), false);
+        assert.equal(await has('unassigned=true'), false);
+        for (const who of [chef, chef2]) assert.equal(await has(`assignedChef=${who.id}`), true, 'anyone on the order');
+        assert.equal(await has(`assignedChef=${baker.id}`), false);
     });
     test('the order moves to "preparing" through the existing stage flow and the queue follows', async () => {
         const res = await fx.call('PATCH', `/v1/food/store/orders/${o.id}/stage`, mgrA.token, { stage: 'preparing' });
@@ -167,273 +170,12 @@ describe('rejecting items from the queue', () => {
         const foreign = (await itemsOf(other))[0]._id;
         assert.equal((await reject(mgrA, { itemIds: [foreign] })).status, 400);
     });
-    test('the manager rejects one item; it is flagged and drops off the stations', async () => {
+    test('the manager rejects one item; it is flagged and is no longer counted as a card to make', async () => {
         const res = await reject(mgrA, { itemIds: [ids[1]], notifyCustomer: true });
         assert.equal(res.status, 200, JSON.stringify(res.body));
         const q = (await get(mgrA, '/queue')).body.data.orders.find((x) => x.orderNumber === o.ref);
         assert.equal(q.items.find((i) => i.orderItemId === ids[1]).rejected, true);
-        assert.equal((await itemsOf(o, { token: A.managerToken })).some((i) => i._id === ids[1]), false);
-    });
-});
-
-describe('preparation board and pizza station', () => {
-    let o; let id;
-    before(async () => { o = await kitchenOrder(); id = (await itemsOf(o))[0]._id; });
-
-    test('each pizza is visible to its own store\'s manager only', async () => {
-        const seen = async (who) => (await itemsOf(o, who)).length;
-        assert.equal(await seen({ token: A.managerToken }), 1);
-        assert.equal(await seen({ token: B.managerToken }), 0);
-    });
-    test('the row has the shape the board renders', async () => {
-        const [it] = await itemsOf(o);
-        assert.equal(it.current_stage, 'assigned');
-        assert.equal(it.assigned_chef, chef.id);
-        assert.equal(it.priority, 'EXPRESS');
-        assert.equal(it.paused, false);
-        assert.equal(it.size, 'Medium');
-    });
-    test('moving a stage: someone else\'s station 403, other store 404, unknown id 404', async () => {
-        assert.equal((await put(chef2, `/order-item/${id}/stage`, { stage: 'dough_prep' })).status, 403, 'staff with no link to the order');
-        assert.equal((await put(baker, `/order-item/${id}/stage`, { stage: 'dough_prep' })).status, 403, 'baker is on the order but not this station');
-        assert.equal((await put(bStaff, `/order-item/${id}/stage`, { stage: 'dough_prep' })).status, 403);
-        assert.equal((await put({ token: B.managerToken }, `/order-item/${id}/stage`, { stage: 'dough_prep' })).status, 404);
-        assert.equal((await put(chef, `/order-item/000000000000000000000001/stage`, { stage: 'dough_prep' })).status, 403);
-        assert.equal((await put(chef, `/order-item/not-an-id/stage`, { stage: 'dough_prep' })).status, 403);
-    });
-    test('the chef moves it forward; backwards, invalid and baking stages are refused', async () => {
-        assert.equal((await put(mgrA, `/order-item/${id}/stage`, { stage: 'sauce' })).status, 200);
-        assert.equal((await put(mgrA, `/order-item/${id}/stage`, { stage: 'dough_prep' })).status, 400, 'backwards');
-        assert.equal((await put(mgrA, `/order-item/${id}/stage`, { stage: 'baking' })).status, 400, 'baking is not a prep stage');
-        assert.equal((await put(mgrA, `/order-item/${id}/stage`, { stage: 'nonsense' })).status, 400);
-        assert.equal((await itemsOf(o))[0].current_stage, 'sauce');
-    });
-    test('the order itself moves to "preparing" when its first pizza starts', async () => {
-        const doc = await dbOrder(o);
-        assert.equal(doc.orderStatus, 'preparing');
-        assert.equal(doc.kitchen.stage, 'preparing');
-    });
-    test('pause needs a reason; pressing pause again resumes; a paused pizza cannot move', async () => {
-        assert.equal((await put(mgrA, `/order-item/${id}/pause`, {})).status, 400);
-        const p = await put(mgrA, `/order-item/${id}/pause`, { reason: 'Waiting for sauce', notes: '5 min' });
-        assert.equal(p.status, 200);
-        assert.equal(p.body.data.paused, true);
-        assert.equal((await put(mgrA, `/order-item/${id}/stage`, { stage: 'toppings' })).status, 400);
-        const r = await put(mgrA, `/order-item/${id}/pause`, {});
-        assert.equal(r.body.data.paused, false);
-    });
-    test('reassign: only the manager; the new chef must be kitchen staff of this store', async () => {
-        assert.equal((await put(chef, `/order-item/${id}/reassign`, { chefId: chef2.id })).status, 403, 'an old kitchen staff token');
-        assert.equal((await put(mgrA, `/order-item/${id}/reassign`, { chefId: A.managerUserId })).status, 400, 'not kitchen staff');
-        assert.equal((await put(mgrA, `/order-item/${id}/reassign`, { chefId: bStaff.id })).status, 400);
-        assert.equal((await put(mgrA, `/order-item/${id}/reassign`, { chefId: 'junk' })).status, 400);
-        const res = await put(mgrA, `/order-item/${id}/reassign`, { chefId: chef2.id });
-        assert.equal(res.status, 200, JSON.stringify(res.body));
-        assert.equal((await itemsOf(o)).find((i) => i._id === id).assigned_chef, chef2.id, 'the card now names the new chef');
-    });
-
-    describe('pizza station', () => {
-        let o2; let id2;
-        before(async () => { o2 = await kitchenOrder(); id2 = (await itemsOf(o2))[0]._id; });
-        const station = async (who) => (await get(who, '/pizza-station')).body.data.find((i) => i._id === id2);
-
-        test('shape and visibility', async () => {
-            const row = await station(mgrA);
-            assert.equal(row.assembly_status, 'assigned');
-            assert.ok(row.pizzaId.startsWith('PIZ-'));
-            assert.equal(row.assigned_chef, chef.id, 'the card names the chef on the station');
-            assert.equal(await station({ token: B.managerToken }), undefined);
-        });
-        test('complete before start is refused; start, pause (reason required), resume, complete', async () => {
-            assert.equal((await put(mgrA, '/pizza-station/complete', { orderItemId: id2 })).status, 400);
-            assert.equal((await put(chef2, '/pizza-station/start', { orderItemId: id2 })).status, 403);
-            assert.equal((await put(baker, '/pizza-station/start', { orderItemId: id2 })).status, 403);
-            const s = await put(mgrA, '/pizza-station/start', { orderItemId: id2 });
-            assert.equal(s.body.data.assembly_status, 'assembly_started');
-            assert.equal((await put(mgrA, '/pizza-station/start', { orderItemId: id2 })).status, 400, 'already started');
-            assert.equal((await put(mgrA, '/pizza-station/pause', { orderItemId: id2 })).status, 400, 'reason needed');
-            assert.equal((await put(mgrA, '/pizza-station/pause', { orderItemId: id2, reason: 'Phone call' })).body.data.assembly_status, 'assembly_paused');
-            assert.equal((await put(mgrA, '/pizza-station/complete', { orderItemId: id2 })).status, 400, 'paused');
-            assert.equal((await put(mgrA, '/pizza-station/start', { orderItemId: id2 })).body.data.assembly_status, 'assembly_started', 'start resumes');
-            const c = await put(mgrA, '/pizza-station/complete', { orderItemId: id2, notes: 'ok' });
-            assert.equal(c.body.data.assembly_status, 'assembly_completed');
-            assert.equal((await put(mgrA, '/pizza-station/complete', { orderItemId: id2 })).status, 400, 'twice');
-        });
-    });
-});
-
-describe('baking station and ovens', () => {
-    test('ovens are created for the store on first use and are the store\'s own', async () => {
-        const mine = (await get({ token: A.managerToken }, '/ovens')).body.data;
-        assert.equal(mine.length, 5);
-        assert.deepEqual(mine.map((x) => x.status), Array(5).fill('available'));
-        const theirs = (await get({ token: B.managerToken }, '/ovens')).body.data;
-        assert.equal(theirs.length, 5);
-        assert.equal(mine.some((m) => theirs.some((t) => t._id === m._id)), false);
-    });
-
-    test('a pizza appears in baking only once assembly is complete, for its store only', async () => {
-        const o = await kitchenOrder();
-        const [it] = await itemsOf(o);
-        const inBaking = async (who) => (await get(who, '/baking-station')).body.data.some((x) => x._id === it._id);
-        assert.equal(await inBaking({ token: A.managerToken }), false);
-        await put(mgrA, '/pizza-station/start', { orderItemId: it._id });
-        await put(mgrA, '/pizza-station/complete', { orderItemId: it._id });
-        assert.equal(await inBaking({ token: A.managerToken }), true);
-        assert.equal(await inBaking({ token: B.managerToken }), false);
-    });
-
-    test('start baking: needs an oven in this store, a free oven, and the right person', async () => {
-        const { id } = await readyForBaking();
-        const oven = await ovenId(0);
-        const bOven = (await get({ token: B.managerToken }, '/ovens')).body.data[0]._id;
-        assert.equal((await put(chef, '/baking/start', { orderItemId: id, ovenId: oven })).status, 403, 'the chef is not the baker');
-        assert.equal((await put(chef2, '/baking/start', { orderItemId: id, ovenId: oven })).status, 403);
-        assert.equal((await put(bStaff, '/baking/start', { orderItemId: id, ovenId: oven })).status, 403);
-        assert.equal((await put(mgrA, '/baking/start', { orderItemId: id, ovenId: bOven })).status, 400, 'oven of another store');
-        assert.equal((await put(mgrA, '/baking/start', { orderItemId: id })).status, 400, 'no oven');
-        const res = await put(mgrA, '/baking/start', { orderItemId: id, ovenId: oven, temperature: 260, expectedDuration: 9, remarks: 'crisp' });
-        assert.equal(res.status, 200, JSON.stringify(res.body));
-        assert.equal(res.body.data.baking_status, 'baking_started');
-        assert.equal(res.body.data.assigned_oven, oven);
-        assert.equal(res.body.data.temperature, 260);
-        const busy = (await get({ token: A.managerToken }, '/ovens')).body.data.find((x) => x._id === oven);
-        assert.equal(busy.status, 'busy');
-        assert.ok(busy.current_pizza);
-        assert.equal((await put(mgrA, '/baking/start', { orderItemId: id, ovenId: oven })).status, 400, 'already baking');
-        assert.equal((await put(mgrA, '/baking/complete', { orderItemId: id })).status, 200, 'free the oven for the next test');
-    });
-
-    test('an oven in use cannot take a second pizza; move-oven, pause / resume and complete', async () => {
-        const a = await readyForBaking();
-        const b = await readyForBaking();
-        const [o0, o1] = [await ovenId(1), await ovenId(2)];
-        assert.equal((await put(mgrA, '/baking/start', { orderItemId: a.id, ovenId: o0 })).status, 200);
-        assert.equal((await put(mgrA, '/baking/start', { orderItemId: b.id, ovenId: o0 })).status, 400, 'oven busy');
-        assert.equal((await put(mgrA, '/baking/move-oven', { orderItemId: a.id, newOvenId: o0 })).status, 400, 'same busy oven');
-        assert.equal((await put(chef, '/baking/move-oven', { orderItemId: a.id, newOvenId: o1 })).status, 403);
-        const moved = await put(mgrA, '/baking/move-oven', { orderItemId: a.id, newOvenId: o1, remarks: 'hot spot' });
-        assert.equal(moved.body.data.assigned_oven, o1);
-        assert.equal((await put(mgrA, '/baking/pause', { orderItemId: a.id })).status, 400, 'reason needed');
-        assert.equal((await put(mgrA, '/baking/pause', { orderItemId: a.id, reason: 'Power cut' })).body.data.baking_status, 'baking_paused');
-        assert.equal((await put(mgrA, '/baking/complete', { orderItemId: a.id })).status, 400, 'paused');
-        assert.equal((await put(mgrA, '/baking/start', { orderItemId: a.id })).body.data.baking_status, 'baking_started', 'start resumes');
-        const done = await put(mgrA, '/baking/complete', { orderItemId: a.id, remarks: 'perfect' });
-        assert.equal(done.body.data.baking_status, 'baking_completed');
-        assert.equal((await get({ token: A.managerToken }, '/ovens')).body.data.find((x) => x._id === o1).status, 'available', 'oven is free again');
-        assert.equal((await put(mgrA, '/baking/complete', { orderItemId: a.id })).status, 400, 'twice');
-    });
-
-    test('when every pizza of an order is baked, the order moves to packaging', async () => {
-        const { o, id } = await readyForBaking();
-        assert.equal((await dbOrder(o)).kitchen.stage, 'baking');
-        await put(mgrA, '/baking/start', { orderItemId: id, ovenId: await ovenId(3) });
-        await put(mgrA, '/baking/complete', { orderItemId: id });
-        const doc = await dbOrder(o);
-        assert.equal(doc.kitchen.stage, 'packaging');
-        assert.equal(doc.kitchen.packaging.status, 'ready_for_packaging');
-        assert.ok((await get(mgrA, '/packaging')).body.data.some((x) => x.orderNumber === o.ref));
-    });
-
-    test('a two-pizza order only reaches packaging when both are baked', async () => {
-        const o = await kitchenOrder([{ itemId: 'a', name: 'Margherita', quantity: 1, price: 200 }, { itemId: 'b', name: 'Farmhouse', quantity: 1, price: 250 }]);
-        const [p1, p2] = await itemsOf(o);
-        for (const [n, p] of [[0, p1], [1, p2]]) {
-            await put(mgrA, '/pizza-station/start', { orderItemId: p._id });
-            await put(mgrA, '/pizza-station/complete', { orderItemId: p._id });
-            await put(mgrA, '/baking/start', { orderItemId: p._id, ovenId: await ovenId(n) });
-        }
-        await put(mgrA, '/baking/complete', { orderItemId: p1._id });
-        assert.equal((await dbOrder(o)).kitchen.stage, 'baking');
-        await put(mgrA, '/baking/complete', { orderItemId: p2._id });
-        assert.equal((await dbOrder(o)).kitchen.stage, 'packaging');
-    });
-});
-
-describe('kitchen issues', () => {
-    let o; let it;
-    before(async () => { o = await kitchenOrder(); it = (await itemsOf(o))[0]; });
-
-    test('the manager reports an issue on a pizza of the store; old staff tokens cannot', async () => {
-        assert.equal((await post(mgrA, '/kitchen-issues', {})).status, 400, 'type required');
-        assert.equal((await post(chef2, '/kitchen-issues', { orderItemId: it._id, issueType: 'Overcooked' })).status, 403);
-        assert.equal((await post(bStaff, '/kitchen-issues', { orderItemId: it._id, issueType: 'Overcooked' })).status, 403);
-        const res = await post(mgrA, '/kitchen-issues', { orderItemId: it._id, issueType: 'Wrong topping', severity: 'High', remarks: 'olives', image: 'https://evil.example/x.png', notifyManager: true });
-        assert.equal(res.status, 201, JSON.stringify(res.body));
-        assert.equal(res.body.data.severity, 'High');
-        assert.equal(res.body.data.image, '', 'only our own Cloudinary images are kept');
-        assert.equal(res.body.data.orderItemId, it._id);
-    });
-    test('"notify the manager" is kept on the issue; the manager who reported it is not told about their own report', async () => {
-        const issue = (await get(mgrA, '/kitchen-issues')).body.data.find((i) => i.issueType === 'Wrong topping');
-        assert.equal(issue.notifyManager, true);
-        const notes = (await fx.call('GET', '/v1/tasks/notifications', A.managerToken)).body.data;
-        assert.equal(notes.some((n) => /Kitchen issue: Wrong topping/.test(n.title)), false);
-    });
-    test('visibility: the manager sees the store\'s issues; another store none', async () => {
-        const has = async (who) => (await get(who, '/kitchen-issues')).body.data.some((i) => i.issueType === 'Wrong topping');
-        assert.equal(await has({ token: A.managerToken }), true);
-        assert.equal(await has({ token: B.managerToken }), false);
-    });
-});
-
-describe('packaging station', () => {
-    let o;
-    before(async () => {
-        const r = await readyForBaking();
-        o = r.o;
-        await put(mgrA, '/baking/start', { orderItemId: r.id, ovenId: await ovenId(4) });
-        await put(mgrA, '/baking/complete', { orderItemId: r.id });
-    });
-    const row = async (who) => (await get(who, '/packaging')).body.data.find((x) => x.orderNumber === o.ref);
-    const allChecked = { pizzaCountVerified: true, saucesIncluded: true, cutleryIncluded: true, billAttached: true, qualityVerified: true, packagingSealed: true, notes: 'double sauce' };
-
-    test('only the store\'s manager sees it', async () => {
-        const r = await row({ token: A.managerToken });
-        assert.equal(r.packaging_status, 'ready_for_packaging');
-        assert.equal(r.deliveryType, 'Delivery');
-        assert.ok(r.customer.deliveryAddress);
-        assert.equal(await row({ token: B.managerToken }), undefined);
-    });
-    test('steps in the wrong order are refused', async () => {
-        assert.equal((await post(mgrA, '/packaging/checklist', { orderId: o.id, ...allChecked })).status, 400, 'checklist before start');
-        assert.equal((await put(mgrA, '/packaging/seal', { orderId: o.id })).status, 400, 'seal before checklist');
-        assert.equal((await put(mgrA, `/orders/${o.id}/ready`, {})).status, 400, 'ready before seal');
-    });
-    test('only the packer / manager may start: other staff 403, others 404', async () => {
-        assert.equal((await put(chef, '/packaging/start', { orderId: o.id })).status, 403, 'on the order but not at packaging');
-        assert.equal((await put(chef2, '/packaging/start', { orderId: o.id })).status, 403, 'not on the order');
-        assert.equal((await put(bStaff, '/packaging/start', { orderId: o.id })).status, 403);
-        assert.equal((await put({ token: B.managerToken }, '/packaging/start', { orderId: o.id })).status, 404);
-        const res = await put(mgrA, '/packaging/start', { orderId: o.id });
-        assert.equal(res.status, 200, JSON.stringify(res.body));
-        assert.equal(res.body.data.packaging_status, 'packaging_started');
-        assert.equal(res.body.data.assigned_staff, packer.id);
-        assert.equal((await put(mgrA, '/packaging/start', { orderId: o.id })).status, 400, 'twice');
-    });
-    test('every checklist item must be ticked', async () => {
-        for (const missing of Object.keys(allChecked).filter((k) => k !== 'notes')) {
-            assert.equal((await post(mgrA, '/packaging/checklist', { orderId: o.id, ...allChecked, [missing]: false })).status, 400, missing);
-        }
-        const res = await post(mgrA, '/packaging/checklist', { orderId: o.id, ...allChecked });
-        assert.equal(res.body.data.packaging_status, 'quality_checked');
-    });
-    test('seal, then ready: the order becomes ready for pickup', async () => {
-        assert.equal((await put(chef, '/packaging/seal', { orderId: o.id })).status, 403);
-        assert.equal((await put(mgrA, '/packaging/seal', { orderId: o.id, remarks: 'taped' })).body.data.packaging_status, 'sealed');
-        assert.equal((await put(chef, `/orders/${o.id}/ready`, {})).status, 403);
-        const res = await put(mgrA, `/orders/${o.id}/ready`, {});
-        assert.equal(res.status, 200, JSON.stringify(res.body));
-        assert.equal(res.body.data.packaging_status, 'ready_for_pickup');
-        const doc = await dbOrder(o);
-        assert.equal(doc.orderStatus, 'ready_for_pickup');
-        assert.equal(doc.kitchen.stage, 'ready');
-    });
-    test('a ready order stays visible for hand-over filters', async () => {
-        const ready = (await get({ token: A.managerToken }, '/packaging?readyForPickup=true')).body.data;
-        assert.ok(ready.some((x) => x.orderNumber === o.ref));
-        const pending = (await get({ token: A.managerToken }, '/packaging?pendingPackaging=true')).body.data;
-        assert.equal(pending.some((x) => x.orderNumber === o.ref), false);
+        assert.equal((await itemsOf(o)).some((i) => i._id === ids[1]), false);
     });
 });
 
@@ -445,13 +187,16 @@ describe('delayed orders', () => {
     });
     const find = async (who, qs = '') => (await get(who, `/delayed-orders${qs}`)).body.data.find((x) => x.orderNumber === o.ref);
 
-    test('the manager sees it, with how late it is and who is on the station; another store does not', async () => {
+    test('the manager sees it, with how late it is and who is on the order; another store does not', async () => {
         const d = await find({ token: A.managerToken });
         assert.equal(d.isDelayed, true);
         assert.ok(d.delay_duration >= 29);
         assert.equal(d.customer.name, 'Test Customer');
         assert.equal(d.items[0].name, 'Margherita');
-        assert.equal(d.assigned_staff, chef.id, 'the station holder is named');
+        assert.equal(d.assigned_staff, chef.id, 'the first person on the order');
+        assert.deepEqual(d.assignedStaffList.map((s) => s.name), [chef.name, baker.name, packer.name]);
+        assert.ok(await find(mgrA, `?staffId=${packer.id}`), 'the staff filter finds anyone on the order');
+        assert.equal(await find(mgrA, `?staffId=${chef2.id}`), undefined);
         assert.equal(await find({ token: B.managerToken }), undefined);
     });
     test('filters: critical only, stage, priority, staff', async () => {
@@ -475,7 +220,8 @@ describe('delayed orders', () => {
         assert.equal((await put(chef2, `/orders/${o.id}/reassign`, { staffId: chef2.id })).status, 403);
         assert.equal((await put(mgrA, `/orders/${o.id}/reassign`, { staffId: bStaff.id })).status, 400);
         assert.equal((await put(mgrA, `/orders/${o.id}/reassign`, { staffId: chef2.id })).status, 200);
-        assert.equal((await dbOrder(o)).kitchen.staff.pizza_chef.staffId.toString(), chef2.id);
+        assert.deepEqual((await dbOrder(o)).kitchen.crew.map((p) => String(p.staffId)), [chef2.id, baker.id, packer.id], 'the first person is replaced, the rest stay');
+        assert.equal((await put(mgrA, `/orders/${o.id}/reassign`, { staffId: baker.id })).status, 400, 'already on the order');
     });
     test('notify customer: the manager; a message is required', async () => {
         assert.equal((await post(bStaff, `/orders/${o.id}/notify-customer`, { channels: ['sms'], message: 'Sorry' })).status, 403);
@@ -556,7 +302,7 @@ describe('Kitchen Tasks: quality check', () => {
         const other = await kitchenOrder();
         assert.equal((await post(mgrA, '/quality-checks', body({ orderId: other.ref }))).status, 400);
     });
-    test('the manager saves it for the packaging task (or by order number); the manager sees the store\'s checks', async () => {
+    test('the manager saves it for a task (or by order number); the manager sees the store\'s checks', async () => {
         const res = await post(mgrA, '/quality-checks', body());
         assert.equal(res.status, 201, JSON.stringify(res.body));
         assert.equal(res.body.data.rating, 5);
@@ -677,39 +423,5 @@ describe('combos in the kitchen', () => {
         // and the combo cannot be rejected together with everything else
         assert.equal((await post(mgrA, '/orders/item-reject', { orderId: o.id, reason: 'x', itemIds: [String(after[2]._id)] })).status, 400, 'nothing would be left');
         assert.ok(comboRow && breadRow);
-    });
-});
-
-describe('Avg Prep Time cards and the baking issue photo', () => {
-    const items = () => mongoose.connection.collection('food_kitchen_items');
-    test('the average is real: start to end of assembly over the last 24 h, for the store; none yet is null', async () => {
-        const o = await kitchenOrder();
-        const [p] = await itemsOf(o);
-        assert.equal((await put(mgrA, '/pizza-station/start', { orderItemId: p._id })).status, 200);
-        assert.equal((await put(mgrA, '/pizza-station/complete', { orderItemId: p._id })).status, 200);
-        // every finished pizza of the store took 10 minutes, the newest one 16
-        await items().updateMany({ storeId: new mongoose.Types.ObjectId(A.storeId), assemblyCompletedAt: { $ne: null } },
-            [{ $set: { prepStartedAt: { $subtract: ['$assemblyCompletedAt', 10 * 60000] } } }]);
-        const done = await items().countDocuments({ storeId: new mongoose.Types.ObjectId(A.storeId), assemblyCompletedAt: { $ne: null } });
-        const last = await items().findOne({ _id: new mongoose.Types.ObjectId(p._id) });
-        await items().updateOne({ _id: last._id }, { $set: { prepStartedAt: new Date(last.assemblyCompletedAt.getTime() - 16 * 60000) } });
-        const mgr = (await get({ token: A.managerToken }, '/prep-times')).body.data;
-        assert.equal(mgr.pizzas, done);
-        assert.equal(mgr.avgPrepMinutes, Math.round(((done - 1) * 10 + 16) / done * 10) / 10);
-        assert.equal((await get(chef, '/prep-times')).status, 403, 'an old kitchen staff token');
-        const none = (await get({ token: B.managerToken }, '/prep-times')).body.data;
-        assert.deepEqual([none.avgPrepMinutes, none.pizzas], [null, 0], 'another store: nothing of A');
-        // older than 24 hours no longer counts
-        await items().updateMany({ storeId: new mongoose.Types.ObjectId(A.storeId) }, { $set: { assemblyCompletedAt: new Date(Date.now() - 25 * 3600000) } });
-        assert.equal((await get({ token: A.managerToken }, '/prep-times')).body.data.avgPrepMinutes, null);
-    });
-    test('a baking issue keeps the uploaded photo link', async () => {
-        const o = await kitchenOrder();
-        const it = (await itemsOf(o))[0];
-        const url = 'https://res.cloudinary.com/demo/image/upload/v1/burnt.jpg';
-        const res = await post(mgrA, '/kitchen-issues', { orderItemId: it._id, issueType: 'Burnt Crust', severity: 'Medium', image: url });
-        assert.equal(res.status, 201, JSON.stringify(res.body));
-        assert.equal(res.body.data.image, url);
-        assert.ok((await get(mgrA, '/kitchen-issues')).body.data.some((i) => i.image === url));
     });
 });

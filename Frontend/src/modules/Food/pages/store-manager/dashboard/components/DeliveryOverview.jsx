@@ -1,10 +1,11 @@
 import React, { useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Truck, ToggleLeft, ToggleRight, MapPin, X, Map, ShieldAlert, AlertTriangle } from "lucide-react"
-import { toast } from "sonner"
+import { useNavigate } from "react-router-dom"
 import apiClient from "@/services/api/axios"
 
 export default function DeliveryOverview({ storeId, refreshKey }) {
+  const navigate = useNavigate()
   const [showRiderModal, setShowRiderModal] = useState(false)
   const [riderFilter, setRiderFilter] = useState("all") // all, available, assigned, delayed
 
@@ -170,7 +171,8 @@ export default function DeliveryOverview({ storeId, refreshKey }) {
                       <td className="py-2.5 text-slate-500">{rider.location}</td>
                       <td className="py-2.5 text-right">
                         <button 
-                          onClick={() => toast.success(`Launching active GPS radar tracking for ${rider.name}...`)}
+                          onClick={() => navigate("/store-operations/delivery/tracking")}
+                          title="Open Delivery Tracking"
                           className="p-1 rounded bg-slate-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-850 hover:bg-slate-100 dark:hover:bg-zinc-800 text-[var(--primary)] cursor-pointer"
                         >
                           <MapPin size={12} />

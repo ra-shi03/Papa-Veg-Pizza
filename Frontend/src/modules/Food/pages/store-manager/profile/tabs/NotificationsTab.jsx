@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features";
 import React, { useState, useEffect } from "react";
 import { Bell, ShieldCheck, Mail, Smartphone, Info, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -88,29 +89,22 @@ export default function NotificationsTab({ initialNotifications = {} }) {
     );
   }
 
+  // dailyReports and smsAlerts are saved settings, but the server sends neither yet, so they are not offered here
   const notificationSections = [
     {
       title: "Store & Order Alerts",
       description: "Receive immediate triggers when critical store events occur.",
       items: [
         { key: "orderAlerts", label: "New Incoming Orders", sub: "Trigger notifications for online and POS order inflows" },
-        { key: "inventoryAlerts", label: "Low Inventory Stock Alerts", sub: "Notify when dough, cheese, or toppings hit low levels" },
+        ...(INVENTORY_ENABLED ? [{ key: "inventoryAlerts", label: "Low Inventory Stock Alerts", sub: "Notify when dough, cheese, or toppings hit low levels" }] : []),
         { key: "shiftAlerts", label: "Shift Roster Dispatches", sub: "Alert when weekly kitchen schedules are updated" },
         { key: "complaintAlerts", label: "Customer Complaints & Reviews", sub: "Immediate notification for review scores below 3 stars" },
-      ],
-    },
-    {
-      title: "Operational Summaries",
-      description: "Scheduled reports and status notifications.",
-      items: [
-        { key: "dailyReports", label: "Daily Store Sales Reports", sub: "Email summary of revenues, waste volumes, and staff clock-ins" },
       ],
     },
     {
       title: "Notification Channels",
       description: "Preferred delivery methods for critical alerts.",
       items: [
-        { key: "smsAlerts", label: "Direct SMS Alerts", sub: "Send text alerts to your registered mobile number for emergency incidents" },
         { key: "pushNotifications", label: "In-Browser Push Notifications", sub: "Popup warnings in the admin operations dashboard" },
       ],
     },

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import {
   useDelayedOrders,
   useActiveStaff,
-  getStaffName,
+  staffNamesOf,
   useEscalateOrder,
   useReassignStaff,
   useNotifyCustomer,
@@ -121,7 +121,7 @@ export default function DelayedOrders() {
       o.customer?.name || "N/A",
       o.customer?.phone || "N/A",
       o.status?.toUpperCase() || "N/A",
-      getStaffName(o.assigned_staff),
+      staffNamesOf(o),
       o.delay_duration || 0,
       o.expectedReadyTime ? new Date(o.expectedReadyTime).toLocaleTimeString("en-IN") : "N/A",
       o.priority || "NORMAL",

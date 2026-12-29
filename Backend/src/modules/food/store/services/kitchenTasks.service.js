@@ -1,6 +1,5 @@
 import mongoose from 'mongoose';
 import { KitchenTask } from '../models/kitchenTask.model.js';
-import { KitchenItem, ITEM_STAGES } from '../models/kitchenItem.model.js';
 import { TaskNotification } from '../models/taskNotification.model.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
 import { StoreManager } from '../../franchise/models/storeManager.model.js';
@@ -11,75 +10,25 @@ import { notifyOwnersSafely } from '../../../../core/notifications/firebase.serv
 import { emitStoreEvent } from '../../../../config/socket.js';
 import { kitchenStaffOf, personKey, slotOf } from './kitchenStaffDirectory.js';
 
-// Kitchen Tasks: the work items behind an order in the kitchen. A task (kind 'staff', one per slot) is created when
-// the store manager assigns a station. Kitchen staff have no login (docs/kitchen-staff-removal.md): the store manager
-// sees and runs every task of the store, for the person it is assigned to (task.staffId). Scoped by the storeId in the token.
-// Orders accepted before the kitchen supervisor role was removed may still have a kind 'supervisor' task: it is
-// kept and closed with the order, but it is never counted as station work and nobody acts on it.
+// Kitchen Tasks: one task (kind 'staff') per person the store manager puts on an order (storeOrders.service.js assignStaff).
+// Kitchen staff have no login (docs/kitchen-staff-removal.md): the store manager sees and runs every task of the store, for
+// the person it is assigned to (task.staffId). Confirming the order completes its tasks. Scoped by the storeId in the token.
+// Older tasks may name a station (`slot`) or be a former kitchen supervisor's (kind 'supervisor'): kept as history.
 
 const normalizeRole = (role) => String(role || '').trim().replace(/-/g, '_').toUpperCase();
 const STAFF_SLOTS = ['pizza_chef', 'baking_chef', 'packaging_staff'];
 const IN_KITCHEN = ['confirmed', 'preparing'];
 
+// Station tasks from before staff were put on the order itself keep their old label
 const SLOT_INFO = {
   pizza_chef: { type: 'prep', verb: 'Prepare', station: 'Pizza Station' },
   baking_chef: { type: 'bake', verb: 'Bake', station: 'Baking Station' },
   packaging_staff: { type: 'pack', verb: 'Pack', station: 'Packaging Station' },
 };
+const ORDER_INFO = { type: 'prep', verb: 'Prepare', station: 'Kitchen' };
 const SUPERVISOR_INFO = { type: 'oversee', verb: 'Oversee', station: 'Kitchen Supervision' };   // legacy tasks only
 
-// What each station actually does, so My Tasks shows the real job and not a generic "task".
-const stageIdx = (item) => ITEM_STAGES.indexOf(item.stage);
-const READY_FOR_BAKING = ITEM_STAGES.indexOf('ready_for_baking');
-const BAKING = ITEM_STAGES.indexOf('baking');
-const BAKED = ITEM_STAGES.indexOf('baked');
-const PACK_STARTED = ['packaging_started', 'quality_checked', 'sealed', 'ready_for_pickup'];
-
-const pizzaLine = (i) => `${i.name}${i.size ? ` (${i.size})` : ''}${i.crust ? `, ${i.crust}` : ''} x${i.quantity || 1}`;
-
-/**
- * The real work behind a station task, from the order and its pizzas:
- *   { lines, progress, ready, waitingFor, started, done, steps }
- * ready false means an earlier station has not handed over yet (the task cannot be started).
- */
-export const stationWork = (slot, order, items) => {
-  const live = items.filter((i) => !i.rejected);
-  const total = live.length || (order?.items || []).length;
-  const lines = (live.length ? live : order?.items || []).map((i) => pizzaLine(i));
-  const count = (fn) => live.filter(fn).length;
-  const prepDone = count((i) => stageIdx(i) >= READY_FOR_BAKING);
-  const bakedDone = count((i) => stageIdx(i) >= BAKED);
-  const kitchen = order?.kitchen || {};
-  const orderDone = order?.orderStatus === 'ready_for_pickup' || kitchen.stage === 'ready';
-
-  if (slot === 'pizza_chef') {
-    return {
-      lines, total, ready: true, waitingFor: '',
-      progress: `${prepDone}/${total} pizzas assembled`,
-      started: count((i) => stageIdx(i) > 0) > 0,
-      done: total > 0 && prepDone >= total,
-      steps: ['Stretch dough, add sauce and toppings at the Pizza Station', 'Mark each pizza ready for baking'],
-    };
-  }
-  if (slot === 'baking_chef') {
-    const ready = prepDone > 0;
-    return {
-      lines, total, ready, waitingFor: ready ? '' : `Waiting for the pizza chef (${prepDone}/${total} ready for baking)`,
-      progress: `${bakedDone}/${total} pizzas baked`,
-      started: count((i) => stageIdx(i) >= BAKING) > 0,
-      done: total > 0 && bakedDone >= total,
-      steps: ['Put each assembled pizza in an oven at the Baking Station', 'Take it out and mark it baked'],
-    };
-  }
-  const ready = kitchen.stage === 'packaging' || orderDone;
-  return {
-    lines, total, ready, waitingFor: ready ? '' : `Waiting for baking (${bakedDone}/${total} baked)`,
-    progress: orderDone ? 'Packed and ready for pickup' : PACK_STARTED.includes(kitchen.packaging?.status) ? 'Packing in progress' : 'Not started',
-    started: PACK_STARTED.includes(kitchen.packaging?.status),
-    done: orderDone,
-    steps: ['Start packaging at the Packaging Station', 'Tick the quality checklist and seal the order'],
-  };
-};
+const itemLine = (i) => `${i.name}${i.size ? ` (${i.size})` : ''}${i.crust ? `, ${i.crust}` : ''} x${i.quantity || 1}`;
 
 const toId = (v) => new mongoose.Types.ObjectId(String(v));
 const idStr = (v) => (v ? String(v._id || v) : '');
@@ -153,8 +102,8 @@ const itemsSummary = (items = []) => {
   return text.length > 110 ? `${text.slice(0, 107)}...` : text;
 };
 
-const toUiTask = (t, order, names, items = []) => {
-  const info = t.kind === 'supervisor' ? SUPERVISOR_INFO : SLOT_INFO[t.slot] || SLOT_INFO.pizza_chef;
+const toUiTask = (t, order, names) => {
+  const info = t.kind === 'supervisor' ? SUPERVISOR_INFO : SLOT_INFO[t.slot] || ORDER_INFO;
   const orderNumber = order?.order_id || idStr(t.orderId);
   const minutes = t.startedAt && t.completedAt ? Math.round(((t.completedAt - t.startedAt) / 60000) * 10) / 10 : 0;
   // Legacy: a task of a former kitchen supervisor (orders accepted before the role was removed), shown as it was.
@@ -180,34 +129,31 @@ const toUiTask = (t, order, names, items = []) => {
       ],
     };
   }
-  // A station task shows the real job (which pizzas, what to do, how far along) and whether it can be started yet.
-  let stationFlow = {};
-  if (t.kind !== 'supervisor' && STAFF_SLOTS.includes(t.slot)) {
-    const w = stationWork(t.slot, order, items);
-    const done = t.status === 'completed' || w.done;
-    const working = done || t.status === 'in_progress' || w.started;
-    stationFlow = {
-      workItems: w.lines,
-      progress: w.progress,
-      waitingFor: w.waitingFor,
-      canStart: w.ready,
+  // What to make, and the steps on the board
+  let orderFlow = {};
+  if (t.kind !== 'supervisor') {
+    const done = t.status === 'completed';
+    const working = done || t.status === 'in_progress';
+    orderFlow = {
+      workItems: (order?.items || []).map(itemLine),
+      canStart: true,
+      waitingFor: '',
       flow: [
-        { key: 'wait', label: w.ready ? 'Previous station handed over' : w.waitingFor, status: w.ready ? 'done' : 'current' },
-        { key: 'work', label: w.steps[0], status: done ? 'done' : working ? 'current' : w.ready ? 'current' : 'locked' },
-        { key: 'finish', label: w.steps[1], status: done ? 'done' : 'locked' },
+        { key: 'start', label: 'Start preparing the order', status: working ? 'done' : 'current' },
+        { key: 'finish', label: 'Order confirmed and ready', status: done ? 'done' : working ? 'current' : 'locked' },
       ],
     };
   }
   return {
     ...supervisorFlow,
-    ...stationFlow,
+    ...orderFlow,
     _id: String(t._id),
     storeId: idStr(t.storeId),
     orderId: orderNumber,
     orderRef: idStr(t.orderId),
     taskType: info.type,
     title: `${info.verb} ${itemsSummary(order?.items) || `order ${orderNumber}`}`,
-    description: [`Order ${orderNumber}`, stationFlow.progress || '', order?.note ? `Note: ${order.note}` : ''].filter(Boolean).join(' · '),
+    description: [`Order ${orderNumber}`, order?.note ? `Note: ${order.note}` : ''].filter(Boolean).join(' · '),
     assignedTo: names.get(idStr(t.staffId)) || names.get(idStr(t.assignedTo)) || '',
     assignedToId: idStr(t.staffId) || idStr(t.assignedTo),
     assignedBy: names.get(idStr(t.assignedBy)) || '',
@@ -235,58 +181,18 @@ const serialise = async (tasks) => {
   const orders = await FoodOrder.find({ _id: { $in: tasks.map((t) => t.orderId) } })
     .select('order_id items note kitchen orderStatus').lean();
   const orderById = new Map(orders.map((o) => [String(o._id), o]));
-  const stationOrderIds = [...new Set(tasks.filter((t) => t.kind !== 'supervisor').map((t) => idStr(t.orderId)))];
-  const itemRows = stationOrderIds.length ? await KitchenItem.find({ orderId: { $in: stationOrderIds.map(toId) } }).sort({ index: 1 }).lean() : [];
-  const itemsByOrder = new Map();
-  itemRows.forEach((i) => itemsByOrder.set(idStr(i.orderId), [...(itemsByOrder.get(idStr(i.orderId)) || []), i]));
   // names by staff record id (tasks now) and by User id (who assigned it; tasks from before the change)
   const userIds = [...new Set(tasks.flatMap((t) => [idStr(t.assignedTo), idStr(t.assignedBy)]).filter(Boolean))];
   const staffIds = [...new Set(tasks.map((t) => idStr(t.staffId)).filter(Boolean))];
   const people = await StoreManager.find({ $or: [{ userId: { $in: userIds } }, { _id: { $in: staffIds } }] }).select('userId name').lean();
   const names = new Map();
   people.forEach((p) => { names.set(String(p._id), p.name); if (p.userId) names.set(String(p.userId), p.name); });
-  return tasks.map((t) => toUiTask(t, orderById.get(idStr(t.orderId)), names, itemsByOrder.get(idStr(t.orderId)) || []));
+  return tasks.map((t) => toUiTask(t, orderById.get(idStr(t.orderId)), names));
 };
 
 // ---------------------------------------------------------------------------------------------
 // Reads
 // ---------------------------------------------------------------------------------------------
-
-const workOf = async (task) => {
-  const [order, items] = await Promise.all([
-    FoodOrder.findById(task.orderId).select('order_id items note kitchen orderStatus').lean(),
-    KitchenItem.find({ orderId: task.orderId }).sort({ index: 1 }).lean(),
-  ]);
-  return stationWork(task.slot, order, items);
-};
-
-/**
- * A station task follows that station's real work: it starts when the first pizza reaches the station and
- * completes when the station's work is done. Brings stored tasks (and the objects passed in) up to date.
- */
-async function syncStaffTasks(tasks) {
-  const open = tasks.filter((t) => t.kind !== 'supervisor' && STAFF_SLOTS.includes(t.slot) && ['pending', 'in_progress', 'delayed'].includes(t.status));
-  if (!open.length) return tasks;
-  const orderIds = [...new Set(open.map((t) => idStr(t.orderId)))].map(toId);
-  const [orders, items] = await Promise.all([
-    FoodOrder.find({ _id: { $in: orderIds } }).select('order_id items note kitchen orderStatus').lean(),
-    KitchenItem.find({ orderId: { $in: orderIds } }).sort({ index: 1 }).lean(),
-  ]);
-  const orderById = new Map(orders.map((o) => [String(o._id), o]));
-  for (const t of open) {
-    const mine = items.filter((i) => idStr(i.orderId) === idStr(t.orderId));
-    const w = stationWork(t.slot, orderById.get(idStr(t.orderId)), mine);
-    const now = new Date();
-    let set = null;
-    if (w.done) set = { status: 'completed', completedAt: now, startedAt: t.startedAt || now };
-    else if (w.started && t.status === 'pending') set = { status: 'in_progress', startedAt: t.startedAt || now };
-    if (set) {
-      await KitchenTask.updateOne({ _id: t._id }, { $set: set });
-      Object.assign(t, set);
-    }
-  }
-  return tasks;
-}
 
 /** GET /tasks : the store manager's Kitchen Tasks board, every task of the store (kitchen staff have no login). */
 export async function listMyTasks(user) {
@@ -294,7 +200,7 @@ export async function listMyTasks(user) {
   const storeId = requireStore(user);
   const tasks = await KitchenTask.find({ storeId: toId(storeId) })
     .sort({ createdAt: -1 }).limit(300).lean();
-  return serialise(await syncStaffTasks(tasks));
+  return serialise(tasks);
 }
 
 const startOfToday = () => {
@@ -321,10 +227,10 @@ export async function myTaskStats(user) {
   requireManagerRole(user);
   const storeId = requireStore(user);
   const week = new Date(Date.now() - 7 * 86400000);
-  const tasks = await syncStaffTasks(await KitchenTask.find({
+  const tasks = await KitchenTask.find({
     storeId: toId(storeId),
     $or: [{ status: { $ne: 'completed' } }, { completedAt: { $gte: week } }],
-  }).lean());
+  }).lean();
   const s = taskStats(tasks, startOfToday());
 
   // On time = finished within the order's estimated prep time
@@ -378,7 +284,7 @@ const findTask = async (id, query) => {
   return task;
 };
 
-// A task of the caller's store: the store manager starts, finishes and reports tasks for the person on the station
+// A task of the caller's store: the store manager starts, finishes and reports tasks for the person on it
 const findMyTask = (user, id) => {
   requireManagerRole(user);
   return findTask(id, { storeId: toId(requireStore(user)) });
@@ -389,11 +295,6 @@ const view = async (task) => (await serialise([task.toObject()]))[0];
 export async function startTask(user, id, payload = {}) {
   const task = await findMyTask(user, id);
   if (!['pending', 'delayed'].includes(task.status)) throw new ValidationError(`Task is already ${task.status.replace('_', ' ')}`);
-  // A station cannot start before the station before it has handed over
-  if (task.kind !== 'supervisor' && STAFF_SLOTS.includes(task.slot)) {
-    const w = await workOf(task);
-    if (!w.ready) throw new ValidationError(`${w.waitingFor}. You can start once it is handed over.`);
-  }
   // A supervisor oversees the order: nothing to oversee until every station has a person on it.
   if (task.kind === 'supervisor') {
     const order = await FoodOrder.findById(task.orderId).select('kitchen').lean();
@@ -425,10 +326,6 @@ const proofUrl = (v) => {
 export async function completeTask(user, id, payload = {}) {
   const task = await findMyTask(user, id);
   if (task.status !== 'in_progress') throw new ValidationError('Start the task before completing it');
-  if (task.kind !== 'supervisor' && STAFF_SLOTS.includes(task.slot)) {
-    const w = await workOf(task);
-    if (!w.done) throw new ValidationError(`Finish the work at the ${SLOT_INFO[task.slot].station} first (${w.progress}). The task completes itself when it is done.`);
-  }
   task.status = 'completed';
   task.completedAt = new Date();
   task.completionNotes = str(payload.notes, 1000);
@@ -512,6 +409,7 @@ export async function reassignTask(user, id, payload = {}) {
   const target = await findStaffTarget(storeId, payload.assignedTo ?? payload.staffId);
   const previous = idStr(task.staffId) || idStr(task.assignedTo);
   if (previous === String(target._id) || (target.userId && previous === String(target.userId))) throw new ValidationError('The task is already assigned to that person');
+  if (await KitchenTask.exists({ orderId: task.orderId, kind: 'staff', staffId: target._id })) throw new ValidationError('That person is already on this order');
 
   task.staffId = target._id;
   task.assignedTo = target.userId || null;
@@ -520,9 +418,14 @@ export async function reassignTask(user, id, payload = {}) {
   task.reassignRequest = { requested: false, reason: '', preferredStaff: '', requestedAt: null };
   await task.save();
 
-  // Keep the order's station slot in step (only if the slot still names the previous person)
-  if (IN_KITCHEN.includes(order.orderStatus) && STAFF_SLOTS.includes(task.slot) && personKey(order.kitchen?.staff?.[task.slot]) === previous) {
-    await FoodOrder.updateOne({ _id: order._id }, { $set: { [`kitchen.staff.${task.slot}`]: slotOf(target) } });
+  // The staff on the order follow the task (or the old station slot, on an order from before crews)
+  if (IN_KITCHEN.includes(order.orderStatus)) {
+    const crew = order.kitchen?.crew || [];
+    if (crew.some((p) => personKey(p) === previous)) {
+      await FoodOrder.updateOne({ _id: order._id }, { $set: { 'kitchen.crew': crew.map((p) => (personKey(p) === previous ? slotOf(target) : p)) } });
+    } else if (STAFF_SLOTS.includes(task.slot) && personKey(order.kitchen?.staff?.[task.slot]) === previous) {
+      await FoodOrder.updateOne({ _id: order._id }, { $set: { [`kitchen.staff.${task.slot}`]: slotOf(target) } });
+    }
   }
   // (kitchen staff have no login, so nobody is notified: the board shows the new assignee)
   emitStoreEvent(storeId, 'task');

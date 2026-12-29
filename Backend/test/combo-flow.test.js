@@ -70,32 +70,28 @@ describe('a combo order, leg by leg', () => {
 
     test('3 store accepts it and the manager assigns the team', async () => {
         assert.equal((await fx.call('PATCH', `${S}/orders/${id}/accept`, A.managerToken, { estimatedPreparationTime: 15 })).status, 200);
-        for (const [who, role] of [[chef, 'pizza_chef'], [baker, 'baking_chef'], [packer, 'packaging_staff']]) {
-            const r = await fx.call('PATCH', `${S}/orders/${id}/assign-staff`, A.managerToken, { staffId: who.id, role });
-            assert.equal(r.status, 200, JSON.stringify(r.body));
-        }
+        const r = await fx.call('PATCH', `${S}/orders/${id}/assign-staff`, A.managerToken, { staffIds: [chef.id, baker.id, packer.id] });
+        assert.equal(r.status, 200, JSON.stringify(r.body));
     });
 
-    test('4 kitchen: one card per pizza (2 + 1), none for the dip or the drink; the board shows them', async () => {
-        const board = (await fx.call('GET', `${S}/kitchen/preparation-board`, A.managerToken)).body.data;
+    test('4 kitchen: one card per pizza (2 + 1), none for the dip or the drink; the queue shows the combos', async () => {
+        const queue = (await fx.call('GET', `${S}/kitchen/queue`, A.managerToken)).body.data.orders;
         const mine = await KitchenItem.find({ orderId: id }).sort({ index: 1 }).lean();
         assert.deepEqual(mine.map((r) => [r.name, r.quantity, r.comboName]), [
             ['Classic Margherita', 2, '1 PLUS 1 Offer'], ['Paneer Tikka', 2, '1 PLUS 1 Offer'], ['Corn Paneer', 1, 'Double Veg Pizza Meal'],
         ]);
-        assert.ok(board.length >= 3, 'the preparation board has the cards');
+        assert.equal(queue.find((o) => o._id === id).items.length, 2, 'one line per combo');
     });
 
-    test('5 packaging: the packer sees the combos with the dip and the drink to put in the bag', async () => {
-        for (const s of ['preparing', 'baking', 'packaging']) assert.equal((await fx.call('PATCH', `${S}/orders/${id}/stage`, A.managerToken, { stage: s })).status, 200, s);
-        const pack = await fx.call('GET', `${S}/kitchen/packaging`, A.managerToken);
-        assert.equal(pack.status, 200);
-        const row = JSON.stringify(pack.body).includes('Chatpati Chilli Dip');
-        assert.ok(row, 'the packaging list has the dip and the drink');
-        assert.match(JSON.stringify(pack.body), /Lahori Jeera/);
+    test('5 packing: the order the manager confirms lists the dip and the drink to put in the bag', async () => {
+        assert.equal((await fx.call('PATCH', `${S}/orders/${id}/stage`, A.managerToken, { stage: 'preparing' })).status, 200);
+        const read = await fx.call('GET', `${S}/orders/${id}`, A.managerToken);
+        assert.equal(read.status, 200);
+        for (const name of [/Chatpati Chilli Dip/, /Lahori Jeera/]) assert.match(JSON.stringify(read.body), name);
     });
 
     test('6 delivery: the store hands over, the rider sees the order with its contents, picks up and delivers', async () => {
-        assert.equal((await fx.call('PATCH', `${S}/orders/${id}/stage`, A.managerToken, { stage: 'ready' })).status, 200, 'the manager marks it ready for the packer');
+        assert.equal((await fx.call('PATCH', `${S}/orders/${id}/stage`, A.managerToken, { stage: 'ready' })).status, 200, 'the manager confirms it');
         assert.equal((await fx.call('POST', '/v1/store/delivery/assign', A.managerToken, { orderId: id, riderId: rider.id })).status, 200);
         const R = (p) => `/v1/food/delivery/orders/${p}`;
         assert.equal((await fx.call('PATCH', R(`${id}/accept`), rider.token, {})).status, 200);

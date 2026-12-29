@@ -5,6 +5,8 @@ import { CartConfig } from '../models/cartConfig.model.js';
 import { Product } from '../../admin/models/product.model.js';
 import { Addon } from '../../admin/models/addon.model.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
+import { menuStoreId } from '../../orders/services/menu-store-pricing.service.js';
+import { outOfStockIds } from '../../store/services/menuStock.service.js';
 import { verifyAccessToken } from '../../../../core/auth/token.util.js';
 import { config as envConfig } from '../../../../config/env.js';
 import { sendResponse, sendError } from '../../../../utils/response.js';
@@ -280,6 +282,9 @@ export const getCartSuggestions = async (req, res, next) => {
 
         const manual = up.mode === 'manual';
         let candidates = manual ? await loadHandPicked(up) : await loadCandidates(up);
+        // nothing the customer's store is out of
+        const out = await outOfStockIds(await menuStoreId(req.query), candidates.map((c) => c.id));
+        candidates = candidates.filter((c) => !out.has(c.id));
         if (up.hideItemsInCart) {
             const inCart = new Set(cartIds);
             candidates = candidates.filter((c) => !inCart.has(c.id));
@@ -356,7 +361,8 @@ export const claimCartOffer = async (req, res, next) => {
     try {
         const cfg = await getOrCreate();
         const offerItem = await resolveOfferItem(cfg.offer);
-        if (!offerItem) return sendError(res, 404, 'No limited time offer is available right now');
+        const out = offerItem ? await outOfStockIds(await menuStoreId(req.query), [offerItem.id]) : null;
+        if (!offerItem || out.size) return sendError(res, 404, 'No limited time offer is available right now');
 
         const cartTotal = Number(req.body?.cartTotal) || 0;
         if (cartTotal < cfg.offer.minCartValue) {

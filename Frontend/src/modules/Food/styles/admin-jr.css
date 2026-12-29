@@ -107,13 +107,14 @@ html:not(.dark) .jr-admin label {
 
 /* ---- Inputs, selects, textareas -------------------------------------------------------------- */
 
-/* Text-like fields only; fields drawn inside a styled wrapper (border-0 / bg-transparent) keep their look */
+/* Text-like fields only; fields drawn inside a styled wrapper (border-0 / bg-transparent) keep their look.
+   .ant-select-input lies on top of the chosen value of an Ant Design select: a background here would hide that value. */
 .jr-admin
   :is(
     input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"], [type="hidden"]),
     select,
     textarea
-  ):not([class*="border-0"], [class*="border-none"], [class*="bg-transparent"]) {
+  ):not([class*="border-0"], [class*="border-none"], [class*="bg-transparent"], .ant-select-input) {
   border-width: 1px;
   border-style: solid;
   border-radius: 0.5rem; /* rounded-lg */
@@ -130,7 +131,7 @@ html:not(.dark)
     input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"], [type="hidden"]),
     select,
     textarea
-  ):not([class*="border-0"], [class*="border-none"], [class*="bg-transparent"]) {
+  ):not([class*="border-0"], [class*="border-none"], [class*="bg-transparent"], .ant-select-input) {
   border-color: #cbd5e1; /* slate-300 */
   background-color: #ffffff;
   color: #0f172a;
@@ -160,7 +161,7 @@ html:not(.dark)
     input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="file"], [type="hidden"]),
     select,
     textarea
-  ):not([class*="border-0"], [class*="border-none"], [class*="bg-transparent"]):focus {
+  ):not([class*="border-0"], [class*="border-none"], [class*="bg-transparent"], .ant-select-input):focus {
   outline: none;
   border-color: var(--primary);
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent);

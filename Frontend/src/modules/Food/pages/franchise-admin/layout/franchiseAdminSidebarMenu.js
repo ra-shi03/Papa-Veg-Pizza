@@ -1,3 +1,5 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
+
 export const franchiseAdminSidebarMenu = [
   {
     type: "link",
@@ -49,7 +51,7 @@ export const franchiseAdminSidebarMenu = [
       { type: "link", label: "Order Issues", path: "/franchise-admin/order-issues", icon: "AlertTriangle" },
     ],
   },
-  {
+  ...(INVENTORY_ENABLED ? [{
     type: "section",
     label: "INVENTORY",
     items: [
@@ -58,7 +60,7 @@ export const franchiseAdminSidebarMenu = [
       { type: "link", label: "Low Stock Alerts", path: "/franchise-admin/low-stock-alerts", icon: "AlertCircle" },
       { type: "link", label: "Purchase Requests", path: "/franchise-admin/purchase-requests", icon: "ClipboardList" },
     ],
-  },
+  }] : []),
   {
     type: "section",
     label: "CUSTOMERS",

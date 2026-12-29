@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { User, ClipboardList, Flame, Package, Users, Sun, Moon } from "lucide-react"
 import PanelNavbar, { searchMenuPages } from "@food/components/PanelNavbar"
 import StoreOpenToggle from "./StoreOpenToggle"
+import { INVENTORY_ENABLED } from "@food/config/features"
 import { storeOperationsSidebarMenu } from "./storeOperationsSidebarMenu"
 import { useSystemTheme } from "@/shared/utils/themeSync"
 import { adminAPI } from "@food/api"
@@ -81,7 +82,7 @@ export default function Navbar({ onToggleSidebar, role }) {
       quickActions={[
         { icon: ClipboardList, label: "Incoming Orders", path: `${SO}/orders/incoming` },
         { icon: Flame, label: "Kitchen Queue", path: `${SO}/kitchen/queue` },
-        { icon: Package, label: "Stock", path: `${SO}/inventory/stock` },
+        { icon: Package, label: "Menu Stock", path: `${SO}/menu-stock` },
         { icon: Users, label: "Staff", path: `${SO}/staff/list` },
       ]}
       loadAlerts={async () => {
@@ -89,7 +90,7 @@ export default function Navbar({ onToggleSidebar, role }) {
         // Profile > Notifications: a switched-off kind of alert stays out of the bell
         const prefs = await profileApi.getNotifications().then((r) => r?.data || {}).catch(() => ({}))
         const [stock, inbox] = await Promise.allSettled([
-          apiClient.get("/store/dashboard/inventory-alerts"),
+          INVENTORY_ENABLED ? apiClient.get("/store/dashboard/inventory-alerts") : null,
           apiClient.get("/food/notifications/inbox", { params: { page: 1, limit: 10 }, contextModule: "admin" }),
         ])
         const notices = (inbox.status === "fulfilled" ? inbox.value?.data?.data?.items || [] : [])
@@ -108,8 +109,8 @@ export default function Navbar({ onToggleSidebar, role }) {
           })),
         ]
       }}
-      alertsSubtitle="Notices from head office and low-stock alerts"
-      alertsPath={`${SO}/inventory/low-stock`}
+      alertsSubtitle={INVENTORY_ENABLED ? "Notices from head office and low-stock alerts" : "Notices from head office"}
+      alertsPath={INVENTORY_ENABLED ? `${SO}/inventory/low-stock` : undefined}
       user={userData}
       menuItems={[
         { icon: User, label: "Profile", onClick: () => navigate(`${SO}/profile`) },

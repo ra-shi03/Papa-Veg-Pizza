@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
 import React, { useState, useEffect } from "react"
 import { X, Sliders, ArrowUpDown, Star, TrendingUp, ShoppingBag, Clock, AlertTriangle, ShieldAlert } from "lucide-react"
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, Cell } from "recharts"
@@ -194,7 +195,9 @@ export default function CompareStoresModal({ isOpen, onClose, stores = [], initi
                         { label: "Revenue", val: formatINR(store.revenue), icon: TrendingUp },
                         { label: "Orders Count", val: store.totalOrders, icon: ShoppingBag },
                         { label: "Prep / Delivery", val: `${store.avgPreparationTime}m / ${store.avgDeliveryTime}m`, icon: Clock },
-                        { label: "Rating / Waste", val: `${store.customerRating}★ / ${store.inventoryWaste}%`, icon: Star }
+                        INVENTORY_ENABLED
+                          ? { label: "Rating / Waste", val: `${store.customerRating}★ / ${store.inventoryWaste}%`, icon: Star }
+                          : { label: "Rating", val: `${store.customerRating}★`, icon: Star }
                       ].map((item, idx) => (
                         <div key={idx} className="space-y-0.5">
                           <span className="text-[10px] text-slate-400 font-semibold flex items-center gap-1">

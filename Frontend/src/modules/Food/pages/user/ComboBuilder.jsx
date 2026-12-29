@@ -152,7 +152,7 @@ export default function ComboBuilder() {
   }
 
   const ready = Boolean(data) && minWaitDone
-  const unavailable = error || (data && (cfg?.isActive === false || options.length === 0))
+  const unavailable = error || (data && (cfg?.isActive === false || !options.some((o) => o.inStock !== false)))
   const slotCount = cfg?.slotCount || 2
   const exploreText =
     String(cfg?.exploreText || "").includes("{maxSave}") && !(cfg?.maxSaving > 0)
@@ -474,7 +474,7 @@ export default function ComboBuilder() {
                       }`}
                     >
                       <div className="relative w-28 min-h-[7rem] rounded-xl overflow-hidden bg-zinc-100 shrink-0 self-stretch">
-                        {o.image && <img src={o.image} alt={o.name} className="absolute inset-0 w-full h-full object-cover" />}
+                        {o.image && <img src={o.image} alt={o.name} className={`absolute inset-0 w-full h-full object-cover ${o.inStock === false ? "grayscale opacity-60" : ""}`} />}
                         {o.saveAmount > 0 && (
                           <span className="absolute bottom-0 right-0 bg-white/90 text-xs font-medium px-2 py-1 rounded-tl-lg" style={{ color: GREEN }}>
                             Save {rupee(o.saveAmount)}
@@ -497,13 +497,14 @@ export default function ComboBuilder() {
                           <button
                             type="button"
                             onClick={() => selectOption(o.id)}
-                            className={`shrink-0 px-4 py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer ${
+                            disabled={o.inStock === false}
+                            className={`shrink-0 px-4 py-1.5 rounded-lg text-[13px] font-semibold cursor-pointer disabled:bg-zinc-400 disabled:cursor-not-allowed ${
                               isSelected
                                 ? "bg-white text-[#1f3a5f] border-2 border-[#1f3a5f]"
                                 : "bg-[var(--accent-red,#EE3A43)] text-white border-0"
                             }`}
                           >
-                            {isSelected ? "Selected" : "Select"}
+                            {o.inStock === false ? "Out of stock" : isSelected ? "Selected" : "Select"}
                           </button>
                         </div>
                       </div>

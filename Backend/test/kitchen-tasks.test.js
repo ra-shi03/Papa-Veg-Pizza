@@ -1,6 +1,6 @@
 // Step 7: /v1/tasks (Kitchen Tasks), driven through the real order flow. Kitchen staff have no login
-// (docs/kitchen-staff-removal.md): the manager accepts an order (no supervisor), assigns stations -> one task per station,
-// for the staff record on it, and the manager runs those tasks (start, delay, complete, reassign) on the Kitchen Tasks board.
+// (docs/kitchen-staff-removal.md): the manager accepts an order (no supervisor), puts staff on it -> one task per person,
+// and the manager runs those tasks (start, delay, complete, reassign) on the Kitchen Tasks board.
 // Scope (store) always comes from the token: another store's tasks are 404; an old kitchen staff token is 403.
 import { test, before, after, describe } from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,18 +21,8 @@ const newOrder = async (f) => {
     return { id: String(r.insertedId), ref };
 };
 const accept = (f, order) => fx.call('PATCH', `/v1/food/store/orders/${order.id}/accept`, f.managerToken, { estimatedPreparationTime: 15, priority: 'urgent' });
-const assign = (token, order, staff, slot) => fx.call('PATCH', `/v1/food/store/orders/${order.id}/assign-staff`, token, { staffId: staff.id, role: slot });
+const assign = (token, order, ...staff) => fx.call('PATCH', `/v1/food/store/orders/${order.id}/assign-staff`, token, { staffIds: staff.map((s) => s.id) });
 const board = async (token = A.managerToken) => (await fx.call('GET', '/v1/tasks', token)).body.data;
-/** The manager does the real work at the pizza station for every pizza of the order (a station task completes only when it is done). */
-const doPrep = async (o) => {
-    const KS = '/v1/food/store/kitchen';
-    const items = (await fx.call('GET', `${KS}/preparation-board`, A.managerToken)).body.data.filter((i) => i.orderNumber === o.ref);
-    assert.ok(items.length, 'the order has pizzas on the board');
-    for (const it of items) {
-        assert.equal((await fx.call('PUT', `${KS}/pizza-station/start`, A.managerToken, { orderItemId: it._id })).status, 200);
-        assert.equal((await fx.call('PUT', `${KS}/pizza-station/complete`, A.managerToken, { orderItemId: it._id })).status, 200);
-    }
-};
 const taskOf = async (ref, token) => (await board(token)).find((t) => t.orderId === ref);
 
 before(async () => {
@@ -55,7 +45,7 @@ describe('authentication and roles', () => {
 });
 
 describe('order flow creates tasks', () => {
-    test('accepting an order makes no supervisor task: there is no task until the manager assigns a station', async () => {
+    test('accepting an order makes no supervisor task: there is no task until the manager puts staff on it', async () => {
         const o = await newOrder(A);
         const res = await accept(A, o);
         assert.equal(res.status, 200, JSON.stringify(res.body));
@@ -65,13 +55,15 @@ describe('order flow creates tasks', () => {
         assert.equal(await KitchenTask.countDocuments({ orderId: new mongoose.Types.ObjectId(o.id) }), 0);
     });
 
-    test('assigning a station makes one task for that station, for that staff record, on the manager\'s board', async () => {
+    test('putting someone on the order makes one task for that staff record, on the manager\'s board', async () => {
         const o = await newOrder(A);
         await accept(A, o);
-        assert.equal((await assign(A.managerToken, o, pizza, 'pizza_chef')).status, 200);
+        assert.equal((await assign(A.managerToken, o, pizza)).status, 200);
         const t = await taskOf(o.ref);
         assert.equal(t.taskType, 'prep');
-        assert.equal(t.station, 'Pizza Station');
+        assert.equal(t.station, 'Kitchen');
+        assert.deepEqual(t.workItems, ['Margherita (Medium) x2']);
+        assert.equal(t.canStart, true);
         assert.match(t.title, /^Prepare /);
         assert.match(t.title, /Margherita \(Medium\) x2/);
         assert.equal(t.priority, 'high');
@@ -81,12 +73,27 @@ describe('order flow creates tasks', () => {
         assert.equal(t.assignedToId, pizza.id);
         assert.equal((await board(B.managerToken)).some((x) => x.orderId === o.ref), false, 'another store does not see it');
     });
+
+    test('the tasks follow the staff on the order, and confirming the order completes them', async () => {
+        const o = await newOrder(A);
+        await accept(A, o);
+        const people = async () => (await board()).filter((t) => t.orderId === o.ref).map((t) => [t.assignedToId, t.status]).sort();
+        const open = (...staff) => staff.map((s) => [s.id, 'pending']).sort();
+        await assign(A.managerToken, o, pizza, pizza2);
+        assert.deepEqual(await people(), open(pizza, pizza2));
+        await assign(A.managerToken, o, pizza, pizza2);
+        assert.deepEqual(await people(), open(pizza, pizza2), 'saving the same staff again adds nothing');
+        await assign(A.managerToken, o, pizza2, baker);
+        assert.deepEqual(await people(), open(pizza2, baker), 'taken off the order: the task is withdrawn');
+        assert.equal((await fx.call('PATCH', `/v1/food/store/orders/${o.id}/stage`, A.managerToken, { stage: 'ready' })).status, 200);
+        assert.ok((await people()).every(([, status]) => status === 'completed'));
+    });
 });
 
-describe('task actions (the store manager, for the person on the station)', () => {
+describe('task actions (the store manager, for the person on the order)', () => {
     let o; let task;
     before(async () => {
-        o = await newOrder(A); await accept(A, o); await assign(A.managerToken, o, pizza, 'pizza_chef');
+        o = await newOrder(A); await accept(A, o); await assign(A.managerToken, o, pizza);
         task = await taskOf(o.ref);
     });
     const act = (who, verb, body, id = task._id) => fx.call('PATCH', `/v1/tasks/${id}/${verb}`, who.token, body);
@@ -123,10 +130,7 @@ describe('task actions (the store manager, for the person on the station)', () =
     });
     test('resume from delayed, then complete: only https proof links are stored (never a base64 preview)', async () => {
         assert.equal((await act(MGR(), 'start', {})).body.data.status, 'in_progress');
-        assert.equal((await act(MGR(), 'complete', { notes: 'early' })).status, 400, 'not before the pizzas are made');
-        await doPrep(o);
-        const after = await taskOf(o.ref);
-        assert.equal(after.status, 'completed', 'the station task completes itself when the station\'s work is done');
+        assert.equal((await act(MGR(), 'complete', { image: 'data:image/png;base64,AAAA' })).body.data.status, 'completed');
         assert.equal((await act(MGR(), 'complete', {})).status, 400, 'cannot complete twice');
     });
     test('stats count it as completed today', async () => {
@@ -137,14 +141,9 @@ describe('task actions (the store manager, for the person on the station)', () =
     });
     // N3: proof images must be ours (Cloudinary, our own cloud); anything else is dropped, never fetched by a browser.
     const proofFor = async (image) => {
-        const o2 = await newOrder(A); await accept(A, o2); await assign(A.managerToken, o2, pizza, 'pizza_chef');
+        const o2 = await newOrder(A); await accept(A, o2); await assign(A.managerToken, o2, pizza);
         const t2 = await taskOf(o2.ref);
         await act(MGR(), 'start', {}, t2._id);
-        // the work done, but the task still open (as when the screen completes it with a photo)
-        const { KitchenItem } = await import('../src/modules/food/store/models/kitchenItem.model.js');
-        const { ensureItems } = await import('../src/modules/food/store/services/kitchenItems.service.js');
-        await ensureItems([await fx.models.FoodOrder.findById(o2.id).lean()]);
-        await KitchenItem.updateMany({ orderId: new mongoose.Types.ObjectId(o2.id) }, { $set: { stage: 'ready_for_baking', prepStartedAt: new Date(), assemblyCompletedAt: new Date() } });
         const res = await act(MGR(), 'complete', { image }, t2._id);
         assert.equal(res.status, 200, JSON.stringify(res.body));
         return res.body.data.attachments;
@@ -174,7 +173,7 @@ describe('task actions (the store manager, for the person on the station)', () =
 describe('reassigning', () => {
     let o; let task;
     before(async () => {
-        o = await newOrder(A); await accept(A, o); await assign(A.managerToken, o, pizza, 'pizza_chef');
+        o = await newOrder(A); await accept(A, o); await assign(A.managerToken, o, pizza);
         task = await taskOf(o.ref);
     });
     const reassign = (who, body, id = task._id) => fx.call('PATCH', `/v1/tasks/${id}/reassign`, who.token, body);
@@ -191,26 +190,27 @@ describe('reassigning', () => {
         const away = await fx.staff('A', 'Pizza Maker', 'away', { clockIn: false });
         assert.equal((await reassign(MGR(), { assignedTo: away.id })).status, 400, 'not clocked in');
     });
-    test('the manager moves it by name; the order station slot follows', async () => {
+    test('the manager moves it by name; the staff on the order follow', async () => {
         const res = await reassign(MGR(), { assignedTo: baker.name.toLowerCase(), reason: 'cover' });
         assert.equal(res.status, 200, JSON.stringify(res.body));
         assert.equal(res.body.data.assignedToId, baker.id);
         assert.equal(res.body.data.assignedTo, baker.name);
         const order = await fx.models.FoodOrder.findById(o.id).lean();
-        assert.equal(String(order.kitchen.staff.pizza_chef.staffId), baker.id);
-        assert.equal(order.kitchen.staff.pizza_chef.name, baker.name);
+        assert.deepEqual(order.kitchen.crew.map((p) => [String(p.staffId), p.name]), [[baker.id, baker.name]]);
     });
     test('the manager moves the order along for the new person (kitchen stage); an old staff token cannot', async () => {
         assert.equal((await fx.call('PATCH', `/v1/food/store/orders/${o.id}/stage`, A.managerToken, { stage: 'preparing' })).status, 200);
         assert.equal((await fx.call('PATCH', `/v1/food/store/orders/${o.id}/stage`, baker.token, { stage: 'baking' })).status, 403);
     });
     test('the store manager can reassign any task in the store, by staff record id', async () => {
-        const o2 = await newOrder(A); await accept(A, o2); await assign(A.managerToken, o2, pizza, 'pizza_chef');
+        const o2 = await newOrder(A); await accept(A, o2); await assign(A.managerToken, o2, pizza);
         const t2 = await taskOf(o2.ref);
         assert.equal((await reassign(MGR(), { assignedTo: baker.id }, t2._id)).status, 200);
+        await assign(A.managerToken, o2, baker, pizza2);
+        assert.equal((await reassign(MGR(), { assignedTo: pizza2.id }, t2._id)).status, 400, 'already on this order');
     });
     test('a legacy supervisor task (an order accepted before the role was removed) cannot be reassigned (400)', async () => {
-        const o3 = await newOrder(A); await accept(A, o3); await assign(A.managerToken, o3, pizza, 'pizza_chef');
+        const o3 = await newOrder(A); await accept(A, o3); await assign(A.managerToken, o3, pizza);
         const { KitchenTask } = await import('../src/modules/food/store/models/kitchenTask.model.js');
         const legacy = await KitchenTask.create({ storeId: new mongoose.Types.ObjectId(A.storeId), orderId: new mongoose.Types.ObjectId(o3.id), kind: 'supervisor', slot: null, assignedTo: new mongoose.Types.ObjectId(), status: 'pending' });
         assert.equal((await reassign(MGR(), { assignedTo: baker.id }, String(legacy._id))).status, 400);

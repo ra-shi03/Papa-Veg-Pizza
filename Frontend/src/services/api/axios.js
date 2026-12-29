@@ -6,7 +6,7 @@ import { authKey } from "@/shared/utils/authNamespace";
  */
 
 import axios from "axios";
-import { readSavedCoords } from "../../modules/Food/utils/savedLocation.js";
+import { readPickupStore, readSavedCoords } from "../../modules/Food/utils/savedLocation.js";
 
 // Prefer explicit env. If not set, default to /api/v1 so the Vite proxy can forward to backend.
 const baseURL =
@@ -255,11 +255,17 @@ function getModuleFromUrl(url = "") {
 }
 
 // The customer menu is priced per store: send the customer's saved location so the server can pick the same
-// store checkout will use (the prices shown then match the order total).
-const MENU_URL = /\/food\/(admin\/)?(menu|products)\/public/;
+// store checkout will use (the prices shown then match the order total, and what that store is out of shows as out of stock).
+const MENU_URL = /\/food\/(admin\/)?(menu|products|combos)\/public|\/settings\/(combo-page\/build|cart-config\/(suggestions|offer\/claim))/;
 function withMenuLocation(config) {
   try {
     if (!MENU_URL.test(String(config.url || "")) || config.params?.storeId || config.params?.lat != null) return config;
+    // Collecting from a store the customer picked: that store's menu
+    const pickup = readPickupStore();
+    if (pickup) {
+      config.params = { ...(config.params || {}), storeId: pickup.id };
+      return config;
+    }
     // The same saved point the cart and checkout read, so a customer with a saved address never sees catalogue prices
     const loc = readSavedCoords();
     if (loc) {

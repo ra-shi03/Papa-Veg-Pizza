@@ -34,6 +34,7 @@ const toPageProduct = (p) => {
     calories: null,
     rating: 0,
     isVeg: p.vegType !== "non-veg",
+    inStock: p.inStock !== false,
   }
 }
 
@@ -129,7 +130,7 @@ export default function ProductDetail() {
           <img
             src={product.image}
             alt={product.name}
-            className="w-full h-full object-cover object-center" />
+            className={`w-full h-full object-cover object-center ${product.inStock ? "" : "grayscale opacity-60"}`} />
 
           {/* Back Button - Overlay on Image */}
           <div className="absolute top-4 left-4 z-10">
@@ -252,10 +253,11 @@ export default function ProductDetail() {
                   >
                     <Button
                       onClick={handleAddToCart}
+                      disabled={!product.inStock}
                       className="bg-[#7e3866] hover:opacity-90 text-white"
                     >
                       <ShoppingBag className="h-5 w-5 mr-2" />
-                      Add to Cart - ₹{(product.price * quantity).toFixed(0)}
+                      {product.inStock ? `Add to Cart - ₹${(product.price * quantity).toFixed(0)}` : "Out of stock"}
                     </Button>
                   </div>
                 </div>

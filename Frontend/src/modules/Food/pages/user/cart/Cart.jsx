@@ -18,6 +18,7 @@ import { toast } from "sonner"
 import { removeCartKey } from "./upsell/upsellApi"
 import apiClient from "@/services/api/axios"
 import { orderAPI } from "@food/api"
+import { readPickupStore } from "@food/utils/savedLocation"
 
 const COUPON_KEY = "pvp_cart_coupon"
 
@@ -116,7 +117,9 @@ export default function Cart() {
     setSlotError("")
     try {
       const coords = getCartCoords()
-      const res = await apiClient.get("/food/stores/slots", { params: trainStoreQuery(readTrainJourney()) || coords || {}, _isFallback: true })
+      // a pickup order is priced and checked for stock at the store the customer picked, like checkout does
+      const pickup = readPickupStore()
+      const res = await apiClient.get("/food/stores/slots", { params: (pickup && { storeId: pickup.id }) || trainStoreQuery(readTrainJourney()) || coords || {}, _isFallback: true })
       setSlotInfo(res?.data?.data || null)
     } catch (err) {
       setSlotError(err?.response?.data?.error || err?.response?.data?.message || "Couldn't load delivery slots")
@@ -482,6 +485,7 @@ export default function Cart() {
 
   const [quote, setQuote] = useState(null) // { key, pricing } for the cart it was asked for
   const [quoteError, setQuoteError] = useState("")
+  const [outOfStock, setOutOfStock] = useState(null) // { key, lines, message }: cart rows the store is out of
   const quoteKey = JSON.stringify([
     cartItems.map((i) => [i.itemId || i.id, i.quantity, i.size, i.crust, i.toppings, i.meals, i.extraCheese, i.offerToken]),
     appliedCoupon?.couponCode || "",
@@ -512,6 +516,7 @@ export default function Cart() {
         const pricing = res?.data?.data?.pricing || null
         setQuote(pricing ? { key: quoteKey, pricing, lines: Array.isArray(res?.data?.data?.lines) ? res.data.data.lines : [], rewardLine: res?.data?.data?.rewardLine || null } : null)
         setQuoteError("")
+        setOutOfStock(null)
         // The server is the judge of the coupon (first-order-only, per-user limits, store scope...)
         if (pricing && appliedCoupon && !pricing.appliedCoupon && pricing.subtotal >= (appliedCoupon.minOrderValue || 0)) {
           setCouponRejected("not valid on this order for your account")
@@ -523,6 +528,8 @@ export default function Cart() {
         // A reward code the server refuses (used, expired, not yours) is dropped so the rest of the cart still prices
         if (rewardCode && /reward code/i.test(message)) setRewardCode("")
         setQuoteError(message)
+        const refused = err?.response?.data
+        setOutOfStock(refused?.code === "OUT_OF_STOCK" ? { key: quoteKey, lines: refused.data?.lines || [], message } : null)
       }
     }, 400)
     return () => {
@@ -539,7 +546,9 @@ export default function Cart() {
   // while it is being asked for, never a price saved on the device.
   const quotedLines = quote && quote.key === quoteKey ? quote.lines : null
   const quoting = isLoggedIn && !!slotInfo?.storeId && cartItems.length > 0 && !quotedLines && !quoteError
+  const missing = outOfStock && outOfStock.key === quoteKey ? outOfStock : null
   const rowItems = cartItems.map((item, i) => {
+    if (missing?.lines.includes(i)) return { ...item, outOfStock: true }
     const line = quotedLines?.[i]
     if (line && String(line.itemId) === String(item.itemId || item.id)) return { ...item, price: Number(line.price) || 0 }
     return quoting ? { ...item, priceLoading: true } : item
@@ -601,6 +610,10 @@ export default function Cart() {
   const proceed = () => {
     if (trainProblem) {
       toast.error(trainProblem)
+      return
+    }
+    if (missing) {
+      toast.error(missing.message)
       return
     }
     if (slotInfo && slotInfo.openNow === false && !scheduledAt) {

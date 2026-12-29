@@ -21,7 +21,7 @@ export default function OrderDetailsModal({
   onClose,
   order,
   onAccept,
-  onAssignChef,
+  onAssignStaff,
   onStartPreparation,
   onCancelOrder
 }) {
@@ -260,12 +260,12 @@ export default function OrderDetailsModal({
           {canManage && order.status !== "confirmed" && (
             <button
               onClick={() => {
-                onAssignChef(order);
-                onClose();
+                onClose();   // first: this dialog and the staff dialog share one "open" state
+                onAssignStaff(order);
               }}
               className="px-4 py-2 bg-[var(--secondary)] hover:bg-[var(--sa-secondary-hover)] text-white font-extrabold rounded-xl text-xs transition-all shadow-sm cursor-pointer"
             >
-              {order.assigned_chef ? "Reassign Chef" : "Assign Chef"}
+              {order.assignedStaffList?.length ? "Change Staff" : "Assign Staff"}
             </button>
           )}
 

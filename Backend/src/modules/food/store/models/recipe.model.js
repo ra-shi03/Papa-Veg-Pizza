@@ -1,12 +1,13 @@
 import mongoose from 'mongoose';
 
-// How a pizza is made and what it uses (Recipe modal on the preparation board / pizza station). Matched to
-// order items by name; the ingredient lines also tell a shortage which live orders it holds up.
+// How an item is made and what it uses (the Recipes screen). Matched to order items by name and size: its ingredients come
+// off the stock when an order is confirmed (stockUsage.service.js), and tell a shortage which live orders it holds up.
 const recipeSchema = new mongoose.Schema(
     {
         storeId: { type: mongoose.Schema.Types.ObjectId, ref: 'FoodStore', required: true, index: true },
         name: { type: String, required: true, trim: true, maxlength: 120 },
-        nameKey: { type: String, required: true },
+        size: { type: String, default: '', trim: true, maxlength: 60 }, // '' = every size without its own recipe
+        nameKey: { type: String, required: true }, // name, and the size in brackets: unique per store
         recipeCode: { type: String, default: '', trim: true, maxlength: 40 },
         image: { type: String, default: '', maxlength: 2000 },
         prepTime: { type: Number, default: 10, min: 0, max: 240 }, // minutes

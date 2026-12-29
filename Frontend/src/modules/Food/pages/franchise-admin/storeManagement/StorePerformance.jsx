@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
 import React, { useState, useEffect, useCallback } from "react"
 import {
   TrendingUp,
@@ -349,7 +350,7 @@ export default function StorePerformance() {
           { label: "Avg Delivery Time", val: kpis ? `${kpis.avgDeliveryTime} min` : null, sub: "Rider dispatch speed", icon: Activity, color: "text-purple-650 bg-purple-50 dark:bg-purple-950/20" },
           { label: "Customer Rating", val: kpis ? `${kpis.customerRating}★` : null, sub: "From 12k reviews", icon: Star, color: "text-yellow-600 bg-yellow-50 dark:bg-yellow-950/20" },
           { label: "Cancellation Rate", val: kpis ? `${kpis.cancellationRate}%` : null, sub: "Fulfillment health", icon: AlertTriangle, color: "text-rose-650 bg-rose-50 dark:bg-rose-950/20" },
-          { label: "Inventory Waste", val: kpis ? `${kpis.inventoryWaste}%` : null, sub: "Target limit < 5%", icon: Layers, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/20" },
+          ...(INVENTORY_ENABLED ? [{ label: "Inventory Waste", val: kpis ? `${kpis.inventoryWaste}%` : null, sub: "Target limit < 5%", icon: Layers, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/20" }] : []),
           { label: "Best Performing", val: kpis?.bestStore?.replace("Papa Veg Pizza - ", ""), sub: "98% Efficiency rating", icon: Building2, color: "text-indigo-650 bg-indigo-50 dark:bg-indigo-950/20" }
         ].map((card, i) => (
           <div key={i} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-850 rounded-xl p-3 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[85px]">
@@ -714,12 +715,12 @@ export default function StorePerformance() {
                     </div>
                   </th>
                   <th className="px-2.5 py-2">Cancellation %</th>
-                  <th className="px-2.5 py-2 cursor-pointer select-none" onClick={() => handleSort("inventoryWaste")}>
+                  {INVENTORY_ENABLED && <th className="px-2.5 py-2 cursor-pointer select-none" onClick={() => handleSort("inventoryWaste")}>
                     <div className="flex items-center gap-1">
                       Waste %
                       <ArrowUpDown className="w-3 h-3 text-slate-400" />
                     </div>
-                  </th>
+                  </th>}
                   <th className="px-2.5 py-2 cursor-pointer select-none" onClick={() => handleSort("performanceScore")}>
                     <div className="flex items-center gap-1">
                       Score Card
@@ -763,9 +764,9 @@ export default function StorePerformance() {
                       <td className="px-2.5 py-2 text-slate-500 font-semibold">
                         {cancelRate}%
                       </td>
-                      <td className="px-2.5 py-2 text-slate-500">
+                      {INVENTORY_ENABLED && <td className="px-2.5 py-2 text-slate-500">
                         {store.inventoryWaste}%
-                      </td>
+                      </td>}
                       <td className="px-2.5 py-2">
                         <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${scoreCard.styles}`}>
                           {store.performanceScore} - {scoreCard.label}

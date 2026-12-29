@@ -10,6 +10,7 @@ import { couponToOffer, evaluateCoupon, findCouponOfferByCode } from '../../sett
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { haversineKm } from './order.helpers.js';
 import { priceCartItems } from './catalog-pricing.service.js';
+import { outOfStockIds } from '../../store/services/menuStock.service.js';
 import { getOrderableStore } from './order-store.service.js';
 
 // Until the super admin saves fees, nothing is charged.
@@ -127,9 +128,12 @@ export async function calculateOrderPricing(userId, dto) {
 export async function buildOrderPricing(userId, dto) {
   const store = await getOrderableStore(dto.storeId, { at: dto.scheduledAt });
 
-  const { items: pricedItems, subtotal, offerClaims } = await priceCartItems(userId, dto.items, { storeId: store._id });
+  const { items: pricedItems, subtotal, offerClaims } = await priceCartItems(userId, dto.items, { storeId: store._id, at: dto.scheduledAt });
   // A reward code the customer applied: the free item is added to the order at no charge (it changes no price)
   const reward = dto.rewardCode ? await rewardForOrder(userId, dto.rewardCode) : null;
+  if (reward && (await outOfStockIds(store._id, [reward.product.productId], { at: dto.scheduledAt })).size) {
+    throw new ValidationError(`${reward.product.name} is out of stock at this store right now, so this reward code cannot be used on this order.`);
+  }
   const items = reward ? [...pricedItems, rewardOrderLine(reward)] : pricedItems;
 
   const feeSettings = await loadFeeSettings();
@@ -252,7 +256,8 @@ export async function getCouponEligibility(userId, dto) {
   // Whether a coupon fits this cart does not depend on opening hours, so a closed store must not hide the answer.
   const store = await FoodStore.findOne({ _id: dto.storeId, approvalStatus: 'Approved', isActive: { $ne: false } }).select('_id').lean();
   if (!store) throw new ValidationError('Store not accepting orders');
-  const { items, subtotal } = await priceCartItems(userId, dto.items, { storeId: store._id });
+  // nor on what is out of stock: checkout says that
+  const { items, subtotal } = await priceCartItems(userId, dto.items, { storeId: store._id, checkStock: false });
   const appConfig = await FoodAppConfig.findOne().lean();
   if (appConfig && appConfig.couponEnabled === false) return { coupons: [] };
   const coupons = await FoodCoupon.find({ isActive: { $ne: false } }).lean();

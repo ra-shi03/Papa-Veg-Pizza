@@ -5,6 +5,8 @@ import {
   Timer, AlertTriangle, Users, MessageSquareWarning, Star,
 } from "lucide-react"
 import apiClient from "@/services/api/axios"
+import { INVENTORY_ENABLED } from "@food/config/features"
+import { useMenuStock } from "../../menuStock/useMenuStock"
 import { StatsPanel, StatSection, MetricCard } from "@food/components/StatCards"
 
 const SO = "/store-operations"
@@ -21,6 +23,7 @@ const count = (n) => Number(n || 0).toLocaleString("en-IN")
 // The store manager's stats cards (Jharkhand Rasoi admin layout), from /store/dashboard/stats.
 export default function KpiCards({ storeId, refreshKey }) {
   const [period, setPeriod] = useState("today")
+  const { data: menu } = useMenuStock()
   const periodLabel = PERIODS.find((p) => p.value === period)?.label || "Today"
 
   const { data: stats, isLoading, isFetching } = useQuery({
@@ -67,7 +70,8 @@ export default function KpiCards({ storeId, refreshKey }) {
         <MetricCard title="Completed orders" value={count(stats?.orders?.completed)} helper="Successfully delivered" icon={CheckCircle} iconClass="text-emerald-600" accent="bg-emerald-200/40" path={`${SO}/orders/completed`} />
         <MetricCard title="Cancelled orders" value={count(stats?.orders?.cancelled)} helper="Cancelled by customer, store or admin" icon={XCircle} iconClass="text-rose-600" accent="bg-rose-200/40" path={`${SO}/orders/cancelled`} />
         <MetricCard title="Avg prep time" value={`${stats?.avgPrepTime || 0} min`} helper="Today, accepted to ready (target 15)" icon={Timer} iconClass="text-blue-600" accent="bg-blue-200/40" path={`${SO}/kitchen/delayed-orders`} />
-        <MetricCard title="Low stock items" value={count(stats?.lowStockItems)} helper={stats?.lowStockItems ? "Need restocking" : "All stocks healthy"} icon={AlertTriangle} iconClass="text-yellow-600" accent="bg-yellow-200/40" path={`${SO}/inventory/low-stock`} />
+        <MetricCard title="Out of stock" value={count(menu?.outCount)} helper={menu?.outCount ? "Menu items switched off" : "The full menu is on"} icon={AlertTriangle} iconClass="text-yellow-600" accent="bg-yellow-200/40" path={`${SO}/menu-stock`} />
+        {INVENTORY_ENABLED && <MetricCard title="Low stock items" value={count(stats?.lowStockItems)} helper={stats?.lowStockItems ? "Need restocking" : "All stocks healthy"} icon={AlertTriangle} iconClass="text-yellow-600" accent="bg-yellow-200/40" path={`${SO}/inventory/low-stock`} />}
         <MetricCard title="Staff on duty" value={count(stats?.staffOnDuty)} helper="Clocked in right now" icon={Users} iconClass="text-cyan-600" accent="bg-cyan-200/40" path={`${SO}/staff/attendance`} />
         <MetricCard title="Open complaints" value={count(stats?.openComplaints)} helper="Waiting for a resolution" icon={MessageSquareWarning} iconClass="text-orange-600" accent="bg-orange-200/40" path={`${SO}/customers/complaints`} />
         <MetricCard title="Customer rating" value={`${stats?.rating || 0} / 5`} helper="Average rating, last 30 days" icon={Star} iconClass="text-purple-600" accent="bg-purple-200/40" path={`${SO}/customers/reviews`} />

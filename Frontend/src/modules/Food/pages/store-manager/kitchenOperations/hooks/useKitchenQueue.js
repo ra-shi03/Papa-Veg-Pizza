@@ -89,10 +89,10 @@ export function useKitchenQueue(filters = {}, page = 1, limit = 20) {
   };
 }
 
-// Fetch all available chefs
-export function useChefs() {
+// The store's kitchen staff
+export function useKitchenTeam() {
   return useQuery({
-    queryKey: ["kitchenChefs"],
+    queryKey: ["kitchenTeam"],
     queryFn: async () => {
       try {
         // Kitchen staff of this store, from the store-orders API
@@ -130,33 +130,6 @@ export function useAcceptOrder() {
     },
     onError: () => {
       toast.error("Failed to accept order");
-    },
-  });
-}
-
-// Assign Chef Mutation
-export function useAssignChef() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: async ({ orderId, chefId }) => {
-      try {
-        const response = await apiClient.put(`${KITCHEN}/orders/${orderId}/assign-chef`, {
-          chefId,
-        });
-        return response.data;
-      } catch (err) {
-        throw err;
-        // Fallback simulation
-        
-      }
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ["kitchenQueue"] });
-      queryClient.invalidateQueries({ queryKey: ["kitchenChefs"] });
-      toast.success("Chef assigned to order successfully!");
-    },
-    onError: () => {
-      toast.error("Failed to assign chef");
     },
   });
 }

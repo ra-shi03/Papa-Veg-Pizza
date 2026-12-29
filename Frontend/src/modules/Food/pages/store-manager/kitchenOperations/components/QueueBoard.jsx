@@ -5,9 +5,8 @@ import QueueColumn from "./QueueColumn";
 export default function QueueBoard({
   orders = [],
   isLoading,
-  chefs = [],
   onAccept,
-  onOpenAssignChef,
+  onOpenAssignStaff,
   onOpenRejectItem,
   onOpenDetails,
   onMarkPreparing
@@ -98,10 +97,9 @@ export default function QueueBoard({
             icon={col.icon}
             orders={col.orders}
             isLoading={isLoading}
-            chefs={chefs}
             badgeColor={col.badgeColor}
             onAccept={onAccept}
-            onOpenAssignChef={onOpenAssignChef}
+            onOpenAssignStaff={onOpenAssignStaff}
             onOpenRejectItem={onOpenRejectItem}
             onOpenDetails={onOpenDetails}
             onMarkPreparing={onMarkPreparing}
@@ -120,10 +118,9 @@ export default function QueueBoard({
               icon={col.icon}
               orders={col.orders}
               isLoading={isLoading}
-              chefs={chefs}
               badgeColor={col.badgeColor}
               onAccept={onAccept}
-              onOpenAssignChef={onOpenAssignChef}
+              onOpenAssignStaff={onOpenAssignStaff}
               onOpenRejectItem={onOpenRejectItem}
               onOpenDetails={onOpenDetails}
               onMarkPreparing={onMarkPreparing}

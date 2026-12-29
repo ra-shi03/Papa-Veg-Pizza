@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { Tooltip } from "antd";
 import { UserCheck, Clock, ExternalLink, ShoppingBag } from "lucide-react";
-import { getStaffName } from "../../kitchenOperations/hooks/useDelayedOrders";
 
 export default function ReadyOrdersTable({
   orders = [],

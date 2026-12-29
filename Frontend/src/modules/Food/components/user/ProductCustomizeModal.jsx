@@ -516,12 +516,17 @@ export default function ProductCustomizeModal({
           <button
             type="button"
             onClick={handleAddCustomized}
-            className="w-full h-12 bg-[#E53935] hover:bg-[#D32F2F] active:scale-[0.99] text-white font-semibold text-sm tracking-wide rounded-xl shadow-lg shadow-[#E53935]/20 transition-all flex items-center justify-center gap-2 cursor-pointer uppercase select-none border-0"
+            disabled={item.inStock === false}
+            className="disabled:bg-zinc-400 disabled:shadow-none disabled:cursor-not-allowed w-full h-12 bg-[#E53935] hover:bg-[#D32F2F] active:scale-[0.99] text-white font-semibold text-sm tracking-wide rounded-xl shadow-lg shadow-[#E53935]/20 transition-all flex items-center justify-center gap-2 cursor-pointer uppercase select-none border-0"
           >
-            <span>₹{calculateTotalPrice()}</span>
-            <span className="opacity-60">|</span>
-            <span>Add</span>
-            <span className="text-base leading-none font-semibold">+</span>
+            {item.inStock === false ? <span>Out of stock</span> : (
+              <>
+                <span>₹{calculateTotalPrice()}</span>
+                <span className="opacity-60">|</span>
+                <span>Add</span>
+                <span className="text-base leading-none font-semibold">+</span>
+              </>
+            )}
           </button>
         </div>
 

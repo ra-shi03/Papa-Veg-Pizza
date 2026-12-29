@@ -6,6 +6,7 @@ import { Input, Select } from "antd";
 import useLiveDeliveries from "./hooks/useLiveDeliveries";
 import useTracking from "./hooks/useTracking";
 import useDeliverySocket from "./hooks/useDeliverySocket";
+import useUnlockOtp from "./hooks/useUnlockOtp";
 
 // Components
 import SocketStatusBadge from "../kitchenOperations/components/SocketStatusBadge";
@@ -52,6 +53,8 @@ export default function DeliveryTracking() {
 
   // Queries & Sockets
   const { data: deliveriesList = [], isLoading: isLoadingDeliveries, refetch: refetchDeliveries } = useLiveDeliveries(filters);
+
+  const unlockOtp = useUnlockOtp();
 
   // Modal tracking state
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -162,6 +165,8 @@ export default function DeliveryTracking() {
           deliveries={deliveriesList}
           isLoading={isLoadingDeliveries}
           onTrack={handleOpenTracking}
+          onUnlockOtp={(delivery) => unlockOtp.mutate(delivery)}
+          unlockingId={unlockOtp.isPending ? unlockOtp.variables?._id : null}
         />
 
       </div>

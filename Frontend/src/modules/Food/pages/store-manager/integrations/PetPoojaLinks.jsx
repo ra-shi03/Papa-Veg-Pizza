@@ -1,6 +1,7 @@
 import { Copy, Link2, Loader2, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 import { adminClient } from "@/services/api/axios"
+import PetPoojaSyncLog from "./PetPoojaSyncLog"
 import { BASE, Header, LinkRow, Loading, NotConnected, btnGhost, card, input, label, usePetPooja } from "./petPoojaShared"
 
 // Pet Pooja > Links & sync: the links to give Pet Pooja once, and what Pet Pooja may change here.
@@ -86,6 +87,8 @@ export default function PetPoojaLinks() {
             {DASHBOARD.map(([title, word]) => <CopyField key={word} title={title} value={word} />)}
             <p className="text-[10px] text-zinc-500">The Base URL holds this store's secret key: give it only to Pet Pooja. "New links" above replaces it.</p>
           </section>
+
+          <PetPoojaSyncLog />
 
           {connected && (
             <section className={`${card} space-y-3`}>

@@ -9,6 +9,7 @@ import OrderStatusDonut from "./components/OrderStatusDonut"
 import LiveOrderBoard from "./components/LiveOrderBoard"
 import KitchenPerformance from "./components/KitchenPerformance"
 import DeliveryOverview from "./components/DeliveryOverview"
+import { INVENTORY_ENABLED } from "@food/config/features"
 import InventoryAlerts from "./components/InventoryAlerts"
 import StaffOverview from "./components/StaffOverview"
 import TopSellingProducts from "./components/TopSellingProducts"
@@ -73,9 +74,9 @@ export default function StoreOperationsDashboard() {
 
         <>
             {/* Column layout for Inventory & Attendance */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className={`grid grid-cols-1 gap-6 ${INVENTORY_ENABLED ? "lg:grid-cols-2" : ""}`}>
               {/* SECTION 7: Inventory Alerts */}
-              <InventoryAlerts storeId={selectedStoreId} refreshKey={refreshKey} />
+              {INVENTORY_ENABLED && <InventoryAlerts storeId={selectedStoreId} refreshKey={refreshKey} />}
 
               {/* SECTION 8: Staff Overview */}
               <StaffOverview storeId={selectedStoreId} refreshKey={refreshKey} />

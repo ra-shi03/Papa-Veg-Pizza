@@ -1,3 +1,5 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
+
 export const storeOperationsSidebarMenu = [
   {
     type: "link",
@@ -82,7 +84,7 @@ export const storeOperationsSidebarMenu = [
         allowedRoles: ["store_manager"]
       },
       {
-        // every station task of the store: kitchen staff have no login, the manager runs their tasks
+        // the tasks of the staff on each order: kitchen staff have no login, the manager runs their tasks
         type: "link",
         label: "Kitchen Tasks",
         path: "/store-operations/tasks",
@@ -135,6 +137,21 @@ export const storeOperationsSidebarMenu = [
   },
   {
     type: "section",
+    label: "Menu",
+    allowedRoles: ["store_manager"],
+    items: [
+      {
+        // turn a pizza off when it runs out: this store's customers see "Out of stock"
+        type: "link",
+        label: "Menu Stock",
+        path: "/store-operations/menu-stock",
+        icon: "Pizza",
+        allowedRoles: ["store_manager"]
+      }
+    ]
+  },
+  ...(INVENTORY_ENABLED ? [{
+    type: "section",
     label: "Inventory",
     allowedRoles: ["store_manager"],
     items: [
@@ -143,6 +160,14 @@ export const storeOperationsSidebarMenu = [
         label: "Ingredient Stock",
         path: "/store-operations/inventory/stock",
         icon: "ClipboardList",
+        allowedRoles: ["store_manager"]
+      },
+      {
+        // what each item uses: its ingredients come off the stock when an order is confirmed
+        type: "link",
+        label: "Recipes",
+        path: "/store-operations/inventory/recipes",
+        icon: "BookOpen",
         allowedRoles: ["store_manager"]
       },
       {
@@ -174,7 +199,7 @@ export const storeOperationsSidebarMenu = [
         allowedRoles: ["store_manager"]
       }
     ]
-  },
+  }] : []),
   {
     type: "section",
     label: "Staff Management",

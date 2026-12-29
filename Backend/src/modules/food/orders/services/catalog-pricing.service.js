@@ -7,6 +7,7 @@ import { ValidationError } from '../../../../core/auth/errors.js';
 import { addonPrice, getOfferMinCartValue, verifyOfferClaim } from '../../settings/controllers/cartConfig.controller.js';
 import { StoreProductPrice } from '../../franchise/models/storeProductPrice.model.js';
 import { storeUnitPrice } from '../../franchise/services/storePriceRules.js';
+import { outOfStockIds } from '../../store/services/menuStock.service.js';
 
 // The user app adds a flat amount for "extra cheese" (MenuList.jsx calculateTotalPrice); it is not a catalogue item.
 const EXTRA_CHEESE_PRICE = 65;
@@ -25,6 +26,32 @@ const addonPriceForSize = (addon, sizeName, defaultCrust) => {
   const match = prices.find((p) => same(p.size, sizeName)) || prices[0];
   return Number(match?.price) || 0;
 };
+
+/** The products a priced line needs: the product itself, or what is inside the combo. */
+const productsIn = (line) => (line.components
+  ? line.components.filter((c) => c.productId).map((c) => ({ id: c.productId, name: `"${c.name}" in "${line.name}"` }))
+  : [{ id: String(line.itemId), name: `"${line.name || line.itemId}"` }]);
+
+/**
+ * Refuses a cart with something the store is out of. The error names every such item and says which cart lines they are
+ * (data.lines, in cart order), so the customer can remove them all at once.
+ */
+async function refuseOutOfStock(lines, storeId, at) {
+  const out = await outOfStockIds(storeId, lines.flatMap(productsIn).map((p) => p.id), { at });
+  if (!out.size) return;
+  const names = new Set();
+  const indexes = [];
+  lines.forEach((line, i) => {
+    const missing = productsIn(line).filter((p) => out.has(p.id));
+    if (missing.length) indexes.push(i);
+    missing.forEach((p) => names.add(p.name));
+  });
+  const one = indexes.length === 1;
+  const err = new ValidationError(`${[...names].join(', ')} ${names.size === 1 ? 'is' : 'are'} out of stock at this store right now. Please remove ${one ? 'it' : 'them'} from your cart.`);
+  err.publicCode = 'OUT_OF_STOCK';
+  err.publicData = { lines: indexes };
+  throw err;
+}
 
 async function priceProductLine(item, addons, storeRules) {
   const product = mongoose.isValidObjectId(item.itemId) ? await Product.findById(item.itemId).lean() : null;
@@ -122,7 +149,9 @@ async function priceComboLine(item) {
     const quantity = Math.max(1, Number(slot.quantity) || 1);
     if ((slot.choices || []).length > 0) {
       const name = wanted[String(slot._id)];
-      const pick = name ? slot.choices.find((c) => same(c.name, name)) : slot.choices[0];
+      // the slot's own product (when it is one, not just a heading like "Drink") is an option too, as the app shows it
+      const options = slot.productId || slot.addonId ? [...slot.choices, slot] : slot.choices;
+      const pick = name ? options.find((c) => same(c.name, name)) : options[0];
       if (!pick) throw new ValidationError(`"${name}" is not available for "${slot.name}" in "${combo.name}".`);
       components.push({ label: slot.name, name: pick.name, size: pick.size || '', crust: '', quantity, kitchen: !!pick.productId, productId: pick.productId ? String(pick.productId) : '', slot: String(slot._id) });
     } else {
@@ -168,9 +197,10 @@ async function priceAddonLine(item) {
  * Limited-time-offer lines take their price from the signed claim (bound to this user, one use each);
  * the offer's minimum is re-checked against the server subtotal of the other lines.
  * With a storeId, that store's price rules (Store Pricing) override the catalogue price of its products.
+ * Products the store is out of (at `at`, the time a scheduled order is for) are refused unless checkStock is false.
  * Returns { items, subtotal, offerClaims } where offerClaims must be spent with spendOfferClaims() when the order is saved.
  */
-export async function priceCartItems(userId, clientItems, { storeId } = {}) {
+export async function priceCartItems(userId, clientItems, { storeId, at, checkStock = true } = {}) {
   const items = Array.isArray(clientItems) ? clientItems : [];
   const addons = items.some((i) => i.kind !== 'addon' && i.kind !== 'topping' && !i.offerToken)
     ? await Addon.find({ status: { $ne: 'Inactive' } }).lean()
@@ -202,6 +232,8 @@ export async function priceCartItems(userId, clientItems, { storeId } = {}) {
 
     priced.push({ ...rest, ...line, isVeg: line.isVeg ?? rest.isVeg, isLimitedOffer: false });
   }
+
+  if (checkStock) await refuseOutOfStock(priced, storeId, at);
 
   const sum = (list) => round2(list.reduce((total, it) => total + it.price * it.quantity, 0));
   const regular = priced.filter((it) => !it.isLimitedOffer);

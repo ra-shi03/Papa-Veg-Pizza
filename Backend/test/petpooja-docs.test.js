@@ -15,7 +15,7 @@ import { createFixture, mongoose } from './helpers/fixture.js';
 let SECRET = '';
 
 let fx; let A; let B;
-let outbox; let hooks; let Integration; let SyncLog; let PosMenu; let StoreProductPrice; let StoreHours;
+let outbox; let hooks; let Integration; let SyncLog; let PosMenu; let StoreProductPrice; let StoreItemStock; let outOfStockIds; let StoreHours;
 let pp; let ppUrl; const received = [];
 let seq = 0;
 const P = '/v1/food/store/pos/petpooja';
@@ -92,6 +92,8 @@ before(async () => {
     ({ PosSyncLog: SyncLog } = await import('../src/modules/food/pos/models/posSyncLog.model.js'));
     ({ PosMenu } = await import('../src/modules/food/pos/models/posMenu.model.js'));
     ({ StoreProductPrice } = await import('../src/modules/food/franchise/models/storeProductPrice.model.js'));
+    ({ StoreItemStock } = await import('../src/modules/food/store/models/storeItemStock.model.js'));
+    ({ outOfStockIds } = await import('../src/modules/food/store/services/menuStock.service.js'));
     ({ StoreHours } = await import('../src/modules/food/franchise/models/storeHours.model.js'));
 
     const cat = new mongoose.Types.ObjectId();
@@ -241,24 +243,33 @@ describe('Pet Pooja\'s app-wide links: menu, stock, store status', () => {
         assert.equal((await PosMenu.findOne({ storeId: A.storeId }).lean()).items.length, 3);
     });
 
-    test('item out of stock takes the product off this store\'s menu, back on at Pet Pooja\'s time', async () => {
-        const off = await hook('item_stock_off', { restID: REST, type: 'item', inStock: false, itemID: ['PP-FARM'], autoTurnOnTime: 'custom', customTurnOnTime: '2020-02-24 18:00' });
+    test('item out of stock is the same switch as the Menu Stock page, back on at Pet Pooja\'s time', async () => {
+        const isOut = async (id) => (await outOfStockIds(A.storeId, [id])).has(String(id));
+        const off = await hook('item_stock_off', { restID: REST, type: 'item', inStock: false, itemID: ['PP-FARM'], autoTurnOnTime: 'custom', customTurnOnTime: '2099-02-24 18:00' });
         assert.equal(off.status, 200, JSON.stringify(off.body));
         assert.deepEqual(off.body, { code: 200, status: 'success', message: 'Stock status updated successfully' });
-        let rule = await StoreProductPrice.findOne({ storeId: A.storeId, productId: ids.farm }).lean();
-        assert.equal(rule.availability, 'UNAVAILABLE');
-        assert.equal(rule.status, 'ACTIVE');
-        assert.equal(rule.mediumPrice, 349, 'catalogue prices kept');
-        assert.equal(await StoreProductPrice.countDocuments({ storeId: B.storeId }), 0, 'other stores untouched');
-        await hooks.releaseHolds();   // the turn-on time (2020) has passed
-        rule = await StoreProductPrice.findOne({ storeId: A.storeId, productId: ids.farm }).lean();
-        assert.equal(rule.availability, 'AVAILABLE');
-        assert.equal((await Integration.findOne({ storeId: A.storeId }).lean()).stockHolds.length, 0);
+        const row = await StoreItemStock.findOne({ storeId: A.storeId, productId: ids.farm }).lean();
+        assert.equal(row.by, 'Pet Pooja');
+        assert.equal(row.backAt.getFullYear(), 2099);
+        assert.equal(await isOut(ids.farm), true);
+        assert.equal(await StoreItemStock.countDocuments({ storeId: B.storeId }), 0, 'other stores untouched');
+        assert.equal(await StoreProductPrice.countDocuments({ storeId: A.storeId, availability: 'UNAVAILABLE' }), 0, 'store prices untouched');
+        const page = (await fx.call('GET', '/v1/food/store/menu-stock', A.managerToken)).body.data;
+        assert.equal(page.items.find((i) => i.productId === String(ids.farm)).by, 'Pet Pooja');
+        await StoreItemStock.updateOne({ _id: row._id }, { $set: { backAt: new Date(Date.now() - 1000) } });
+        assert.equal(await isOut(ids.farm), false, 'the turn-on time has passed');
 
         await hook('item_stock', { restID: REST, type: 'item', inStock: false, itemID: ['PP-COKE'] });
-        assert.equal((await StoreProductPrice.findOne({ storeId: A.storeId, productId: ids.coke }).lean()).availability, 'UNAVAILABLE');
+        assert.equal(await isOut(ids.coke), true);
+        await hook('item_stock', { restID: REST, type: 'item', inStock: true, itemID: ['PP-COKE'] });
+        assert.equal(await isOut(ids.coke), false);
+    });
+
+    test('an item Pet Pooja switched off before Menu Stock (on the price rule) comes back on too', async () => {
+        await StoreProductPrice.create({ storeId: A.storeId, franchiseId: A.franchiseId, productId: ids.coke, availability: 'UNAVAILABLE', updatedBy: 'Pet Pooja' });
         await hook('item_stock', { restID: REST, type: 'item', inStock: true, itemID: ['PP-COKE'] });
         assert.equal((await StoreProductPrice.findOne({ storeId: A.storeId, productId: ids.coke }).lean()).availability, 'AVAILABLE');
+        await StoreProductPrice.deleteMany({ storeId: A.storeId, productId: ids.coke });
     });
 
     test('store off / on from Pet Pooja; get_store_status answers; a reopening time is honoured', async () => {
@@ -282,7 +293,7 @@ describe('Pet Pooja\'s app-wide links: menu, stock, store status', () => {
     test('with the switches off, stock and store calls are refused and change nothing', async () => {
         await fx.call('PUT', P, A.managerToken, { syncStock: false, syncStoreStatus: false });
         assert.equal((await hook('item_stock', { restID: REST, type: 'item', inStock: false, itemID: ['PP-COKE'] })).status, 400);
-        assert.equal((await StoreProductPrice.findOne({ storeId: A.storeId, productId: ids.coke }).lean()).availability, 'AVAILABLE');
+        assert.equal((await outOfStockIds(A.storeId, [ids.coke])).size, 0);
         assert.equal((await hook('update_store_status', { restID: REST, store_status: 0, turn_on_time: '' })).status, 400);
         assert.equal((await StoreHours.findOne({ storeId: A.storeId }).lean()).manualClosure.active, false);
     });

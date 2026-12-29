@@ -4,6 +4,8 @@ import { FoodCombo } from '../models/combo.model.js';
 import '../models/categoryProduct.model.js';
 import { FoodOrder } from '../../orders/models/order.model.js';
 import { FoodStore } from '../../store/models/store.model.js';
+import { menuStoreId } from '../../orders/services/menu-store-pricing.service.js';
+import { markCombos } from '../../store/services/menuStock.service.js';
 import { NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 import { escapeRegex } from '../../../../utils/helpers.js';
 import {
@@ -356,7 +358,8 @@ export async function getPublicCombos(req, res, next) {
             .sort({ sortOrder: 1, createdAt: -1 })
             .lean();
 
-        const data = combos.map((c) => ({ ...c, ...buildAvailability(c, now) }));
+        const marked = await markCombos(combos, await menuStoreId(req.query));   // out of stock at the customer's store
+        const data = marked.map((c) => ({ ...c, ...buildAvailability(c, now) }));
         res.status(200).json({ success: true, data, totalCount: data.length });
     } catch (error) {
         next(error);

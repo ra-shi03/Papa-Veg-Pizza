@@ -64,7 +64,7 @@ export const apiErrorMessage = (err) =>
 
 // Order changes are pushed over the socket ('order_event', sent to this store's room by the server from the signed
 // token), so the lists refetch the moment something changes. The poll below is only a safety net for a
-// dropped connection (every 15 seconds); it keeps the "live feed" indicator the screens already show.
+// dropped connection (every 15 seconds).
 export const LIVE_POLL_MS = 15000;
 
 // ONE signed-in socket for the whole store panel (order lists, kitchen stations, delivery screens). The server puts it in
@@ -136,16 +136,13 @@ export function useOrderEvents(onEvent) {
   useEffect(() => joinLiveFeed((event) => handler.current?.(event), () => {}), []);
 }
 
+/** Refetches `query` on every live event; true only while the live socket is really connected (the poll does not count). */
 export function useLiveIndicator(query) {
-  const [connected, setConnected] = useState(false);
   const [socketUp, setSocketUp] = useState(false);
   const refetch = useRef(query.refetch);
   refetch.current = query.refetch;
   useEffect(() => joinLiveFeed(() => refetch.current?.(), setSocketUp), []);
-  useEffect(() => {
-    setConnected(socketUp || (!query.isError && query.isFetched));
-  }, [socketUp, query.isError, query.isFetched, query.dataUpdatedAt]);
-  return connected;
+  return socketUp;
 }
 
 /**

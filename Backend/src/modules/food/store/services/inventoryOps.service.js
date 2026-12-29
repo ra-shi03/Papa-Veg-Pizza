@@ -7,6 +7,7 @@ import { StoreIngredient } from '../models/storeIngredient.model.js';
 import { StockRequest } from '../models/stockRequest.model.js';
 import { WasteLog } from '../models/wasteLog.model.js';
 import { IngredientShortage } from '../models/ingredientShortage.model.js';
+import { convertQuantity } from './stockUsage.service.js';
 import { Recipe } from '../models/recipe.model.js';
 import { KitchenItem } from '../models/kitchenItem.model.js';
 import { notifyUsers } from './kitchenTasks.service.js';
@@ -397,6 +398,7 @@ export async function deleteWaste(user, id, q = {}) {
 const toRecipe = (r) => ({
   _id: String(r._id),
   name: r.name,
+  size: r.size || '',
   image: r.image,
   prepTime: r.prepTime,
   difficulty: r.difficulty,
@@ -411,36 +413,32 @@ export async function listRecipes(user, q = {}) {
   return { data: rows.map(toRecipe) };
 }
 
-/** name -> recipe id for one store, used to link pizzas on the kitchen screens to their recipe. */
-export async function recipeIndex(storeId) {
-  const rows = await Recipe.find({ storeId }).select('nameKey').lean();
-  return (itemName) => {
-    const n = nameKeyOf(itemName);
-    const hit = rows.find((r) => n === r.nameKey || n.startsWith(`${r.nameKey} `) || n.includes(r.nameKey));
-    return hit ? String(hit._id) : null;
-  };
-}
+/** 'margherita', or 'margherita (medium)' for a recipe of one size: unique per store. */
+const recipeKey = (name, size) => nameKeyOf(size ? `${name} (${size})` : name);
 
 async function recipeFields(ctx, body) {
   const name = str(body.name, 120);
   if (!name) throw new ValidationError('Recipe name is required');
+  const size = str(body.size, 60);
   const lines = Array.isArray(body.ingredients) ? body.ingredients.slice(0, 40) : [];
   const ingredients = [];
   for (const line of lines) {
     const qty = Number(line.quantity);
     if (!Number.isFinite(qty) || qty < 0) throw new ValidationError('Ingredient quantities must be zero or more');
     let ingredientId = null;
+    let unit = str(line.unit, 30);
     let lineName = str(line.name, 120);
     if (isId(line.ingredientId)) {
-      const ing = await StoreIngredient.findOne({ _id: toId(line.ingredientId), storeId: ctx.storeId }).select('ingredientName').lean();
+      const ing = await StoreIngredient.findOne({ _id: toId(line.ingredientId), storeId: ctx.storeId }).select('ingredientName unit').lean();
       if (!ing) throw new ValidationError('An ingredient in this recipe is not in your stock list');
-      ingredientId = ing._id; lineName = lineName || ing.ingredientName;
+      ingredientId = ing._id; lineName = lineName || ing.ingredientName; unit = unit || ing.unit;
+      if (convertQuantity(1, unit, ing.unit) === null) throw new ValidationError(`${ing.ingredientName} is counted in ${ing.unit}, so it cannot be used in ${unit}`);
     }
     if (!lineName) throw new ValidationError('Every ingredient line needs a name');
-    ingredients.push({ ingredientId, name: lineName, quantity: qty, unit: str(line.unit, 30) });
+    ingredients.push({ ingredientId, name: lineName, quantity: qty, unit });
   }
   return {
-    name, nameKey: nameKeyOf(name), recipeCode: str(body.recipeCode, 40), image: /^https:\/\//.test(String(body.image || '')) ? String(body.image).slice(0, 2000) : '',
+    name, size, nameKey: recipeKey(name, size), recipeCode: str(body.recipeCode, 40), image: /^https:\/\//.test(String(body.image || '')) ? String(body.image).slice(0, 2000) : '',
     prepTime: Math.min(240, Math.max(0, Number(body.prepTime) || 10)), difficulty: ['Easy', 'Medium', 'Hard'].includes(body.difficulty) ? body.difficulty : 'Easy',
     ingredients, instructions: (Array.isArray(body.instructions) ? body.instructions : []).map((s) => str(s, 400)).filter(Boolean).slice(0, 30),
   };
@@ -453,7 +451,7 @@ export async function createRecipe(user, body = {}, q = {}) {
     const r = await Recipe.create({ ...(await recipeFields(ctx, body)), storeId: ctx.storeId });
     return { message: 'Recipe saved', data: toRecipe(r.toObject()) };
   } catch (err) {
-    if (err?.code === 11000) throw new ValidationError('A recipe with this name already exists');
+    if (err?.code === 11000) throw new ValidationError('A recipe for this item and size already exists');
     throw err;
   }
 }
@@ -469,7 +467,7 @@ export async function updateRecipe(user, id, body = {}, q = {}) {
     if (!r) throw new NotFoundError('Recipe not found');
     return { message: 'Recipe updated', data: toRecipe(r.toObject()) };
   } catch (err) {
-    if (err?.code === 11000) throw new ValidationError('A recipe with this name already exists');
+    if (err?.code === 11000) throw new ValidationError('A recipe for this item and size already exists');
     throw err;
   }
 }
@@ -489,7 +487,7 @@ export async function deleteRecipe(user, id, q = {}) {
 
 /** Live orders in the store's kitchen that need this ingredient (through their recipes). */
 async function affectedOrdersOf(ctx, ingredientIds) {
-  const recipes = await Recipe.find({ storeId: ctx.storeId, 'ingredients.ingredientId': { $in: ingredientIds } }).select('nameKey ingredients.ingredientId').lean();
+  const recipes = await Recipe.find({ storeId: ctx.storeId, 'ingredients.ingredientId': { $in: ingredientIds } }).select('name size ingredients.ingredientId').lean();
   if (!recipes.length) return new Map();
   const filter = { storeId: ctx.storeId, orderStatus: { $in: ['confirmed', 'preparing'] } };
   const orders = await FoodOrder.find(filter)
@@ -498,8 +496,12 @@ async function affectedOrdersOf(ctx, ingredientIds) {
   for (const order of orders) {
     for (const item of order.items || []) {
       const n = nameKeyOf(item.name);
+      const size = nameKeyOf(item.size || item.variantName);
+      const names = [n, ...(item.components || []).map((c) => nameKeyOf(c.name))];
       for (const recipe of recipes) {
-        if (!(n === recipe.nameKey || n.includes(recipe.nameKey))) continue;
+        const key = nameKeyOf(recipe.name);
+        if (!names.some((x) => x.includes(key))) continue;
+        if (recipe.size && size && nameKeyOf(recipe.size) !== size) continue;   // a recipe of another size
         for (const line of recipe.ingredients) {
           const key = String(line.ingredientId || '');
           if (out.has(key)) out.get(key).push({ order, item });
@@ -603,7 +605,7 @@ export async function shortageDetails(user, id, q = {}) {
   };
 }
 
-/** Kitchen reports an ingredient it cannot get (pizza station / preparation board). One open shortage per ingredient. */
+/** Kitchen reports an ingredient it cannot get (the store manager reports it). One open shortage per ingredient. */
 export async function reportShortage(user, body = {}, q = {}) {
   const ctx = await inventoryContext(user, q);
   mustBeStoreRole(ctx);

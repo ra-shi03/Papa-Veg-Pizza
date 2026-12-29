@@ -44,6 +44,7 @@ import { riderCashFlowRouter, storeCashFlowRouter, franchiseCashFlowRouter, plat
 import { storePosRouter, posCallbackRouter } from '../modules/food/pos/routes/pos.routes.js';
 import storeOrderRoutes from '../modules/food/store/routes/storeOrders.routes.js';
 import storeOpenStatusRoutes from '../modules/food/store/routes/storeOpenStatus.routes.js';
+import menuStockRoutes from '../modules/food/store/routes/menuStock.routes.js';
 import kitchenTaskRoutes from '../modules/food/store/routes/kitchenTasks.routes.js';
 import kitchenOpsRoutes from '../modules/food/store/routes/kitchenOps.routes.js';
 import inventoryRoutes from '../modules/food/store/routes/inventory.routes.js';
@@ -94,6 +95,7 @@ router.use('/v1/staff-approvals', franchiseStaffApprovalRoutes);
 router.use('/v1/food/store/staff', kitchenStaffRoutes);
 router.use('/v1/food/store/orders', storeOrderRoutes);
 router.use('/v1/food/store/open-status', storeOpenStatusRoutes);
+router.use('/v1/food/store/menu-stock', menuStockRoutes);
 router.use('/v1/food/store/kitchen', kitchenOpsRoutes);
 router.use('/v1/food/store/inventory', inventoryRoutes);
 router.use('/v1/food/store/customers', storeCustomersRoutes);

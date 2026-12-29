@@ -1,6 +1,8 @@
 import mongoose from 'mongoose';
 import { ComboPage } from '../models/comboPage.model.js';
 import { loadComboBuilderOptions } from '../services/comboBuilder.service.js';
+import { menuStoreId } from '../../orders/services/menu-store-pricing.service.js';
+import { outOfStockIds } from '../../store/services/menuStock.service.js';
 import { sendResponse } from '../../../../utils/response.js';
 
 const TEXT_FIELDS = [
@@ -61,14 +63,18 @@ export const updateComboPageConfig = async (req, res, next) => {
 // Eligible pizzas for the builder, priced for the configured size.
 export const getComboBuilderData = async (req, res, next) => {
     try {
-        const { config, options } = await loadComboBuilderOptions();
+        const { config, options: pizzas } = await loadComboBuilderOptions();
+        // Out of stock at the customer's store: still listed, but not picked for them
+        const out = await outOfStockIds(await menuStoreId(req.query), pizzas.map((o) => o.id));
+        const options = pizzas.map((o) => ({ ...o, inStock: !out.has(o.id) }));
+        const pickable = options.filter((o) => o.inStock);
 
         const maxSaving = options.reduce((max, o) => Math.max(max, o.saveAmount), 0);
 
         // One default product per slot: configured defaults first, then the first eligible pizza.
-        const byId = new Map(options.map((o) => [o.id, o]));
+        const byId = new Map(pickable.map((o) => [o.id, o]));
         const configured = config.defaultProductIds.map(String).filter((id) => byId.has(id));
-        const fallback = options[0]?.id;
+        const fallback = pickable[0]?.id;
         const defaults = Array.from({ length: config.slotCount }, (_, i) => configured[i] || configured[0] || fallback).filter(Boolean);
 
         return sendResponse(res, 200, 'Combo builder data retrieved', {

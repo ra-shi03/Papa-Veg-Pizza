@@ -6,10 +6,9 @@ export default function QueueColumn({
   icon: Icon,
   orders = [],
   isLoading,
-  chefs = [],
   badgeColor = "bg-slate-100 text-slate-700",
   onAccept,
-  onOpenAssignChef,
+  onOpenAssignStaff,
   onOpenRejectItem,
   onOpenDetails,
   onMarkPreparing
@@ -59,9 +58,8 @@ export default function QueueColumn({
             <OrderCard
               key={order._id}
               order={order}
-              chefs={chefs}
               onAccept={onAccept}
-              onOpenAssignChef={onOpenAssignChef}
+              onOpenAssignStaff={onOpenAssignStaff}
               onOpenRejectItem={onOpenRejectItem}
               onOpenDetails={onOpenDetails}
               onMarkPreparing={onMarkPreparing}

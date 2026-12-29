@@ -11,6 +11,7 @@ import { awardOrderPointsSafely } from '../../user/services/rewards.service.js';
 import { getOrderWalletRefundedPaise } from '../../user/services/walletLedger.service.js';
 import { Refund } from '../../../../core/payments/models/refund.model.js';
 import { buildOrderIdentityFilter, buildDeliveryOfferPayload, pushStatusHistory, enqueueOrderEvent, notifyOwnerSafely } from '../../orders/services/order.helpers.js';
+import { DROP_OTP_MAX_TRIES } from '../../orders/services/order-delivery.service.js';
 import { getIO, rooms } from '../../../../config/socket.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 import { isId, toId, startOfDay, round1 } from '../../dashboard/services/dashboardAccess.js';
@@ -305,7 +306,7 @@ export async function liveDeliveries(user, q = {}) {
     storeId: ctx.storeId,
     'dispatch.deliveryPartnerId': { $ne: null },
     $or: [{ orderStatus: { $in: ON_ROAD } }, { orderStatus: 'delivered', updatedAt: { $gte: startOfDay() } }],
-  }).select('order_id customerName deliveryAddress.name orderStatus dispatch statusHistory').sort({ updatedAt: -1 }).limit(200).lean();
+  }).select('order_id customerName deliveryAddress.name orderStatus dispatch statusHistory deliveryVerification.dropOtp.failedAttempts').sort({ updatedAt: -1 }).limit(200).lean();
   const riders = await FoodDeliveryPartner.find({ _id: { $in: docs.map((o) => o.dispatch.deliveryPartnerId) } }).select('name').lean();
   const name = new Map(riders.map((r) => [String(r._id), r.name]));
   return docs.map((o) => {
@@ -321,6 +322,8 @@ export async function liveDeliveries(user, q = {}) {
       pickupTime: pickup || '',
       eta: o.orderStatus === 'delivered' ? 'Delivered' : `${left} mins`,
       deliveryStatus: deliveryStatusOf(o),
+      // too many wrong OTPs: the rider waits for the store manager to unlock it (reset-drop-otp)
+      otpLocked: ['picked_up', 'reached_drop'].includes(o.orderStatus) && (o.deliveryVerification?.dropOtp?.failedAttempts || 0) >= DROP_OTP_MAX_TRIES,
     };
   });
 }

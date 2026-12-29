@@ -21,7 +21,10 @@ import DeliveryIssue from "../deliveryOperations/DeliveryIssue"
 import RiderTickets from "../deliveryOperations/RiderTickets"
 import StorePayouts from "../payouts/StorePayouts"
 import StoreCashFlow from "../cashFlow/StoreCashFlow"
+import { INVENTORY_ENABLED } from "@food/config/features"
+import MenuStock from "../menuStock/MenuStock"
 import IngredientStock from "../inventory/IngredientStock"
+import Recipes from "../inventory/Recipes"
 import StockRequests from "../inventory/StockRequests"
 import WasteManagement from "../inventory/WasteManagement"
 import LowStockAlerts from "../inventory/LowStockAlerts"
@@ -271,12 +274,31 @@ export default function StoreManagerRouter() {
             }
           />
 
-          {/* Inventory */}
+          <Route
+            path="menu-stock"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <MenuStock />
+              </RoleProtectedRoute>
+            }
+          />
+
+          {/* Inventory (hidden: config/features.js) */}
+          {!INVENTORY_ENABLED && <Route path="inventory/*" element={<Navigate to="/store-operations/menu-stock" replace />} />}
+          {INVENTORY_ENABLED && <>
           <Route
             path="inventory/stock"
             element={
               <RoleProtectedRoute allowedRoles={["store_manager"]}>
                 <IngredientStock />
+              </RoleProtectedRoute>
+            }
+          />
+          <Route
+            path="inventory/recipes"
+            element={
+              <RoleProtectedRoute allowedRoles={["store_manager"]}>
+                <Recipes />
               </RoleProtectedRoute>
             }
           />
@@ -312,6 +334,7 @@ export default function StoreManagerRouter() {
               </RoleProtectedRoute>
             }
           />
+          </>}
 
           {/* Staff Management */}
           <Route

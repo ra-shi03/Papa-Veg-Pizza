@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
 import React, { useState, useEffect } from "react"
 import { useNavigate } from "react-router-dom"
 import {
@@ -447,7 +448,7 @@ export default function SuperAdminDashboard() {
         </section>
 
         {/* Alerts */}
-        <section className="grid grid-cols-1 gap-4">
+        {INVENTORY_ENABLED && <section className="grid grid-cols-1 gap-4">
 
           {/* Alerts & Logs center */}
           <div className="bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-800 p-4 rounded-xl shadow-sm">
@@ -500,7 +501,7 @@ export default function SuperAdminDashboard() {
             </div>
           </div>
 
-        </section>
+        </section>}
 
       </main>
 

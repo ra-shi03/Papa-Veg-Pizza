@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
 import React, { useState } from "react"
 import { useNavigate } from "react-router-dom"
 import { User, Settings as SettingsIcon, Package, Users, UtensilsCrossed, Store, Building2, Utensils, Grid, PlusCircle, Loader2, Save } from "lucide-react"
@@ -67,7 +68,7 @@ export default function Navbar({ onToggleSidebar }) {
           { icon: UtensilsCrossed, label: "Products", path: `${SA}/products` },
           { icon: Store, label: "Stores", path: `${SA}/franchise-stores` },
         ]}
-        loadAlerts={async () => {
+        loadAlerts={!INVENTORY_ENABLED ? undefined : async () => {
           const res = await adminAPI.getDashboardInventoryAlerts({})
           return (res?.data?.data || []).map((a) => ({
             id: a.id,

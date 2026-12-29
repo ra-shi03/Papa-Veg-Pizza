@@ -945,9 +945,16 @@ export default function Home() {
     }
   }
 
+  // What the customer's store is out of (the menu marks it inStock: false)
+  const outOfStockIds = React.useMemo(() => new Set(products.filter((p) => p.inStock === false).map((p) => String(p.id))), [products]);
+
   // Cart operations
   const addToCart = (id) => {
     const key = String(id);
+    if (outOfStockIds.has(key)) {
+      triggerToast("This item is out of stock at this store right now");
+      return;
+    }
     const stored = JSON.parse(localStorage.getItem("userCart") || "{}");
     const currentQty = typeof stored[key] === 'object' && stored[key] !== null ? (stored[key].quantity || 1) : Number(stored[key] || 0);
     stored[key] = currentQty + 1;
@@ -1398,6 +1405,7 @@ export default function Home() {
           {/* Dynamic Showcase Sections (Paneer Max, 6 in 1, Combo Bonanza, etc. created by Superadmin) */}
           <ShowcaseSections 
             onAddToCart={addToCart} 
+            outOfStockIds={outOfStockIds}
             triggerToast={triggerToast} 
             isDarkMode={isDarkMode} 
           />

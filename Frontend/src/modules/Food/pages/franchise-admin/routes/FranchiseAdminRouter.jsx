@@ -4,6 +4,7 @@ import { useSystemTheme } from "@/shared/utils/themeSync";
 import ProtectedRoute from "@food/components/ProtectedRoute";
 import FranchiseAdminLayout from "../layout/FranchiseAdminLayout";
 import Loader from "@food/components/Loader";
+import { INVENTORY_ENABLED } from "@food/config/features";
 
 // Lazy Loaded Pages
 const AdminHome = lazy(() => import("@food/pages/franchise-admin/dashboard/FranchiseAdminDashboard"));
@@ -102,10 +103,10 @@ export default function FranchiseAdminRouter() {
           <Route path="refund-requests" element={<RefundRequests />} />
           <Route path="bulk-orders" element={<BulkOrders />} />
           <Route path="order-issues" element={<OrderIssues />} />
-          <Route path="ingredients" element={<Ingredients />} />
-          <Route path="stock-levels" element={<StockLevels />} />
-          <Route path="low-stock-alerts" element={<LowStockAlerts />} />
-          <Route path="purchase-requests" element={<PurchaseRequests />} />
+          {/* Inventory (hidden: config/features.js) */}
+          {[["ingredients", Ingredients], ["stock-levels", StockLevels], ["low-stock-alerts", LowStockAlerts], ["purchase-requests", PurchaseRequests]].map(([path, Page]) => (
+            <Route key={path} path={path} element={INVENTORY_ENABLED ? <Page /> : <Navigate to="/franchise-admin/dashboard" replace />} />
+          ))}
           <Route path="terms" element={<TermsAndConditions />} />
           <Route path="profile" element={<AdminProfile />} />
 

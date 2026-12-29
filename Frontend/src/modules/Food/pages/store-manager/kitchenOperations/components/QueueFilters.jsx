@@ -2,7 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Search, RotateCcw, Filter, User, AlertCircle, Sparkles } from "lucide-react";
 import { Input, Select, Checkbox } from "antd";
 
-export default function QueueFilters({ filters, onChange, onReset, chefs = [] }) {
+export default function QueueFilters({ filters, onChange, onReset, staff = [] }) {
   const [searchInput, setSearchInput] = useState(filters.search || "");
 
   // Debounce search input changes
@@ -53,17 +53,17 @@ export default function QueueFilters({ filters, onChange, onReset, chefs = [] })
             />
           </div>
 
-          {/* Assigned Chef */}
+          {/* Assigned Staff */}
           <div className="flex items-center gap-1">
-            <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-550 uppercase">Chef:</span>
+            <span className="text-[10px] font-bold text-slate-400 dark:text-zinc-550 uppercase">Staff:</span>
             <Select
               value={filters.assignedChef || "All"}
               onChange={(val) => onChange({ ...filters, assignedChef: val })}
               className="w-36 text-xs"
               options={[
-                { value: "All", label: "All Chefs" },
+                { value: "All", label: "All Staff" },
                 { value: "Unassigned", label: "Unassigned Only" },
-                ...chefs.map((c) => ({ value: c._id, label: c.name }))
+                ...staff.map((c) => ({ value: c._id, label: c.name }))
               ]}
               popupClassName="dark:bg-zinc-900 text-xs"
             />
@@ -126,7 +126,7 @@ export default function QueueFilters({ filters, onChange, onReset, chefs = [] })
           />
           <div className="flex items-center gap-1">
             <User size={12} className="text-amber-500" />
-            <span>Unassigned (No Chef)</span>
+            <span>Unassigned (No Staff)</span>
           </div>
         </label>
       </div>

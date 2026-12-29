@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features";
 import React, { useState, useEffect } from "react";
 import { Clock, Play, CheckCircle2, AlertTriangle, AlertCircle, ShoppingCart } from "lucide-react";
 
@@ -144,13 +145,13 @@ export default function InProgressTaskCard({
             <span>Delay</span>
           </button>
           
-          <button
+          {INVENTORY_ENABLED && <button
             onClick={() => onRequestIngredients(task)}
             className="text-[9px] font-bold px-2 py-1.5 rounded-lg border border-zinc-250 dark:border-zinc-700 text-slate-650 dark:text-zinc-350 hover:bg-white dark:hover:bg-zinc-900 hover:text-[var(--secondary)] active:scale-[0.98] transition-all cursor-pointer flex items-center gap-1"
           >
             <ShoppingCart size={10} className="text-[var(--secondary)]" />
             <span>Ingredients</span>
-          </button>
+          </button>}
         </div>
 
         <button

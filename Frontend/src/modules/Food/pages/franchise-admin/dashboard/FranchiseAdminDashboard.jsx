@@ -11,6 +11,7 @@ import { StatsPanel, StatSection, MetricCard } from "@food/components/StatCards"
 import DashboardCharts from "./components/DashboardCharts"
 import LiveOrders from "./components/LiveOrders"
 import StorePerformance from "./components/StorePerformance"
+import { INVENTORY_ENABLED } from "@food/config/features"
 import InventoryAlerts from "./components/InventoryAlerts"
 import DeliveryPerformance from "./components/DeliveryPerformance"
 import CustomerActivity from "./components/CustomerActivity"
@@ -232,7 +233,7 @@ export default function FranchiseAdminDashboard() {
         </StatSection>
 
         {/* Stores & Operations (5x2) */}
-        <StatSection title="Stores & Operations" subtitle="Order pipeline, stores, riders, refunds and stock" className="sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        <StatSection title="Stores & Operations" subtitle="Order pipeline, stores, riders and refunds" className="sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
           <MetricCard title="Pending orders" value={count(stats?.orders?.pending)} helper="Waiting for the store to start" icon={Clock} {...TONE.attention} path={`${FA}/live-orders`} />
           <MetricCard title="Orders processing" value={count(stats?.orders?.processing)} helper="In the kitchen or on the way" icon={Activity} {...TONE.count} path={`${FA}/live-orders`} />
           <MetricCard title="Completed orders" value={count(stats?.orders?.completed)} helper="Successfully delivered" icon={CheckCircle} {...TONE.count} path={`${FA}/completed-orders`} />
@@ -241,7 +242,7 @@ export default function FranchiseAdminDashboard() {
           <MetricCard title="Store approvals pending" value={count(stats?.stores?.pendingApproval)} helper="Awaiting approval" icon={FileCheck} {...TONE.attention} path={`${FA}/store-approvals`} />
           <MetricCard title="Riders on orders" value={count(stats?.ridersOnOrders)} helper="Delivering for your stores now" icon={Truck} {...TONE.count} path={`${FA}/delivery-partners`} />
           <MetricCard title="Pending refunds" value={count(stats?.pendingRefunds)} helper="Refund requests to review" icon={RotateCcw} {...TONE.attention} path={`${FA}/refund-requests`} />
-          <MetricCard title="Low stock alerts" value={count(stats?.lowStock)} helper="Ingredients below reorder level" icon={AlertTriangle} {...TONE.attention} path={`${FA}/low-stock-alerts`} />
+          {INVENTORY_ENABLED && <MetricCard title="Low stock alerts" value={count(stats?.lowStock)} helper="Ingredients below reorder level" icon={AlertTriangle} {...TONE.attention} path={`${FA}/low-stock-alerts`} />}
           <MetricCard title="Customer rating" value={`${kpiData?.customerSatisfaction || 0} / 5`} helper="Average store rating, last 30 days" icon={Star} {...TONE.count} path={`${FA}/reviews-ratings`} />
         </StatSection>
       </StatsPanel>
@@ -274,14 +275,14 @@ export default function FranchiseAdminDashboard() {
         </div>
 
         {/* Row 3: Inventory Alerts (6 cols) & Delivery Metrics (6 cols) */}
-        <div className="lg:col-span-6">
+        {INVENTORY_ENABLED && <div className="lg:col-span-6">
           <InventoryAlerts 
             alerts={getFilteredInventoryAlerts()} 
             onRefresh={fetchMetrics} 
             loading={loading} 
           />
-        </div>
-        <div className="lg:col-span-6">
+        </div>}
+        <div className={INVENTORY_ENABLED ? "lg:col-span-6" : "lg:col-span-12"}>
           <DeliveryPerformance 
             deliveryData={deliveryData} 
             loading={loading} 

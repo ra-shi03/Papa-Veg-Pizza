@@ -60,16 +60,21 @@ export const linkBase = (doc, base) => String(doc?.publicUrl || base || '').repl
 /** Is the store set up AND switched on to run its orders in Pet Pooja? (used by the order screens and the outbox) */
 export const runsOrdersInPos = (doc) => !!(doc?.enabled && doc.acceptStatusUpdates);
 
+/** What the store manager may send again (POST .../logs/:id/retry). */
+const ORDER_ACTIONS = ['save_order', 'cancel_order'];
+
 async function counts(storeId) {
   const since = new Date(Date.now() - 24 * 3600 * 1000);
-  const [pending, failed, skipped, sentToday, inToday] = await Promise.all([
+  const [pending, failed, skipped, sentToday, inToday, ordersNotSent] = await Promise.all([
     PosSyncLog.countDocuments({ storeId, direction: 'out', status: 'pending' }),
     PosSyncLog.countDocuments({ storeId, direction: 'out', status: 'failed' }),
     PosSyncLog.countDocuments({ storeId, direction: 'out', status: 'skipped' }),
     PosSyncLog.countDocuments({ storeId, direction: 'out', status: 'sent', updatedAt: { $gte: since } }),
     PosSyncLog.countDocuments({ storeId, direction: 'in', createdAt: { $gte: since } }),
+    // orders and cancellations of the last day that did not reach Pet Pooja (the notice on the order screens)
+    PosSyncLog.countDocuments({ storeId, direction: 'out', status: 'failed', action: { $in: ORDER_ACTIONS }, updatedAt: { $gte: since } }),
   ]);
-  return { pending, failed, skipped, sentToday, updatesReceivedToday: inToday };
+  return { pending, failed, skipped, sentToday, updatesReceivedToday: inToday, ordersNotSent };
 }
 
 /** What the settings page shows: the switches, the restaurant ID, whether each key is set (last 4 only), the callback link. */
@@ -199,10 +204,10 @@ export async function testConnection(user, base) {
     // Fetch Menu is read-only: a good answer proves the restaurant ID and the three keys
     const res = await petpooja.fetchMenu(keys, serverConf(doc));
     const staging = serverConf(doc).apiEnv === 'staging';
-    // Checked against Pet Pooja's staging server (2026-12-28): it answers "unable to fetch Object from s3 bucket" to Fetch
-    // Menu for ANY keys, and saves an order even with a wrong key, so staging cannot tell whether the keys are right.
+    // Tested on Pet Pooja's staging server (2026-12-29): save order and cancel check only the access token (a wrong app key,
+    // app secret or restaurant ID is accepted), and Fetch Menu answers "unable to fetch Object from s3 bucket" for every outlet.
     if (staging && !res.ok && /s3 bucket/i.test(String(res.message))) {
-      result = { ok: false, message: 'Staging reached. Pet Pooja\'s staging server does not check keys and has no menu for this outlet, so the keys can only be checked on Production. Place a test order: it should appear in Pet Pooja.' };
+      result = { ok: false, message: 'Staging reached, but Pet Pooja has no menu file there, so this test cannot finish. Orders can still be sent; use Push Menu for the menu. Staging checks only the access token: the restaurant ID, app key and app secret can only be proven on Production.' };
     } else {
       result = { ok: res.ok, message: res.ok ? 'Pet Pooja answered: the keys work.' : res.message };
     }
@@ -228,12 +233,16 @@ const logDto = (r) => ({
   note: r.note || '', lastError: r.lastError || '', nextAttemptAt: r.nextAttemptAt || null, createdAt: r.createdAt, updatedAt: r.updatedAt,
 });
 
-/** GET /food/store/pos/petpooja/logs?status=&direction=&search=&limit= : the store's sync log, newest first. */
+/**
+ * GET /food/store/pos/petpooja/logs?status=&direction=&search=&limit= : the store's sync log, newest first.
+ * ?notSent=true : only the orders and cancellations that did not reach Pet Pooja (failed or skipped).
+ */
 export async function listLogs(user, q = {}) {
   const store = await managerStore(user);
   const filter = { storeId: store._id };
   if (POS_SYNC_STATUSES.includes(q.status)) filter.status = q.status;
   if (q.direction === 'in' || q.direction === 'out') filter.direction = q.direction;
+  if (String(q.notSent) === 'true') Object.assign(filter, { direction: 'out', action: { $in: ORDER_ACTIONS }, status: { $in: ['failed', 'skipped'] } });
   const search = String(q.search || '').trim().slice(0, 40);
   if (search) filter.orderNumber = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
   const limit = Math.min(200, Math.max(1, parseInt(q.limit, 10) || 50));
@@ -246,7 +255,7 @@ export async function retryLog(user, id) {
   const store = await managerStore(user);
   if (!isId(id)) throw new NotFoundError('Sync entry not found');
   const row = await PosSyncLog.findOneAndUpdate(
-    { _id: oid(id), storeId: store._id, direction: 'out', action: { $in: ['save_order', 'cancel_order'] }, status: { $in: ['failed', 'skipped'] } },
+    { _id: oid(id), storeId: store._id, direction: 'out', action: { $in: ORDER_ACTIONS }, status: { $in: ['failed', 'skipped'] } },
     { $set: { status: 'pending', attempts: 0, nextAttemptAt: new Date(), lastError: '' } },
     { new: true },
   ).lean();

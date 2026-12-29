@@ -377,16 +377,6 @@ export const requireManager = (user) => {
   if (normalizeRole(user?.role) !== 'STORE_MANAGER') throw new ForbiddenError('Only the store manager can do this.');
 };
 
-/** The stations of the order held by this staff record (or, on older orders, this User id). */
-export const staffSlotsOf = (order, staffKey) =>
-  STAFF_SLOTS.filter((slot) => personKey(order.kitchen?.staff?.[slot]) === String(staffKey));
-
-/** Does this person hold a station of the order (pizza chef, baker or packer)? */
-export const holdsStation = (order, staffKey) => staffSlotsOf(order, staffKey).length > 0;
-
-/** Does this person hold the packaging station of the order? */
-export const holdsPackaging = (order, staffKey) => staffSlotsOf(order, staffKey).includes('packaging_staff');
-
 /**
  * Kitchen staff have no login: the store manager does every kitchen action, on behalf of the person holding the station
  * (the order still records who held it). Used for priority, pause and delay. `kitchen.supervisor` on older orders is
@@ -395,12 +385,6 @@ export const holdsPackaging = (order, staffKey) => staffSlotsOf(order, staffKey)
 export const mustManagerOrStation = (user, order, what) => {
   if (normalizeRole(user?.role) === 'STORE_MANAGER') return;
   throw new ForbiddenError(`Only the store manager can ${what}.`);
-};
-
-/** Quality check and mark ready: the store manager (for the packaging station of the order). */
-export const mustManagerOrPacker = (user, order) => {
-  if (normalizeRole(user?.role) === 'STORE_MANAGER') return;
-  throw new ForbiddenError('Only the store manager can do this.');
 };
 
 export const findOrder = async (orderId, storeId) => {
@@ -556,8 +540,8 @@ export async function listTeam(user, { role, q } = {}) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Workflow: manager accepts -> manager assigns staff to stations -> the manager moves each station's work along for the
-// person on it -> the manager checks quality and marks it ready (kitchen staff have no login)
+// Workflow: manager accepts -> manager puts staff on the order -> manager confirms it (ready for the rider). Kitchen staff
+// have no login.
 // ---------------------------------------------------------------------------------------------
 
 export const logStep = (order, user, note) => {
@@ -649,65 +633,61 @@ export async function reopenOrder(user, orderId, payload = {}) {
   return toOpsOrder(await reload(order._id, storeId));
 }
 
+/**
+ * PATCH /food/store/orders/:orderId/assign-staff : the staff on the order (`kitchen.crew`), one kind of staff, no stations.
+ * `staffIds` is the whole list (it replaces the current one); `staffId` alone adds one person. Someone added must be an
+ * active kitchen staff record of this store that the manager has clocked in (findKitchenStaff -> requirePresent); someone
+ * already on the order may stay after clocking out. Each person gets one task on the Kitchen Tasks board.
+ */
 export async function assignStaff(user, orderId, payload = {}) {
   const storeId = requireStore(user);
-  // Only the store manager puts people on stations (kitchen staff never assign, not even themselves).
-  requireManager(user);
+  requireManager(user);   // kitchen staff never assign, not even themselves
   const order = await findOrder(orderId, storeId);
   if (!['confirmed', 'preparing'].includes(order.orderStatus)) {
     throw new ValidationError('Staff can only be assigned to orders in the kitchen');
   }
 
-  // The order's staff: no stations, just the people who work the order. `staffIds` is the whole list (it replaces
-  // the current one); `staffId` alone adds one person. Each must be an active kitchen staff record of this store that
-  // the manager has clocked in (findKitchenStaff -> requirePresent).
-  if (!STAFF_SLOTS.includes(payload.role) && !payload.station) {
-    const wanted = Array.isArray(payload.staffIds) ? payload.staffIds : payload.staffId ? [payload.staffId] : null;
-    if (!wanted) throw new ValidationError('Choose the staff for this order');
-    const ids = [...new Set(wanted.map(String))];
-    if (ids.length > 15) throw new ValidationError('An order can have at most 15 staff members');
-    const members = [];
-    for (const id of ids) members.push((await findKitchenStaff(id, storeId)).member);
+  // people on an order from before crews are read from its old station slots, and move to the crew here
+  const current = new Map();
+  [...(order.kitchen.crew || []), ...STAFF_SLOTS.map((slot) => order.kitchen.staff?.[slot])].forEach((p) => {
+    if (personKey(p) && !current.has(personKey(p))) current.set(personKey(p), p.toObject ? p.toObject() : p);
+  });
+  const wanted = Array.isArray(payload.staffIds) ? payload.staffIds : payload.staffId ? [...current.keys(), payload.staffId] : null;
+  if (!wanted) throw new ValidationError('Choose the staff for this order');
+  const ids = [...new Set(wanted.map(String))];
+  if (ids.length > 15) throw new ValidationError('An order can have at most 15 staff members');
 
-    const current = (order.kitchen.crew || []).filter((p) => personKey(p));
-    const keep = Array.isArray(payload.staffIds) ? [] : current.filter((p) => !members.some((m) => String(m._id) === personKey(p)));
-    const added = members.filter((m) => !current.some((p) => personKey(p) === String(m._id)));
-    order.kitchen.crew = [
-      ...keep.map((p) => (p.toObject ? p.toObject() : p)),
-      ...members.map((m) => current.find((p) => personKey(p) === String(m._id))?.toObject?.() || slotOf(m)),
-    ];
-    order.markModified('kitchen');
-    const names = (order.kitchen.crew || []).map((p) => p.name).filter(Boolean).join(', ');
-    logStep(order, user, added.length ? `Staff assigned: ${names}` : names ? `Staff: ${names}` : 'Staff cleared');
-    await order.save();
-    return toOpsOrder(await reload(order._id, storeId));
+  const next = new Map();
+  const added = [];
+  for (const id of ids) {
+    if (current.has(id)) { next.set(id, current.get(id)); continue; }
+    const { member } = await findKitchenStaff(id, storeId);
+    const key = String(member._id);
+    if (!current.has(key)) added.push(member.name);
+    next.set(key, current.get(key) || slotOf(member));
   }
-
-  // Old callers that still name a station (reassigning on the Delayed Orders screen passes `station: true`): one person on one station
-  const { member, uiRole } = await findKitchenStaff(payload.staffId, storeId);
-  const slot = STAFF_SLOTS.includes(payload.role) ? payload.role : uiRole;
-
-  order.kitchen.staff = order.kitchen.staff || {};
-  order.kitchen.staff[slot] = slotOf(member);
+  order.kitchen.crew = [...next.values()];
+  order.kitchen.staff = {};
   order.markModified('kitchen');
-  logStep(order, user, `${member.name} assigned as ${slot.replace(/_/g, ' ')}`);
+  const names = [...next.values()].map((p) => p.name).filter(Boolean).join(', ');
+  logStep(order, user, added.length ? `Staff assigned: ${names}` : names ? `Staff: ${names}` : 'Staff cleared');
   await order.save();
-
-  // Someone else's unstarted task for this station is withdrawn when the station changes hands. (Kitchen staff have no
-  // login, so nobody is notified: the task is on the store manager's Kitchen Tasks board.)
-  await KitchenTask.deleteMany({ orderId: order._id, kind: 'staff', slot, status: 'pending', staffId: { $ne: member._id } });
-  if (!(await KitchenTask.exists({ orderId: order._id, kind: 'staff', slot, staffId: member._id }))) {
-    await KitchenTask.create({
-      orderId: order._id,
-      storeId: toObjectId(storeId),
-      staffId: member._id,
-      assignedTo: member.userId || null,
-      assignedBy: toObjectId(user.userId),
-      kind: 'staff',
-      slot,
-    });
-  }
+  await syncCrewTasks(order, storeId, user);
   return toOpsOrder(await reload(order._id, storeId));
+}
+
+/** One Kitchen Tasks entry per person on the order: made when they are put on it, withdrawn (if not finished) when taken off. */
+async function syncCrewTasks(order, storeId, user) {
+  const crew = order.kitchen.crew.filter((p) => p.staffId);
+  const onIt = crew.map((p) => p.staffId);
+  await KitchenTask.deleteMany({ orderId: order._id, kind: 'staff', status: { $ne: 'completed' }, staffId: { $nin: onIt } });
+  for (const p of crew) {
+    await KitchenTask.updateOne(
+      { orderId: order._id, kind: 'staff', staffId: p.staffId },
+      { $setOnInsert: { storeId: toObjectId(storeId), assignedTo: p.userId || null, assignedBy: toObjectId(user.userId), slot: null, status: 'pending' } },
+      { upsert: true },
+    );
+  }
 }
 
 export async function updateKitchenStage(user, orderId, payload = {}) {
@@ -784,7 +764,7 @@ export async function moveToStage(user, storeId, order, stage) {
   emitKitchenStage(fresh, stage);
 
   // The order being ready completes every task (including a supervisor task left on an order accepted before the
-  // supervisor was removed). Before that each station's task moves with that station's own work (syncStaffTasks).
+  // supervisor was removed). 
   if (stage === 'ready') {
     await KitchenTask.updateMany({ orderId: fresh._id, status: { $ne: 'completed' } }, { $set: { status: 'completed', completedAt: new Date() } });
   }

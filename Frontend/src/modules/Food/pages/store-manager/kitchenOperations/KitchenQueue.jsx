@@ -6,9 +6,8 @@ import { Pagination, Select } from "antd";
 // Hooks, Data & Subcomponents
 import {
   useKitchenQueue,
-  useChefs,
+  useKitchenTeam,
   useAcceptOrder,
-  useAssignChef,
   useRejectItem,
   useUpdateOrderStatus
 } from "./hooks/useKitchenQueue";
@@ -20,7 +19,7 @@ import QueueBoard from "./components/QueueBoard";
 
 // Modals
 import OrderDetailsModal from "./components/OrderDetailsModal";
-import AssignChefModal from "./components/AssignChefModal";
+import AssignStaffModal from "../orders/components/AssignStaffModal";
 import RejectItemModal from "./components/RejectItemModal";
 
 export default function KitchenQueue() {
@@ -58,22 +57,21 @@ export default function KitchenQueue() {
   const [limit, setLimit] = useState(20);
   const [lastRefreshed, setLastRefreshed] = useState(new Date());
 
-  // Fetch Queue & Chefs
+  // Fetch Queue & Staff
   const { data, isLoading, refetch, socketConnected } = useKitchenQueue(filters, page, limit);
-  const { data: chefs = [] } = useChefs();
+  const { data: staff = [] } = useKitchenTeam();
 
   const ordersData = data?.orders || [];
   const paginationData = data?.pagination || { total: 0, totalPages: 1 };
 
   // Mutations
   const acceptOrderMutation = useAcceptOrder();
-  const assignChefMutation = useAssignChef();
   const rejectItemMutation = useRejectItem();
   const updateStatusMutation = useUpdateOrderStatus();
 
   // Active Modals
   const [selectedOrder, setSelectedOrder] = useState(null);
-  const [activeModal, setActiveModal] = useState(null); // 'details', 'assignChef', 'rejectItem'
+  const [activeModal, setActiveModal] = useState(null); // 'details', 'assignStaff', 'rejectItem'
 
   // Refreshed time updating handler
   const handleManualRefetch = () => {
@@ -108,9 +106,9 @@ export default function KitchenQueue() {
     setActiveModal("details");
   };
 
-  const handleOpenAssignChef = (order) => {
+  const handleOpenAssignStaff = (order) => {
     setSelectedOrder(order);
-    setActiveModal("assignChef");
+    setActiveModal("assignStaff");
   };
 
   const handleOpenRejectItem = (order) => {
@@ -120,10 +118,6 @@ export default function KitchenQueue() {
 
   const handleAcceptOrder = (orderId) => {
     acceptOrderMutation.mutate(orderId);
-  };
-
-  const handleAssignChef = ({ orderId, chefId }) => {
-    assignChefMutation.mutate({ orderId, chefId });
   };
 
   const handleRejectItems = ({ orderId, itemIds, reason, notifyCustomer }) => {
@@ -184,16 +178,15 @@ export default function KitchenQueue() {
           setPage(1);
         }}
         onReset={handleResetFilters}
-        chefs={chefs}
+        staff={staff}
       />
 
       {/* Main Kanban board queue views */}
       <QueueBoard
         orders={ordersData}
         isLoading={isLoading}
-        chefs={chefs}
         onAccept={handleAcceptOrder}
-        onOpenAssignChef={handleOpenAssignChef}
+        onOpenAssignStaff={handleOpenAssignStaff}
         onOpenRejectItem={handleOpenRejectItem}
         onOpenDetails={handleOpenDetails}
         onMarkPreparing={handleStartPreparation}
@@ -244,16 +237,15 @@ export default function KitchenQueue() {
         onClose={() => setActiveModal(null)}
         order={selectedOrder}
         onAccept={handleAcceptOrder}
-        onAssignChef={handleOpenAssignChef}
+        onAssignStaff={handleOpenAssignStaff}
         onStartPreparation={handleStartPreparation}
         onCancelOrder={handleCancelOrder}
       />
 
-      <AssignChefModal
-        visible={activeModal === "assignChef"}
+      <AssignStaffModal
+        visible={activeModal === "assignStaff"}
         onClose={() => setActiveModal(null)}
         order={selectedOrder}
-        onAssign={handleAssignChef}
       />
 
       <RejectItemModal

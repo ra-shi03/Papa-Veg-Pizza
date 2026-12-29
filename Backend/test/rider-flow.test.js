@@ -368,8 +368,12 @@ describe('drop OTP: five tries, then 429 until the store resets it', () => {
         const otp = String((await customerView(id)).handoverOtp);
         for (let i = 0; i < 5; i++) await step.verifyOtp(id, wrongOf(otp));
         assert.equal((await step.verifyOtp(id, otp)).status, 429);
+        const live = async () => (await fx.call('GET', '/v1/store/delivery/live', A.managerToken)).body.data.find((d) => d._id === String(id));
+        assert.equal((await live()).otpLocked, true, 'Delivery Tracking shows the lock');
+        assert.equal(JSON.stringify(await live()).includes(otp), false, 'never the OTP itself');
         const reset = await resetOtp(id, A.managerToken);
         assert.equal(reset.status, 200, JSON.stringify(reset.body));
+        assert.equal((await live()).otpLocked, false);
         assert.equal(reset.body.data.failedAttempts, 0);
         assert.equal((await db(id)).deliveryVerification.dropOtp.failedAttempts, 0);
         assert.equal((await step.verifyOtp(id, wrongOf(otp))).status, 400, 'counting from zero again');

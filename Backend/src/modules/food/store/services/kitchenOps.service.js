@@ -10,19 +10,17 @@ import { StockRequest } from '../models/stockRequest.model.js';
 import { QualityCheck } from '../models/qualityCheck.model.js';
 import {
   normalizeRole, requireStore, requireManager, findOrder, logStep, toObjectId, idStr, toOpsOrder,
-  assignStaff, moveToStage, mustManagerOrStation, mustManagerOrPacker,
+  assignStaff, crewOf, mustManagerOrStation,
 } from './storeOrders.service.js';
-import { personKey } from './kitchenStaffDirectory.js';
 import { notifyUsers } from './kitchenTasks.service.js';
-import { ensureItems, lineOf, syncOrderStage, visibleKitchenOrders, priorityLabel, isDelayed, IN_KITCHEN } from './kitchenItems.service.js';
+import { ensureItems, lineOf, visibleKitchenOrders, priorityLabel, isDelayed, IN_KITCHEN } from './kitchenItems.service.js';
 import { notifyOwnersSafely } from '../../orders/services/order.helpers.js';
 import { applyItemRejection } from './itemRejectionPricing.js';
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 
-// Kitchen Queue, Delayed Orders, Packaging Station and the two Kitchen Tasks modals (ingredient request,
+// Kitchen Queue, Delayed Orders and the two Kitchen Tasks modals (ingredient request,
 // quality check). Role and store scope are decided here from the token, never from the request:
-//   store manager    -> everything in their store: assigns staff, works each station for the person on it, checks
-//                       quality and marks orders ready
+//   store manager    -> everything in their store: puts staff on orders, checks quality and confirms them
 // Kitchen staff have no login (docs/kitchen-staff-removal.md) and there is no kitchen supervisor any more
 // (`kitchen.supervisor` on older orders is information only).
 
@@ -51,7 +49,8 @@ async function findVisibleOrder(user, orderId) {
 
 const queueStatus = (o) => (o.orderStatus === 'preparing' ? 'preparing' : o.kitchen?.queuedAt ? 'queued' : 'confirmed');
 
-const pizzaChefId = (o) => personKey(o.kitchen?.staff?.pizza_chef) || null;
+// The staff on the order (kitchen.crew; the station holders of an order from before crews)
+const crewIds = (o) => crewOf(o.kitchen).map((p) => p._id);
 
 function toQueueOrder(order, itemRows) {
   const ops = toOpsOrder(order);
@@ -69,7 +68,7 @@ function toQueueOrder(order, itemRows) {
     queueEntryTime: k.queuedAt || null,
     expectedReadyTime: k.expectedReadyAt || null,
     sla_minutes: k.estimatedPrepMinutes || 20,
-    assigned_chef: pizzaChefId(order),
+    assigned_chef: crewIds(order)[0] || null,   // the names are in assignedStaffList
     specialInstructions: [order.note, k.notes].filter(Boolean).join(' | '),
     timeline: ops.timeline.map((t) => ({ status: t.status, time: t.timestamp, note: t.note })),
     items: ops.items.map((it, index) => {
@@ -106,9 +105,9 @@ export async function kitchenQueue(user, q = {}) {
     list = list.filter((o) => (o.payment?.method === 'cash' ? 'COD' : 'ONLINE') === String(q.paymentMethod).toUpperCase());
   }
   if (q.assignedChef && q.assignedChef !== 'All') {
-    list = list.filter((o) => (q.assignedChef === 'Unassigned' ? !pizzaChefId(o) : pizzaChefId(o) === q.assignedChef));
+    list = list.filter((o) => (q.assignedChef === 'Unassigned' ? !crewIds(o).length : crewIds(o).includes(String(q.assignedChef))));
   }
-  if (String(q.unassigned) === 'true') list = list.filter((o) => !pizzaChefId(o));
+  if (String(q.unassigned) === 'true') list = list.filter((o) => !crewIds(o).length);
   if (String(q.delayed) === 'true') list = list.filter(isDelayed);
 
   const limit = Math.min(100, Math.max(1, parseInt(q.limit, 10) || 20));
@@ -137,13 +136,6 @@ export async function queueOrder(user, orderId) {
   logStep(order, user, 'Order accepted into the kitchen queue');
   await order.save();
   return queueView(order._id, storeId);
-}
-
-export async function assignChef(user, orderId, { chefId } = {}) {
-  const { storeId } = await findVisibleOrder(user, orderId);
-  // storeOrders.assignStaff enforces: the store manager only; an active, clocked-in kitchen staff member of this store.
-  await assignStaff(user, orderId, { staffId: chefId, role: 'pizza_chef' });
-  return queueView(orderId, storeId);
 }
 
 /**
@@ -177,7 +169,6 @@ export async function rejectItems(user, { orderId, itemIds, reason, notifyCustom
   const adjustment = await applyItemRejection(order, rejectedLines, { reason: why, byUserId: user.userId });
   if (adjustment) logStep(order, user, `Bill reduced by Rs ${adjustment.reduction}${adjustment.refund ? ' (refund requested)' : ''}`);
   await order.save();
-  await syncOrderStage(user, storeId, order._id);
 
   if (notifyCustomer) {
     await notifyOwnersSafely([{ ownerType: 'USER', ownerId: order.userId }], {
@@ -190,17 +181,12 @@ export async function rejectItems(user, { orderId, itemIds, reason, notifyCustom
 }
 
 // ---------------------------------------------------------------------------------------------
-// Delayed orders (manager; kitchen staff for the orders where they hold a station)
+// Delayed orders
 // ---------------------------------------------------------------------------------------------
 
 const delayStage = (o) => {
   const s = o.kitchen?.stage;
   return s === 'baking' || s === 'packaging' || s === 'preparing' ? s : 'queued';
-};
-
-const staffOfStage = (o) => {
-  const slot = { queued: 'pizza_chef', preparing: 'pizza_chef', baking: 'baking_chef', packaging: 'packaging_staff' }[delayStage(o)];
-  return personKey(o.kitchen?.staff?.[slot]) || null;
 };
 
 function toDelayedOrder(order) {
@@ -212,7 +198,8 @@ function toDelayedOrder(order) {
     orderNumber: ops.orderNumber,
     customer: { name: ops.customer.name, phone: ops.customer.phone },
     status: delayStage(order),
-    assigned_staff: staffOfStage(order),
+    assigned_staff: crewIds(order)[0] || null,
+    assignedStaffList: ops.assignedStaffList,
     createdAt: order.createdAt,
     expectedReadyTime: k.expectedReadyAt,
     sla_minutes: k.estimatedPrepMinutes || 20,
@@ -236,7 +223,7 @@ export async function delayedOrders(user, q = {}) {
   if (search) list = list.filter((o) => [o.order_id, o.customerName, o.customerPhone].some((v) => String(v || '').toLowerCase().includes(search)));
   if (q.stage && q.stage !== 'All') list = list.filter((o) => delayStage(o) === String(q.stage).toLowerCase());
   if (q.priority && q.priority !== 'All') list = list.filter((o) => priorityLabel(o) === String(q.priority).toUpperCase());
-  if (q.staffId && q.staffId !== 'All') list = list.filter((o) => staffOfStage(o) === q.staffId);
+  if (q.staffId && q.staffId !== 'All') list = list.filter((o) => crewIds(o).includes(String(q.staffId)));
   if (q.issueType && q.issueType !== 'All') list = list.filter((o) => o.kitchen?.delayReason === q.issueType);
   const rows = list.map(toDelayedOrder);
   return String(q.criticalOnly) === 'true' ? rows.filter((r) => r.delay_duration > 20) : rows;
@@ -276,10 +263,14 @@ export async function escalateOrder(user, orderId, { severity, reason, assignedT
   return { _id: String(esc._id), orderId: String(order._id), severity: esc.severity, reason: esc.reason, assignedTo: assignee ? String(assignee.userId || assignee._id) : null, notes: esc.notes, createdAt: esc.createdAt };
 }
 
+/** Hands the order from the person shown on the Delayed Orders screen (the first on the order) to another; the rest stay. */
 export async function reassignOrderStaff(user, orderId, { staffId } = {}) {
   const { order } = await findVisibleOrder(user, orderId);
   requireManager(user);   // assigning people is the store manager's
-  await assignStaff(user, orderId, { staffId, station: true });
+  if (!isId(staffId)) throw new ValidationError('Choose a staff member');
+  const current = crewIds(order);
+  if (current.includes(String(staffId))) throw new ValidationError('That person is already on this order');
+  await assignStaff(user, orderId, { staffIds: [String(staffId), ...current.slice(1)] });
   return { orderId: String(order._id), staffId: String(staffId) };
 }
 
@@ -309,125 +300,6 @@ export async function resolveDelay(user, orderId, { resolutionNotes } = {}) {
   logStep(order, user, `Delay resolved. ${order.kitchen.delayResolution}`.trim());
   await order.save();
   return { orderId: String(order._id), isDelayed: false };
-}
-
-// ---------------------------------------------------------------------------------------------
-// Packaging station
-// ---------------------------------------------------------------------------------------------
-
-const packStatus = (o) => o.kitchen?.packaging?.status || 'ready_for_packaging';
-
-function toPackagingOrder(order) {
-  const ops = toOpsOrder(order);
-  const p = order.kitchen?.packaging || {};
-  return {
-    _id: ops._id,
-    orderNumber: ops.orderNumber,
-    customer: {
-      name: ops.customer.name,
-      phone: ops.customer.phone,
-      deliveryAddress: { street: ops.deliveryAddress.houseNumber, area: ops.deliveryAddress.landmark, city: ops.deliveryAddress.city, zipcode: ops.deliveryAddress.pincode },
-    },
-    // the packer checks the bag against this: for a combo that includes the dips, crispies and drinks
-    items: ops.items.map((i) => ({ name: i.name, quantity: i.quantity, size: i.size, comboType: i.comboType, components: i.components })),
-    deliveryType: 'Delivery',
-    packaging_status: packStatus(order),
-    status: order.orderStatus === 'ready_for_pickup' ? 'ready' : 'preparing',
-    assigned_staff: personKey(p.staff) || personKey(order.kitchen?.staff?.packaging_staff) || null,
-    packaging_start_time: p.startedAt || null,
-    packaging_end_time: p.sealedAt || null,
-    pickup_number: `P-${String(order.order_id || order._id).replace(/\D/g, '').slice(-3) || String(order._id).slice(-3)}`,
-    createdAt: order.createdAt,
-  };
-}
-
-export async function packagingOrders(user, q = {}) {
-  const storeId = toObjectId(requireStore(user));
-  // Orders waiting to be packed, plus the ones handed to the rider in the last 6 hours.
-  const recent = new Date(Date.now() - 6 * 3600 * 1000);
-  const filter = {
-    storeId,
-    $or: [
-      { orderStatus: { $in: IN_KITCHEN }, 'kitchen.stage': 'packaging' },
-      { orderStatus: 'ready_for_pickup', 'kitchen.packaging.status': 'ready_for_pickup', updatedAt: { $gte: recent } },
-    ],
-  };
-  let list = await FoodOrder.find(filter).sort({ createdAt: 1 }).limit(200).lean();
-
-  const search = String(q.search || '').trim().toLowerCase();
-  if (search) list = list.filter((o) => [o.order_id, o.customerName, o.customerPhone].some((v) => String(v || '').toLowerCase().includes(search)));
-  if (q.status && q.status !== 'All') list = list.filter((o) => packStatus(o) === q.status);
-  if (q.staff && q.staff !== 'All') list = list.filter((o) => (personKey(o.kitchen?.packaging?.staff) || personKey(o.kitchen?.staff?.packaging_staff)) === q.staff);
-  if (String(q.readyForPickup) === 'true') list = list.filter((o) => packStatus(o) === 'ready_for_pickup');
-  if (String(q.pendingPackaging) === 'true') list = list.filter((o) => packStatus(o) === 'ready_for_packaging');
-  return list.map(toPackagingOrder);
-}
-
-/** The order at the packaging station that the caller may work on: the manager, or the holder of its packaging station. */
-async function packagingOrder(user, orderId) {
-  const { order, storeId } = await findVisibleOrder(user, orderId);
-  mustManagerOrPacker(user, order);
-  if (!IN_KITCHEN.includes(order.orderStatus) || order.kitchen.stage !== 'packaging') {
-    throw new ValidationError('This order is not at the packaging station');
-  }
-  if (!order.kitchen.packaging) order.kitchen.packaging = { status: 'ready_for_packaging' };
-  return { order, storeId };
-}
-
-export async function startPackaging(user, { orderId } = {}) {
-  const { order } = await packagingOrder(user, orderId);
-  const p = order.kitchen.packaging;
-  if (p.status !== 'ready_for_packaging') throw new ValidationError('Packaging has already started');
-  p.status = 'packaging_started';
-  p.startedAt = new Date();
-  // packed by the person on the packaging station (the manager presses the button for them)
-  const slot = order.kitchen.staff?.packaging_staff;
-  if (personKey(slot)) p.staff = { ...(slot.toObject?.() || slot), assignedAt: new Date() };
-  order.markModified('kitchen');
-  logStep(order, user, 'Packaging started');
-  await order.save();
-  return toPackagingOrder(order.toObject());
-}
-
-const CHECKS = ['pizzaCountVerified', 'saucesIncluded', 'cutleryIncluded', 'billAttached', 'qualityVerified', 'packagingSealed'];
-
-export async function packagingChecklist(user, payload = {}) {
-  const { order } = await packagingOrder(user, payload.orderId);
-  const p = order.kitchen.packaging;
-  if (p.status !== 'packaging_started') throw new ValidationError(p.status === 'ready_for_packaging' ? 'Start packaging first' : 'The checklist is already done');
-  const missing = CHECKS.filter((c) => payload[c] !== true);
-  if (missing.length) throw new ValidationError('Tick every item on the packaging checklist');
-  p.checklist = { ...Object.fromEntries(CHECKS.map((c) => [c, true])), notes: str(payload.notes, 1000) };
-  p.status = 'quality_checked';
-  order.markModified('kitchen');
-  logStep(order, user, 'Packaging checklist verified');
-  await order.save();
-  return toPackagingOrder(order.toObject());
-}
-
-export async function sealPackage(user, { orderId, remarks } = {}) {
-  const { order } = await packagingOrder(user, orderId);
-  const p = order.kitchen.packaging;
-  if (p.status !== 'quality_checked') throw new ValidationError('Complete the packaging checklist before sealing');
-  p.status = 'sealed';
-  p.sealedAt = new Date();
-  p.sealRemarks = str(remarks, 500);
-  order.markModified('kitchen');
-  logStep(order, user, 'Package sealed');
-  await order.save();
-  return toPackagingOrder(order.toObject());
-}
-
-/** Sealed package handed over: the order becomes ready for pickup, which notifies the customer and the rider. */
-export async function markReady(user, orderId) {
-  const { order, storeId } = await packagingOrder(user, orderId);
-  const p = order.kitchen.packaging;
-  if (p.status !== 'sealed') throw new ValidationError('Seal the package before marking it ready');
-  p.status = 'ready_for_pickup';
-  order.markModified('kitchen');
-  await order.save();
-  const moved = await moveToStage(user, storeId, order, 'ready');
-  return toPackagingOrder(moved.toObject());
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -475,7 +347,7 @@ export async function listIngredientRequests(user) {
   return rows.map(taskRequestView);
 }
 
-/** The quality check of an order: the store manager, or the staff member holding that order's packaging station. */
+/** The quality check of an order, by the store manager. */
 export async function submitQualityCheck(user, payload = {}) {
   const storeId = requireStore(user);
   mustBeKitchenRole(user);
@@ -492,7 +364,6 @@ export async function submitQualityCheck(user, payload = {}) {
     order = await FoodOrder.findOne({ storeId: toObjectId(storeId), order_id: str(payload.orderId, 60) });
   }
   if (!order) throw new NotFoundError('Order not found');
-  mustManagerOrPacker(user, order);
   // A task can only vouch for its own order.
   if (task && payload.orderId && String(payload.orderId) !== String(order.order_id) && String(payload.orderId) !== String(order._id)) {
     throw new ValidationError('That order does not belong to this task');

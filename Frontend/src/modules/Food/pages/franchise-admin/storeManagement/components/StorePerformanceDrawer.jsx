@@ -1,3 +1,4 @@
+import { INVENTORY_ENABLED } from "@food/config/features"
 import React, { useState, useEffect } from "react"
 import { Building2, X, RefreshCw, Star, TrendingUp, ShoppingBag, Users, Clock, ArrowUpRight, DollarSign, Layers, Pizza, UserCheck, CheckCircle } from "lucide-react"
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, BarChart, Bar, Cell, PieChart, Pie, Legend } from "recharts"
@@ -112,7 +113,7 @@ export default function StorePerformanceDrawer({ isOpen, onClose, store, default
             { id: "revenue", label: "Revenue", icon: DollarSign },
             { id: "orders", label: "Orders", icon: TrendingUp },
             { id: "ratings", label: "Ratings", icon: Star },
-            { id: "inventory", label: "Inventory", icon: Layers },
+            ...(INVENTORY_ENABLED ? [{ id: "inventory", label: "Inventory", icon: Layers }] : []),
             { id: "products", label: "Top Products", icon: Pizza },
             { id: "staff", label: "Staff Performance", icon: Users }
           ].map((tab) => {

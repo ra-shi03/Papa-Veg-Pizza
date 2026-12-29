@@ -30,6 +30,7 @@ import TeamTasksWidget from "./components/TeamTasksWidget";
 import StartTaskModal from "./modals/StartTaskModal";
 import CompleteTaskModal from "./modals/CompleteTaskModal";
 import DelayReportModal from "./modals/DelayReportModal";
+import { INVENTORY_ENABLED } from "@food/config/features";
 import IngredientRequestModal from "./modals/IngredientRequestModal";
 import ReassignRequestModal from "./modals/ReassignRequestModal";
 import ReassignTaskModal from "./modals/ReassignTaskModal";
@@ -213,12 +214,12 @@ export default function MyTasks() {
 
         <div className="flex items-center gap-2">
           {/* Quick action: request ingredient replenishment */}
-          <button
+          {INVENTORY_ENABLED && <button
             onClick={() => openModal("ingredient")}
             className="text-[10px] font-black uppercase tracking-wider px-4 py-2.5 rounded-xl bg-[var(--primary)] text-white hover:bg-[var(--primary-hover)] active:scale-[0.98] transition-all shadow-md cursor-pointer self-start md:self-auto"
           >
             Request Ingredients
-          </button>
+          </button>}
         </div>
       </div>
 

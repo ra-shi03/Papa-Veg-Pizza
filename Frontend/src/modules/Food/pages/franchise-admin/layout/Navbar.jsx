@@ -8,6 +8,7 @@ import PanelNavbar, { searchMenuPages } from "@food/components/PanelNavbar"
 import { adminAPI } from "@food/api"
 import { clearModuleAuth, getModuleRefreshToken } from "@food/utils/auth"
 import { useSystemTheme } from "@/shared/utils/themeSync"
+import { INVENTORY_ENABLED } from "@food/config/features"
 import { franchiseAdminSidebarMenu } from "./franchiseAdminSidebarMenu"
 
 // Franchise admin top bar (Jharkhand Rasoi admin header): maintenance status, search over this panel's pages and the
@@ -157,9 +158,9 @@ export default function Navbar({ onToggleSidebar }) {
         { icon: ClipboardList, label: "Live Orders", path: `${FA}/live-orders` },
         { icon: Store, label: "Stores", path: `${FA}/stores` },
         { icon: Users, label: "Customers", path: `${FA}/customers-list` },
-        { icon: Package, label: "Stock Levels", path: `${FA}/stock-levels` },
+        ...(INVENTORY_ENABLED ? [{ icon: Package, label: "Stock Levels", path: `${FA}/stock-levels` }] : []),
       ]}
-      loadAlerts={async () => {
+      loadAlerts={!INVENTORY_ENABLED ? undefined : async () => {
         const res = await adminAPI.getDashboardInventoryAlerts({})
         return (res?.data?.data || []).map((a) => ({
           id: a.id,

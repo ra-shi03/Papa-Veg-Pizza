@@ -103,15 +103,15 @@ describe('the store manager runs the kitchen staff', () => {
 
         const o = await newOrder(A);
         assert.equal((await fx.call('PATCH', `${O}/${o.id}/accept`, A.managerToken, { estimatedPreparationTime: 15 })).status, 200);
-        const a = await fx.call('PATCH', `${O}/${o.id}/assign-staff`, A.managerToken, { staffId: chef.id, role: 'pizza_chef' });
+        const a = await fx.call('PATCH', `${O}/${o.id}/assign-staff`, A.managerToken, { staffIds: [chef.id] });
         assert.equal(a.status, 200, JSON.stringify(a.body));
-        assert.equal(a.body.data.assignedStaff.pizza_chef._id, chef.staffId);
+        assert.equal(a.body.data.assignedStaffList[0]._id, chef.staffId);
         const saved = await fx.models.FoodOrder.findById(o.id).lean();
-        assert.equal(String(saved.kitchen.staff.pizza_chef.staffId), chef.staffId);
+        assert.equal(String(saved.kitchen.crew[0].staffId), chef.staffId);
 
         // a person who is not clocked in cannot be given work
         const notIn = await fx.staff('A', 'Pizza Maker', 'ksnotin', { clockIn: false });
-        const refused = await fx.call('PATCH', `${O}/${o.id}/assign-staff`, A.managerToken, { staffId: notIn.id, role: 'pizza_chef' });
+        const refused = await fx.call('PATCH', `${O}/${o.id}/assign-staff`, A.managerToken, { staffIds: [notIn.id] });
         assert.equal(refused.status, 400);
         assert.match(msg(refused), /not present/);
 

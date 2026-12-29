@@ -1,7 +1,7 @@
 import React from "react";
-import { Navigation, Clock, User } from "lucide-react";
+import { Navigation, Clock, User, LockOpen } from "lucide-react";
 
-export default function LiveDeliveryTable({ deliveries = [], isLoading, onTrack }) {
+export default function LiveDeliveryTable({ deliveries = [], isLoading, onTrack, onUnlockOtp, unlockingId }) {
   const safeDeliveries = Array.isArray(deliveries) ? deliveries : [];
 
   const getStatusBadge = (status) => {
@@ -20,6 +20,19 @@ export default function LiveDeliveryTable({ deliveries = [], isLoading, onTrack 
         return "bg-slate-50 text-slate-500 border-slate-100 dark:bg-zinc-800 dark:text-zinc-400";
     }
   };
+
+  // The rider entered the customer's OTP wrong five times and is locked out until the store unlocks it
+  const unlockButton = (delivery, size) => (
+    <button
+      type="button"
+      onClick={() => onUnlockOtp?.(delivery)}
+      disabled={unlockingId === delivery._id}
+      className={`${size} rounded-xl text-[10px] uppercase font-black tracking-wider transition-all shadow-sm flex items-center gap-1 cursor-pointer bg-rose-600 hover:bg-rose-500 text-white disabled:opacity-50`}
+    >
+      <LockOpen size={11} />
+      <span>{unlockingId === delivery._id ? "Unlocking..." : "Unlock OTP"}</span>
+    </button>
+  );
 
   const getStatusLabel = (status) => {
     return status ? status.replace(/_/g, " ").toUpperCase() : "UNKNOWN";
@@ -103,8 +116,10 @@ export default function LiveDeliveryTable({ deliveries = [], isLoading, onTrack 
                     <span className={`text-[9px] font-black uppercase px-2.5 py-0.5 rounded-md border ${getStatusBadge(delivery.deliveryStatus)}`}>
                       {getStatusLabel(delivery.deliveryStatus)}
                     </span>
+                    {delivery.otpLocked && <p className="mt-1 text-[10px] font-bold text-rose-600 dark:text-rose-400">OTP locked: too many wrong tries</p>}
                   </td>
                   <td className="py-3 px-4 text-right">
+                    {delivery.otpLocked && unlockButton(delivery, "h-8 px-3 ml-auto mb-1.5")}
                     <button
                       onClick={() => onTrack(delivery.orderId)}
                       disabled={delivery.deliveryStatus === "delivered"}
@@ -173,6 +188,13 @@ export default function LiveDeliveryTable({ deliveries = [], isLoading, onTrack 
                   </span>
                 </div>
               </div>
+
+              {delivery.otpLocked && (
+                <>
+                  <p className="text-[10px] font-bold text-rose-600 dark:text-rose-400">OTP locked: too many wrong tries</p>
+                  {unlockButton(delivery, "w-full h-9 justify-center")}
+                </>
+              )}
 
               <button
                 onClick={() => onTrack(delivery.orderId)}

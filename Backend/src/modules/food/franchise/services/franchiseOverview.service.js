@@ -207,7 +207,7 @@ export async function loyalty(user, query = {}) {
   };
 }
 
-/** Delivery issues the store managers logged and kitchen issues the stations reported, newest first. */
+/** Delivery issues the store managers logged and kitchen issues from when the kitchen had stations (kept as history), newest first. */
 export async function orderIssues(user, query = {}) {
   const s = await scope(user, query);
   const [delivery, kitchen] = await Promise.all([

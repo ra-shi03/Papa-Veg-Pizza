@@ -278,6 +278,7 @@ export default function MenuList() {
       rating: p.rating || 4.8,
       ratingCount: p.ratingCount || 28,
       status: p.status || "Active",
+      inStock: p.inStock !== false,
       category: (typeof p.categoryId === 'object' && p.categoryId !== null ? (p.categoryId.label || p.categoryId.name) : '') || p.category || p.categoryName || '',
       categoryLabel: (typeof p.categoryId === 'object' && p.categoryId !== null ? (p.categoryId.label || p.categoryId.name) : '') || p.category || '',
       categoryId: typeof p.categoryId === 'object' && p.categoryId !== null ? (p.categoryId._id || p.categoryId.id) : (p.categoryId || ''),
@@ -289,13 +290,14 @@ export default function MenuList() {
   const formatComboForMenu = (c) => {
     const price = Number(c.price) || 0;
     const originalPrice = Number(c.originalPrice) > price ? Number(c.originalPrice) : null;
-    // When superadmin adds customer choices to an item, the item itself (e.g. Coke, Single Corn) is also one of the options
+    // When superadmin adds customer choices to an item, the item itself is also one of the options if it is a real product or
+    // add-on. A plain heading ("Drink", "Wow Pizza") is not: checkout refuses it.
     const comboItems = (c.items || []).map(it => {
       // Add-ons (dips, toppings) are not sized like menu items, so their "Regular" placeholder is not shown
-      const extra = (it.choices || []).map(ch => ({ _id: String(ch._id || ch.name), name: ch.name, size: ch.addonId ? "" : (ch.size || "") }));
+      const extra = (it.choices || []).map(ch => ({ _id: String(ch._id || ch.name), name: ch.name, size: ch.addonId ? "" : (ch.size || ""), inStock: ch.inStock !== false }));
       const baseName = String(it.name || "").trim().toLowerCase();
-      const choices = extra.length > 0 && !extra.some(ch => ch.name.trim().toLowerCase() === baseName)
-        ? [{ _id: `base-${it._id || it.name}`, name: it.name, size: it.addonId ? "" : (it.size || "") }, ...extra]
+      const choices = extra.length > 0 && (it.productId || it.addonId) && !extra.some(ch => ch.name.trim().toLowerCase() === baseName)
+        ? [{ _id: `base-${it._id || it.name}`, name: it.name, size: it.addonId ? "" : (it.size || ""), inStock: it.selfInStock !== false }, ...extra]
         : extra;
       return {
         _id: String(it._id || it.name),
@@ -336,6 +338,7 @@ export default function MenuList() {
       categoryLabel: cat?.label || "",
       categoryId: cat?._id ? String(cat._id) : String(c.categoryId || ""),
       isCombo: true,
+      inStock: c.inStock !== false,
       comboItems,
       availableNow: c.availableNow !== false,
       availabilityLabel: c.availabilityLabel || ""
@@ -1169,6 +1172,10 @@ export default function MenuList() {
   }, [currentItemAddons]);
 
   const openCustomizeModal = (item) => {
+    if (item.inStock === false) {
+      triggerToast(`${item.title} is out of stock at this store right now`);
+      return;
+    }
     recordViewedProduct(item);
     setCustomizeItem(item);
     const initialSizes = (item.sizes && item.sizes.length > 0 && typeof item.sizes[0] === 'object')
@@ -1186,7 +1193,7 @@ export default function MenuList() {
     setSelectedToppingsList([]);
     setSelectedComboChoices(
       item.isCombo
-        ? Object.fromEntries((item.comboItems || []).filter(it => it.choices.length > 0).map(it => [it._id, it.choices[0].name]))
+        ? Object.fromEntries((item.comboItems || []).filter(it => it.choices.length > 0).map(it => [it._id, (it.choices.find(ch => ch.inStock !== false) || it.choices[0]).name]))
         : {}
     );
     setQuantity(1);
@@ -2222,7 +2229,7 @@ export default function MenuList() {
                       {/* Full-bleed Product Image covering entire card */}
                       {item.image && (
                         <img
-                          className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                          className={`absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 ${item.inStock === false ? "grayscale opacity-60" : ""}`}
                           alt={item.title}
                           src={item.image}
                           loading="lazy"
@@ -2309,10 +2316,15 @@ export default function MenuList() {
                               e.stopPropagation();
                               checkLocation(() => openCustomizeModal(item));
                             }}
-                            className="shrink-0 h-11 px-6 bg-[var(--accent-red,#EE3A43)] hover:opacity-95 active:scale-95 text-white font-semibold text-lg rounded-lg transition-all cursor-pointer flex items-center gap-1.5 select-none font-['Poppins',sans-serif] border-0"
+                            disabled={item.inStock === false}
+                            className="shrink-0 h-11 px-6 bg-[var(--accent-red,#EE3A43)] hover:opacity-95 active:scale-95 text-white font-semibold text-lg rounded-lg transition-all cursor-pointer flex items-center gap-1.5 select-none font-['Poppins',sans-serif] border-0 disabled:bg-zinc-500 disabled:px-4 disabled:text-sm disabled:cursor-not-allowed disabled:active:scale-100"
                           >
-                            <span>Add</span>
-                            <span className="text-xl leading-none">+</span>
+                            {item.inStock === false ? <span>Out of stock</span> : (
+                              <>
+                                <span>Add</span>
+                                <span className="text-xl leading-none">+</span>
+                              </>
+                            )}
                           </button>
                         </div>
                       </div>
@@ -2412,8 +2424,8 @@ export default function MenuList() {
                           return (
                             <div
                               key={ch._id}
-                              onClick={() => setSelectedComboChoices(prev => ({ ...prev, [it._id]: ch.name }))}
-                              className={`relative p-3 rounded-2xl border-2 transition-all cursor-pointer ${
+                              onClick={() => ch.inStock !== false && setSelectedComboChoices(prev => ({ ...prev, [it._id]: ch.name }))}
+                              className={`relative p-3 rounded-2xl border-2 transition-all cursor-pointer ${ch.inStock === false ? "opacity-50 cursor-not-allowed " : ""}${
                                 isSelected
                                   ? "border-zinc-800 dark:border-white bg-zinc-50/80 dark:bg-zinc-800/60 shadow-xs"
                                   : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700 bg-white dark:bg-zinc-900"
@@ -2427,6 +2439,7 @@ export default function MenuList() {
                               <div className="font-bold text-xs text-zinc-900 dark:text-white pr-6 leading-snug">
                                 {ch.name}
                               </div>
+                              {ch.inStock === false && <div className="text-[10px] font-semibold text-zinc-500 mt-0.5">Out of stock</div>}
                             </div>
                           );
                         })}

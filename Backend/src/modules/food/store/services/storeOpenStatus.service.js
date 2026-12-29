@@ -11,7 +11,8 @@ import { ForbiddenError, NotFoundError } from '../../../../core/auth/errors.js';
 
 const asRole = (user) => String(user?.role || '').trim().replace(/-/g, '_').toUpperCase();
 
-async function myStore(user) {
+/** The signed-in store manager's own store. */
+export async function myStore(user) {
   if (asRole(user) !== 'STORE_MANAGER') throw new ForbiddenError('Only the store manager can change the store status.');
   let storeId = user.storeId;
   if (!mongoose.isValidObjectId(String(storeId || '')) && user.userId) {

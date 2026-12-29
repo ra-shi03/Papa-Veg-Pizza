@@ -262,7 +262,7 @@ export function HomeSections({
                       <img
                         src={product.image}
                         alt={product.title}
-                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover', ...(product.inStock === false ? { filter: 'grayscale(1)', opacity: 0.6 } : {}) }}
                       />
                       <button
                         onClick={() => toggleFavorite(product.id)}
@@ -332,9 +332,10 @@ export function HomeSections({
                         </span>
                         <button
                           onClick={() => checkLocation(() => addToCart(product.id))}
+                          disabled={product.inStock === false}
                           style={{
                             height: 26, padding: '0 12px',
-                            background: 'var(--accent-red)',
+                            background: product.inStock === false ? '#a1a1aa' : 'var(--accent-red)',
                             color: '#fff', border: 'none', outline: 'none',
                             borderRadius: 999, fontSize: 10, fontWeight: 600,
                             fontFamily: 'Poppins,sans-serif',
@@ -342,7 +343,7 @@ export function HomeSections({
                             cursor: 'pointer'
                           }}
                         >
-                          Add
+                          {product.inStock === false ? 'Out of stock' : 'Add'}
                         </button>
                       </div>
                     </div>

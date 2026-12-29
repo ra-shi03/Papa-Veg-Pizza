@@ -581,7 +581,7 @@ describe('recipes and shortages', () => {
         assert.equal((await call(MGR_A(), 'POST', '/recipes', recipeBody({ name: 'Other', ingredients: [{ ingredientId: (await byName(MGR_B(), 'Onion'))._id, quantity: 1 }] }))).status, 400, 'ingredient of another store');
         const list = (await get(MGR_A(), '/recipes')).body.data;
         assert.equal(list.length, 1);
-        assert.deepEqual(Object.keys(list[0]).sort(), ['difficulty', 'image', 'ingredients', 'instructions', '_id', 'name', 'prepTime', 'recipeCode'].sort());
+        assert.deepEqual(Object.keys(list[0]).sort(), ['difficulty', 'image', 'ingredients', 'instructions', '_id', 'name', 'prepTime', 'recipeCode', 'size'].sort());
         assert.equal((await get(MGR_B(), '/recipes')).body.data.length, 0);
         assert.equal((await call(chef, 'PUT', `/recipes/${recipe._id}`, recipeBody())).status, 403);
         assert.equal((await call(MGR_B(), 'PUT', `/recipes/${recipe._id}`, recipeBody())).status, 404);
@@ -677,12 +677,6 @@ describe('recipes and shortages', () => {
             assert.equal((await call(MGR_A(), 'POST', '/notifications/admin', { ...b, message: '' })).status, 400);
             assert.equal((await call(MGR_A(), 'POST', '/notifications/admin', b)).status, 200);
             assert.equal((await get(MGR_A(), `/ingredient-shortages/${shortage._id}`)).body.timeline.at(-1).action, 'admin_notified');
-        });
-        test('the kitchen screens link a pizza to its recipe by name', async () => {
-            const prep = await fx.call('GET', `${KITCHEN}/preparation-board`, A.managerToken);
-            assert.equal(prep.status, 200);
-            const rows = await get(MGR_A(), '/recipes');
-            assert.equal(rows.body.data.length, 1);
         });
     });
 });

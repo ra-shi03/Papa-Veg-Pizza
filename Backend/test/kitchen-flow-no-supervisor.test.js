@@ -1,7 +1,7 @@
 // The kitchen flow without a kitchen supervisor (client decision, docs/supervisor-removal.md), and since 2026-11-26 without
 // kitchen staff logins (docs/kitchen-staff-removal.md):
-//   manager accepts -> manager assigns kitchen staff (staff records) to stations -> the manager moves each station's work
-//   along and does the quality check and marks ready, for the person on the station -> rider.
+//   manager accepts -> manager puts kitchen staff (staff records) on the order -> the manager does the quality check and
+//   confirms it -> rider.
 // Orders accepted earlier with a supervisor keep working; the stored supervisor is information only, never a permission.
 // The supervisor role is deactivated (never deleted): those accounts cannot sign in and nobody can create one.
 // Another store or franchise gets 404; a role the route is not for gets 403.
@@ -30,17 +30,17 @@ const newOrder = async (f, extra = {}) => {
     return { id: String(r.insertedId), ref };
 };
 const accept = (token, o, body = {}) => fx.call('PATCH', `${O}/${o.id}/accept`, token, { estimatedPreparationTime: 15, ...body });
-const assign = (token, o, who, role) => fx.call('PATCH', `${O}/${o.id}/assign-staff`, token, { staffId: who.id, role });
+const assign = (token, o, who) => fx.call('PATCH', `${O}/${o.id}/assign-staff`, token, { staffId: who.id });   // adds one person
 const stage = (token, o, s) => fx.call('PATCH', `${O}/${o.id}/stage`, token, { stage: s });
 const dbOrder = (o) => fx.models.FoodOrder.findById(o.id).lean();
 const msg = (res) => res.body.message || res.body.error;   // the error handler answers { success: false, error }
 
-/** Accepted by A's manager, with chef / baker / packer on their stations. */
+/** Accepted by A's manager, with chef, baker and packer on the order. */
 const staffedOrder = async () => {
     const o = await newOrder(A);
     assert.equal((await accept(A.managerToken, o)).status, 200);
-    for (const [who, slot] of [[chef, 'pizza_chef'], [baker, 'baking_chef'], [packer, 'packaging_staff']]) {
-        const r = await assign(A.managerToken, o, who, slot);
+    for (const who of [chef, baker, packer]) {
+        const r = await assign(A.managerToken, o, who);
         assert.equal(r.status, 200, JSON.stringify(r.body));
     }
     return o;
@@ -90,37 +90,34 @@ describe('accept and assign', () => {
         assert.equal(doc.orderStatus, 'confirmed');
         assert.equal(doc.kitchen.supervisor, undefined);
         assert.equal(doc.kitchen.priority, 'urgent');
-        assert.equal(doc.kitchen.staff?.pizza_chef?.userId, undefined, 'nobody is put on a station by accepting');
+        assert.deepEqual(doc.kitchen.crew, [], 'nobody is put on the order by accepting');
     });
     test('only the manager accepts: kitchen staff 403', async () => {
         const o = await newOrder(A);
         assert.equal((await accept(chef.token, o)).status, 403);
     });
-    test('the manager assigns staff to stations; each assignee gets a task for that station', async () => {
+    test('the manager puts staff on the order; each gets a task', async () => {
         const o = await staffedOrder();
         const doc = await dbOrder(o);
-        assert.equal(String(doc.kitchen.staff.pizza_chef.staffId), chef.id);
-        assert.equal(String(doc.kitchen.staff.baking_chef.staffId), baker.id);
-        assert.equal(String(doc.kitchen.staff.packaging_staff.staffId), packer.id);
+        assert.deepEqual(doc.kitchen.crew.map((p) => String(p.staffId)), [chef.id, baker.id, packer.id]);
         const tasks = (await fx.call('GET', '/v1/tasks', A.managerToken)).body.data;
-        assert.ok(tasks.some((t) => t.orderId === o.ref && t.taskType === 'pack' && t.assignedToId === packer.id));
+        assert.ok(tasks.some((t) => t.orderId === o.ref && t.assignedToId === packer.id));
     });
     test('an old kitchen staff token cannot assign anyone (403)', async () => {
         const o = await staffedOrder();
-        assert.equal((await assign(chef.token, o, baker, 'pizza_chef')).status, 403, 'station holder');
-        assert.equal((await assign(spare.token, o, chef, 'baking_chef')).status, 403, 'not on the order');
-        assert.equal((await fx.call('PUT', `${K}/orders/${o.id}/assign-chef`, chef.token, { chefId: baker.id })).status, 403);
+        assert.equal((await assign(chef.token, o, baker)).status, 403, 'on the order');
+        assert.equal((await assign(spare.token, o, chef)).status, 403, 'not on the order');
         assert.equal((await fx.call('PUT', `${K}/orders/${o.id}/reassign`, chef.token, { staffId: baker.id })).status, 403);
     });
     test('a staff member who has not clocked in cannot be assigned (400); neither can the manager or another store\'s staff', async () => {
         const o = await newOrder(A);
         await accept(A.managerToken, o);
-        const res = await assign(A.managerToken, o, idle, 'pizza_chef');
+        const res = await assign(A.managerToken, o, idle);
         assert.equal(res.status, 400);
         assert.match(msg(res), /not present today/);
-        assert.equal((await assign(A.managerToken, o, { id: A.managerUserId }, 'pizza_chef')).status, 400, 'the manager is not kitchen staff');
-        assert.equal((await assign(A.managerToken, o, bStaff, 'pizza_chef')).status, 400, 'another franchise\'s staff');
-        assert.equal((await dbOrder(o)).kitchen.staff?.pizza_chef?.userId, undefined);
+        assert.equal((await assign(A.managerToken, o, { id: A.managerUserId })).status, 400, 'the manager is not kitchen staff');
+        assert.equal((await assign(A.managerToken, o, bStaff)).status, 400, 'another franchise\'s staff');
+        assert.equal((await dbOrder(o)).kitchen.crew.length, 0);
     });
     test('the manager opens the order; old kitchen staff tokens cannot (403)', async () => {
         const o = await staffedOrder();
@@ -131,7 +128,7 @@ describe('accept and assign', () => {
 });
 
 describe('quality check and mark ready', () => {
-    test('the manager moves it along and marks it ready for the packer', async () => {
+    test('the manager moves it along and confirms it', async () => {
         const o = await staffedOrder();
         assert.equal((await stage(A.managerToken, o, 'preparing')).status, 200);
         const res = await stage(A.managerToken, o, 'ready');
@@ -148,7 +145,7 @@ describe('quality check and mark ready', () => {
         assert.equal((await stage(spare.token, o, 'ready')).status, 403, 'not on the order');
         assert.equal((await dbOrder(o)).orderStatus, 'preparing');
     });
-    test('the manager can override and mark it ready, even with no packer assigned', async () => {
+    test('the manager can override and mark it ready, once somebody is on it', async () => {
         const o = await newOrder(A);
         await accept(A.managerToken, o);
         assert.equal((await stage(A.managerToken, o, 'preparing')).status, 200);
@@ -188,16 +185,16 @@ describe('another store, another franchise', () => {
         const fresh = await newOrder(A);
         for (const token of [A2.managerToken, B.managerToken]) {
             assert.equal((await accept(token, fresh)).status, 404, 'accept');
-            assert.equal((await assign(token, o, chef, 'pizza_chef')).status, 404, 'assign-staff');
+            assert.equal((await assign(token, o, chef)).status, 404, 'assign-staff');
             assert.equal((await stage(token, o, 'ready')).status, 404, 'stage');
             assert.equal((await fx.call('PATCH', `${O}/${o.id}/priority`, token, { priority: 'urgent' })).status, 404, 'priority');
             assert.equal((await fx.call('PATCH', `${O}/${o.id}/pause`, token, { isPaused: true })).status, 404, 'pause');
             assert.equal((await fx.call('PATCH', `${O}/${o.id}/delay`, token, { minutes: 5 })).status, 404, 'delay');
             assert.equal((await fx.call('GET', `${O}/${o.id}`, token)).status, 404, 'read');
             assert.equal((await fx.call('POST', `${K}/quality-checks`, token, { orderId: o.ref, rating: 4 })).status, 404, 'quality check');
-            assert.equal((await fx.call('PUT', `${K}/orders/${o.id}/ready`, token, {})).status, 404, 'packaging ready');
+            assert.equal((await fx.call('PUT', `${K}/orders/${o.id}/reassign`, token, { staffId: spare.id })).status, 404, 'reassign');
         }
-        for (const s of ['pizza_chef', 'baking_chef', 'packaging_staff']) assert.equal(String((await dbOrder(o)).kitchen.staff[s].staffId), { pizza_chef: chef, baking_chef: baker, packaging_staff: packer }[s].id);
+        assert.deepEqual((await dbOrder(o)).kitchen.crew.map((p) => String(p.staffId)), [chef.id, baker.id, packer.id]);
         assert.equal((await dbOrder(fresh)).orderStatus, 'created');
     });
     test('another franchise\'s old kitchen staff token is refused on A\'s order (403)', async () => {
@@ -208,7 +205,7 @@ describe('another store, another franchise', () => {
     test('customers, franchise admins and the super admin are refused (403)', async () => {
         const o = await staffedOrder();
         for (const token of [A.customerToken, A.adminToken, fx.SA]) {
-            assert.equal((await assign(token, o, chef, 'pizza_chef')).status, 403);
+            assert.equal((await assign(token, o, chef)).status, 403);
             assert.equal((await stage(token, o, 'ready')).status, 403);
         }
     });
@@ -224,7 +221,7 @@ describe('orders accepted with a supervisor (before the role was removed)', () =
         });
     });
     test('the stored supervisor is kept, and the manager runs the order as usual', async () => {
-        for (const [who, slot] of [[chef, 'pizza_chef'], [packer, 'packaging_staff']]) assert.equal((await assign(A.managerToken, o, who, slot)).status, 200);
+        for (const who of [chef, packer]) assert.equal((await assign(A.managerToken, o, who)).status, 200);
         assert.equal((await stage(A.managerToken, o, 'preparing')).status, 200);
         assert.equal((await fx.call('PATCH', `${O}/${o.id}/priority`, A.managerToken, { priority: 'urgent' })).status, 200);
         const view = (await fx.call('GET', `${O}/${o.id}`, A.managerToken)).body.data;
@@ -233,7 +230,7 @@ describe('orders accepted with a supervisor (before the role was removed)', () =
     test('the stored supervisor gives no permission: their old token is refused everywhere (403)', async () => {
         assert.equal((await fx.call('GET', `${O}/${o.id}`, sup.token)).status, 403);
         assert.equal((await stage(sup.token, o, 'ready')).status, 403);
-        assert.equal((await assign(sup.token, o, chef, 'baking_chef')).status, 403);
+        assert.equal((await assign(sup.token, o, chef)).status, 403);
         assert.equal((await fx.call('PATCH', `${O}/${o.id}/priority`, sup.token, { priority: 'normal' })).status, 403);
         assert.equal((await fx.call('GET', `${K}/queue`, sup.token)).status, 403);
         assert.equal((await fx.call('GET', '/v1/tasks', sup.token)).status, 403);

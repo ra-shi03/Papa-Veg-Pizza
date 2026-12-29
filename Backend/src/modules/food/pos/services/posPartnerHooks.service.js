@@ -1,11 +1,9 @@
 import crypto from 'crypto';
 import { StorePosIntegration } from '../models/storePosIntegration.model.js';
 import { PosSyncLog } from '../models/posSyncLog.model.js';
-import { Product } from '../../admin/models/product.model.js';
-import { StoreProductPrice } from '../../franchise/models/storeProductPrice.model.js';
 import { StoreHours } from '../../franchise/models/storeHours.model.js';
 import { FoodStore } from '../../store/models/store.model.js';
-import { catalogRule } from '../../franchise/services/storePriceRules.js';
+import { PET_POOJA as BY, switchOff, switchOn } from '../../store/services/menuStock.service.js';
 import { isOpenAt, isManuallyClosed } from '../../franchise/services/storeHours.js';
 import { emitStoreEvent } from '../../../../config/socket.js';
 import { logger } from '../../../../utils/logger.js';
@@ -22,11 +20,10 @@ import * as petpooja from './petpooja.adapter.js';
 // (Optionally, PETPOOJA_WEBHOOK_SECRET on the server gives one set of links for every store, matched by restaurant ID.)
 // Each store decides what Pet Pooja may change:
 //   pushmenu             "syncMenu"         the menu is kept for item mapping (exact-name matches are mapped)
-//   item_stock(_off)     "syncStock"        products go on / off in this store's menu (Store Pricing availability)
+//   item_stock(_off)     "syncStock"        products go in / out of stock at this store (the same switch as its Menu Stock page)
 //   update_store_status  "syncStoreStatus"  the store opens / closes for online orders (same switch as the manager's)
 // Answers use Pet Pooja's own response shapes, with a 400 when the call was not applied.
 
-const BY = 'Pet Pooja';
 const MIN_SECRET = 24;
 
 const STORE_KEY_RE = /^[a-f0-9]{64}$/;
@@ -92,34 +89,6 @@ function productIdsFor(integ, ppIds) {
   return [...out];
 }
 
-/** Switches products on / off in this store's menu (the Store Pricing availability). -> number changed */
-async function setAvailability(integ, productIds, available) {
-  if (!productIds.length) return 0;
-  const franchiseId = integ.franchiseId || (await FoodStore.findById(integ.storeId).select('franchiseId').lean())?.franchiseId;
-  if (!franchiseId) return 0;
-  const products = await Product.find({ _id: { $in: productIds } }).select('name price sizes').lean();
-  let changed = 0;
-  for (const p of products) {
-    const rule = await StoreProductPrice.findOne({ storeId: integ.storeId, productId: p._id });
-    if (!rule) {
-      if (available) continue;   // no rule = sold at catalogue prices already
-      const base = catalogRule(p);
-      await StoreProductPrice.create({ ...base, storeId: integ.storeId, franchiseId, productId: p._id, availability: 'UNAVAILABLE', status: 'ACTIVE', updatedBy: BY });
-      changed += 1;
-      continue;
-    }
-    const target = available ? 'AVAILABLE' : 'UNAVAILABLE';
-    if (rule.availability === target && (available || rule.status === 'ACTIVE')) continue;
-    rule.availability = target;
-    // an inactive rule is ignored by the menu: to take an item off, it must be active (at catalogue prices)
-    if (!available && rule.status !== 'ACTIVE') Object.assign(rule, catalogRule(p), { availability: 'UNAVAILABLE', status: 'ACTIVE' });
-    rule.updatedBy = BY;
-    await rule.save();
-    changed += 1;
-  }
-  return changed;
-}
-
 export async function itemStock(body = {}, scope = {}) {
   const s = petpooja.parseStock(body);
   const integ = await integrationFor(s.restaurantId, scope);
@@ -134,15 +103,13 @@ export async function itemStock(body = {}, scope = {}) {
     return stockOk;
   }
   const productIds = productIdsFor(integ, s.ids);
-  const changed = await setAvailability(integ, productIds, s.inStock);
-  const others = (integ.stockHolds || []).filter((h) => !productIds.includes(String(h.productId)));
-  const holds = !s.inStock && s.turnOnAt ? productIds.map((id) => ({ productId: id, until: s.turnOnAt })) : [];
-  await StorePosIntegration.updateOne({ _id: integ._id }, { $set: { stockHolds: [...others, ...holds] } });
+  // with a turn-on time the products are back by themselves at that time
+  const changed = s.inStock ? await switchOn(integ.storeId, productIds) : await switchOff(integ.storeId, productIds, { backAt: s.turnOnAt || null, by: BY });
   const unknown = s.ids.length - s.ids.filter((id) => productIdsFor(integ, [id]).length).length;
   await log(integ, 'item_stock', productIds.length ? 'applied' : 'ignored',
     `${s.inStock ? 'In stock' : 'Out of stock'}: ${changed} product(s) changed`
-    + `${holds.length ? `, back on ${s.turnOnAt.toISOString()}` : ''}${unknown ? `; ${unknown} Pet Pooja item(s) not mapped` : ''}`);
-  if (changed) emitStoreEvent(integ.storeId, 'pos');
+    + `${!s.inStock && s.turnOnAt && productIds.length ? `, back on ${s.turnOnAt.toISOString()}` : ''}${unknown ? `; ${unknown} Pet Pooja item(s) not mapped` : ''}`);
+  if (productIds.length) emitStoreEvent(integ.storeId, 'menu_stock');
   return stockOk;
 }
 
@@ -182,13 +149,16 @@ export async function updateStoreStatus(body = {}, scope = {}) {
   return { code: 200, body: { http_code: 200, status: 'success', message: `Store Status updated successfully for store ${s.restaurantId}` } };
 }
 
-/** Puts back items and stores whose Pet Pooja "turn on" time has come (from the outbox sweep). */
+/**
+ * Reopens stores whose Pet Pooja "turn on" time has come (from the outbox sweep). Items come back by themselves; stockHolds
+ * are only from before Menu Stock.
+ */
 export async function releaseHolds(now = new Date()) {
   const due = await StorePosIntegration.find({ $or: [{ 'stockHolds.until': { $lte: now } }, { 'storeHold.until': { $lte: now } }] });
   for (const integ of due) {
     const items = (integ.stockHolds || []).filter((h) => h.until && h.until <= now);
     if (items.length) {
-      if (integ.enabled && integ.syncStock) await setAvailability(integ, items.map((h) => String(h.productId)), true);
+      if (integ.enabled && integ.syncStock) await switchOn(integ.storeId, items.map((h) => h.productId));
       await StorePosIntegration.updateOne({ _id: integ._id }, { $pull: { stockHolds: { until: { $lte: now } } } });
       await log(integ, 'item_stock', 'applied', `Back in stock at the time Pet Pooja set: ${items.length} product(s)`);
     }

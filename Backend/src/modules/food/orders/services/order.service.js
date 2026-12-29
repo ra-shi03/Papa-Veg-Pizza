@@ -36,6 +36,7 @@ import * as foodTransactionService from './foodTransaction.service.js';
 import { reserveFunds, confirmReservation, releaseReservation, rupeesToPaise } from '../../user/services/walletLedger.service.js';
 import { useCodeInOrder, releaseCodeFromOrder, restoreCodeForCancelledOrderSafely } from '../../user/services/rewardRedemption.service.js';
 import { awardOrderPointsSafely, reverseOrderPointsSafely } from '../../user/services/rewards.service.js';
+import { useStockForOrderSafely } from '../../store/services/stockUsage.service.js';
 import { refundCancelledOrderToWallet, recordGatewayRefund } from '../../../../core/payments/refund.service.js';
 import { calculateOrderPricing, buildOrderPricing, getCouponEligibility } from './order-pricing.service.js';
 import * as dispatchService from './order-dispatch.service.js';
@@ -1315,6 +1316,7 @@ export async function updateOrderStatusStore(
   }
   await order.save();
 
+  if (orderStatus === "ready_for_pickup" && from !== orderStatus) useStockForOrderSafely(order._id);
   if (orderStatus === "delivered") awardOrderPointsSafely(order._id);
   if (String(orderStatus).includes("cancel")) {
     reverseOrderPointsSafely(order._id, "Points reversed: order cancelled");

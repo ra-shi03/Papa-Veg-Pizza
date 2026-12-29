@@ -40,7 +40,7 @@ const kitchenItemSchema = new mongoose.Schema(
         pauseReason: { type: String, default: '', trim: true, maxlength: 200 },
         pauseNotes: { type: String, default: '', trim: true, maxlength: 500 },
 
-        ovenId: { type: mongoose.Schema.Types.ObjectId, ref: 'KitchenOven', default: null },
+        ovenId: { type: mongoose.Schema.Types.ObjectId, default: null },
         temperature: { type: Number, default: 250, min: 0, max: 600 },
         expectedDuration: { type: Number, default: 8, min: 1, max: 120 }, // minutes in the oven
         bakeStartedAt: { type: Date, default: null },

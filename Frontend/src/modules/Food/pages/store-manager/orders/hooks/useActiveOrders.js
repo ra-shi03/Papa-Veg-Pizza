@@ -24,6 +24,7 @@ const refreshKitchen = (queryClient) => {
   queryClient.invalidateQueries({ queryKey: ["activeOrders"] });
   queryClient.invalidateQueries({ queryKey: ["activeKitchenStaff"] });
   queryClient.invalidateQueries({ queryKey: ["readyOrders"] });
+  queryClient.invalidateQueries({ queryKey: ["kitchenQueue"] });   // the same dialogs are used on the Kitchen Queue
 };
 
 // Move an order through preparing -> baking -> packaging -> ready.

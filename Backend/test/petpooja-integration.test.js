@@ -172,7 +172,11 @@ describe('orders out to Pet Pooja', () => {
         // another store's manager cannot see or resend it
         assert.equal((await fx.call('POST', `${P}/logs/${row._id}/retry`, B.managerToken)).status, 404);
         ppAnswer = { status: 200, body: { success: '1', message: 'Order saved', orderID: 'PP-2' } };
+        const notSent = async () => (await fx.call('GET', `${P}/logs?notSent=true`, A.managerToken)).body.data;
+        assert.ok((await notSent()).logs.some((l) => l._id === String(row._id)), 'listed as not sent');
+        assert.ok((await notSent()).logs.every((l) => ['failed', 'skipped'].includes(l.status) && ['save_order', 'cancel_order'].includes(l.action)));
         const again = await fx.call('POST', `${P}/logs/${row._id}/retry`, A.managerToken);
+        assert.equal((await notSent()).logs.some((l) => l._id === String(row._id)), false);
         assert.equal(again.status, 200, JSON.stringify(again.body));
         assert.equal(again.body.data.status, 'sent');
         const logs = await fx.call('GET', `${P}/logs?status=sent`, A.managerToken);
