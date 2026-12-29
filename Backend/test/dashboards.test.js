@@ -330,5 +330,11 @@ describe('franchise dashboard: numbers', () => {
         assert.deepEqual(d.metrics, { activeRiders: 1, deliveredOrders: 1, avgDeliveryTime: 30, failedDeliveries: 0 });
         assert.equal(d.hourlyChart.reduce((n, h) => n + h.deliveries, 0), 1);
         assert.deepEqual(await aget(A.adminToken, '/customer-activity'), { newCustomers: 1, repeatCustomers: 2, loyaltyMembers: 0 });
+        // reward members who ordered from this franchise; someone who left the programme is not counted
+        const { RewardMembership } = await import('../src/modules/food/user/models/rewardMembership.model.js');
+        await RewardMembership.create({ userId: A.customerId, status: 'ACTIVE' }, { userId: new mongoose.Types.ObjectId(), status: 'ACTIVE' });
+        assert.equal((await aget(A.adminToken, '/customer-activity')).loyaltyMembers, 1);
+        await RewardMembership.updateOne({ userId: A.customerId }, { status: 'QUIT' });
+        assert.equal((await aget(A.adminToken, '/customer-activity')).loyaltyMembers, 0);
     });
 });

@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { toast } from "sonner";
 import { adminClient } from "@/services/api/axios";
 
@@ -11,7 +11,7 @@ const avatarOf = (name) => {
 };
 
 // A franchise admin watches orders; the store changes them (accept, staff, rider, cancel). Every chart and figure below
-// is worked out from the franchise's latest 200 orders and its refund requests; nothing is made up.
+// is worked out from the orders loaded here (the last 30 days, plus older ones when asked for) and the refund requests.
 let dbOrders = [];
 // Wallet refunds the store managers of this franchise asked for (GET /food/franchise/refunds). Approving credits the
 // customer's wallet at once; there is no later "process" step.
@@ -143,27 +143,134 @@ const toFranchiseOrder = (o) => {
   };
 };
 
+const PAGE = 200;
+const FIRST_DAYS = 30;        // loaded when a page opens; older orders come with "Load older orders"
+let loaded = { from: null, all: false, loadingOlder: false };   // which orders are in memory
 let syncTimer = null;
+let syncing = null;           // the load in progress, so two are never running together
+let lastSyncAt = 0;
+let paused = false;
+const newOrderListeners = new Set();
 
-export const syncFranchiseOrders = async () => {
+// Someone else signed in without a page reload: never show them the previous account's orders
+let account = null;
+const accountId = () => {
+  try { const u = JSON.parse(localStorage.getItem("admin_user") || "null"); return String(u?._id || u?.id || u?.email || ""); } catch { return ""; }
+};
+const resetForAccount = () => {
+  const id = accountId();
+  if (account !== null && account !== id) {
+    dbOrders = [];
+    dbRefundRequests = [];
+    loaded = { from: null, all: false, loadingOlder: false };
+    lastSyncAt = 0;
+  }
+  account = id;
+};
+
+const fetchOrders = async (params) => {
+  const res = await adminClient.get("/food/franchise/orders", { params: { limit: PAGE, ...params }, _isFallback: true });
+  return Array.isArray(res?.data?.data) ? res.data.data : [];
+};
+
+const addOrders = (list) => {
+  if (!list.length) return;
+  const byId = new Map(dbOrders.map((o) => [o.id, o]));
+  list.forEach((o) => byId.set(o._id, toFranchiseOrder(o)));
+  dbOrders = [...byId.values()].sort((a, b) => new Date(b.placedAt) - new Date(a.placedAt));
+  notifyListeners();
+};
+
+// Page after page, from newest to oldest, until there are no more (or `pages` pages). True when the end was reached.
+const fetchPages = async (params, pages = Infinity) => {
+  let before = params.before;
+  for (let n = 0; n < pages; n += 1) {
+    const list = await fetchOrders({ ...params, ...(before ? { before } : {}) });
+    addOrders(list);
+    if (list.length < PAGE) return true;
+    before = list[list.length - 1]._id;
+  }
+  return false;
+};
+
+const runSync = async () => {
+  const startedAt = Date.now();
   try {
-    const res = await adminClient.get("/food/franchise/orders", { params: { limit: 200 }, _isFallback: true });
-    const list = res?.data?.data;
-    if (Array.isArray(list)) {
-      dbOrders = list.map(toFranchiseOrder);
+    if (!loaded.from) {
+      const from = new Date();
+      from.setHours(0, 0, 0, 0);
+      from.setDate(from.getDate() - FIRST_DAYS);
+      await fetchPages({ from: from.toISOString() });
+      loaded = { ...loaded, from };
       notifyListeners();
+    } else {
+      // only what changed since the last read, with a minute to spare
+      const known = new Set(dbOrders.map((o) => o.id));
+      const newest = dbOrders[0]?.placedAt;
+      await fetchPages({ changedWithin: Math.ceil((startedAt - lastSyncAt) / 1000) + 60 });
+      const fresh = dbOrders.filter((o) => !known.has(o.id) && (!newest || new Date(o.placedAt) >= new Date(newest)));
+      if (fresh.length) newOrderListeners.forEach((fn) => fn(fresh));
     }
+    lastSyncAt = startedAt;
   } catch (err) {
     console.warn("Could not load franchise orders:", err?.message);
   }
 };
 
+export const syncFranchiseOrders = () => {
+  syncing = syncing || runSync().finally(() => { syncing = null; });
+  return syncing;
+};
+
+/** Up to 1,000 more orders from before the ones already loaded. */
+const loadOlderOrders = async () => {
+  if (loaded.loadingOlder || loaded.all || !loaded.from) return;
+  loaded = { ...loaded, loadingOlder: true };
+  notifyListeners();
+  try {
+    const oldest = dbOrders[dbOrders.length - 1];
+    const all = await fetchPages(oldest ? { before: oldest.id } : {}, 5);
+    const from = dbOrders.length ? new Date(dbOrders[dbOrders.length - 1].placedAt) : loaded.from;
+    loaded = { from: from < loaded.from ? from : loaded.from, all, loadingOlder: false };
+  } catch (err) {
+    loaded = { ...loaded, loadingOlder: false };
+    toast.error(err?.response?.data?.message || "Could not load older orders");
+  }
+  notifyListeners();
+};
+
+/** Which orders the page is showing, and the way to get older ones. */
+export function useLoadedOrders() {
+  const [state, setState] = useState(loaded);
+  useEffect(() => {
+    const update = () => setState(loaded);
+    update();
+    return subscribe(update);
+  }, []);
+  return { ...state, loadOlder: loadOlderOrders };
+}
+
+/** Calls `onNew(orders)` when an order comes in while the page is open. */
+export function useNewOrders(onNew) {
+  const fn = useRef(onNew);
+  fn.current = onNew;
+  useEffect(() => {
+    const listener = (orders) => fn.current(orders);
+    newOrderListeners.add(listener);
+    return () => newOrderListeners.delete(listener);
+  }, []);
+}
+
+/** Stops / starts the automatic refresh (Live Orders > Auto Poll). */
+export const pauseOrderPolling = (value) => { paused = value; };
+
 // Polls while at least one screen is subscribed, so new orders and kitchen progress appear live.
 const subscribe = (listener) => {
+  if (!listeners.size) resetForAccount();
   listeners.add(listener);
   if (listeners.size === 1) {
     syncFranchiseOrders();
-    syncTimer = setInterval(syncFranchiseOrders, 8000);
+    syncTimer = setInterval(() => { if (!paused) syncFranchiseOrders(); }, 8000);
   }
   return () => {
     listeners.delete(listener);
@@ -174,16 +281,27 @@ const subscribe = (listener) => {
   };
 };
 
+// placed in the chosen days; "today" also keeps older orders that are still being worked on
+const inDays = (o, range) => {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const placed = new Date(o.placedAt);
+  const daysBack = (n) => { const d = new Date(start); d.setDate(d.getDate() - n); return d; };
+  if (range === "yesterday") return placed >= daysBack(1) && placed < start;
+  if (range === "week") return placed >= daysBack(6);
+  return placed >= start || !["Delivered", "Cancelled"].includes(o.orderStatus);
+};
+
 // Hook for Live Orders list query
 export function useLiveOrders(filters = {}) {
   const [data, setData] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchOrders = useCallback(() => {
-    setIsLoading(true);
+    setIsLoading(!loaded.from);   // a refresh keeps the rows on screen
     // Simulate network delay
     const timer = setTimeout(() => {
-      let filtered = [...dbOrders];
+      let filtered = dbOrders.filter((o) => inDays(o, filters.dateRange));
 
       // Filters
       if (filters.storeId && filters.storeId !== "all") {
@@ -223,6 +341,7 @@ export function useLiveOrders(filters = {}) {
     filters.paymentStatus,
     filters.riderId,
     filters.searchQuery,
+    filters.dateRange,
   ]);
 
   useEffect(() => {
@@ -233,7 +352,7 @@ export function useLiveOrders(filters = {}) {
   return {
     data,
     isLoading,
-    refetch: fetchOrders,
+    refetch: syncFranchiseOrders,
   };
 }
 
@@ -322,7 +441,7 @@ export function useCompletedOrders(filters = {}) {
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchOrders = useCallback(() => {
-    setIsLoading(true);
+    setIsLoading(!loaded.from);   // a refresh keeps the rows on screen
     const timer = setTimeout(() => {
       let filtered = dbOrders.filter((o) => o.orderStatus === "Delivered");
 
@@ -379,7 +498,7 @@ export function useCompletedOrders(filters = {}) {
   return {
     data,
     isLoading,
-    refetch: fetchOrders,
+    refetch: syncFranchiseOrders,
   };
 }
 
@@ -416,7 +535,7 @@ export function useCancelledOrders(filters = {}) {
   const [isLoading, setIsLoading] = useState(true);
 
   const fetchOrders = useCallback(() => {
-    setIsLoading(true);
+    setIsLoading(!loaded.from);   // a refresh keeps the rows on screen
     const timer = setTimeout(() => {
       let filtered = dbOrders.filter((o) => o.orderStatus === "Cancelled");
 
@@ -475,7 +594,7 @@ export function useCancelledOrders(filters = {}) {
   return {
     data,
     isLoading,
-    refetch: fetchOrders,
+    refetch: syncFranchiseOrders,
   };
 }
 

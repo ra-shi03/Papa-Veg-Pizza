@@ -21,6 +21,7 @@ import ViewDetailsDrawer from "./components/ViewDetailsDrawer";
 import OrderInvoiceModal from "./components/OrderInvoiceModal";
 import { dailySeries } from "./orderStats";
 import CustomerFeedbackModal from "./components/CustomerFeedbackModal";
+import LoadedOrdersNote from "./components/LoadedOrdersNote";
 
 
 const breakdownCounts = (keys) => [...keys.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), new Map()).values()];
@@ -261,6 +262,8 @@ export default function CompletedOrders() {
           </button>
         </div>
       </header>
+
+      <LoadedOrdersNote />
 
       {/* KPI Cards Grid */}
       <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">

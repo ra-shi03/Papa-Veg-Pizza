@@ -1,4 +1,5 @@
 import { FoodOrder } from '../../orders/models/order.model.js';
+import { RewardMembership } from '../../user/models/rewardMembership.model.js';
 import { FoodDeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
 import { InventoryAlert } from '../../store/models/inventoryAlert.model.js';
 import { StoreIngredient } from '../../store/models/storeIngredient.model.js';
@@ -273,6 +274,6 @@ export async function customerActivity(user, q) {
   return {
     newCustomers: rows.filter((r) => r.first >= from && r.first <= to).length,
     repeatCustomers: rows.filter((r) => r.orders > 1).length,
-    loyaltyMembers: 0, // rewards are on the deferred list: no loyalty programme data yet
+    loyaltyMembers: await RewardMembership.countDocuments({ status: 'ACTIVE', userId: { $in: rows.map((r) => r._id).filter(Boolean) } }), // as on the Loyalty Members page
   };
 }

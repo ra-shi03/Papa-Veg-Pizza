@@ -804,16 +804,27 @@ export async function logDelay(user, orderId, { minutes, reason } = {}) {
   return toOpsOrder(order);
 }
 
-// Franchise admins see every order of their stores, read-only.
+// Franchise admins see every order of their stores, read-only, newest first. Older pages: ?before=<_id of the last order
+// received>; ?from=<date> stops at that date; ?changedWithin=<seconds> gives only orders changed in that time.
 export async function listFranchiseOrders(user, query = {}) {
   const franchiseId = user?.franchiseId;
   if (!franchiseId) throw new ForbiddenError('No franchise on this account.');
   const filter = { franchiseId: toObjectId(franchiseId) };
   if (query.storeId && mongoose.Types.ObjectId.isValid(query.storeId)) filter.storeId = toObjectId(query.storeId);
   if (query.view && VIEW_STATUSES[query.view]) filter.orderStatus = { $in: VIEW_STATUSES[query.view] };
+  const from = new Date(query.from || NaN);
+  if (!Number.isNaN(from.getTime())) filter.createdAt = { $gte: from };
+  const seconds = Number(query.changedWithin);
+  if (seconds > 0) filter.updatedAt = { $gte: new Date(Date.now() - seconds * 1000) };
+  if (query.before) {
+    if (!mongoose.Types.ObjectId.isValid(String(query.before))) throw new ValidationError('Invalid order in before.');
+    const last = await FoodOrder.findOne({ _id: toObjectId(query.before), franchiseId: toObjectId(franchiseId) }).select('createdAt').lean();
+    if (!last) throw new NotFoundError('Order not found');
+    filter.$or = [{ createdAt: { $lt: last.createdAt } }, { createdAt: last.createdAt, _id: { $lt: last._id } }];
+  }
   const limit = Math.min(200, Math.max(1, Number(query.limit) || 100));
   const docs = await FoodOrder.find(filter)
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
     .lean();
   const stores = await FoodStore.find({ franchiseId: toObjectId(franchiseId) }).select('storeName').lean();

@@ -267,7 +267,7 @@ export default function StoreManagers() {
         // Add mode
         const res = await adminAPI.createStoreManager(payload)
         if (res?.data?.success) {
-          showToast("Store Manager Created Successfully")
+          showToast(`Store Manager Created Successfully${res.data.data?.employeeCode ? `. Employee ID: ${res.data.data.employeeCode}` : ""}`)
           fetchData()
         }
       }
@@ -281,7 +281,6 @@ export default function StoreManagers() {
       if (errorMsg.includes("E11000 duplicate key error")) {
         if (errorMsg.includes("mobile")) errorMsg = "This phone number is already registered.";
         else if (errorMsg.includes("email")) errorMsg = "This email is already registered.";
-        else if (errorMsg.includes("employeeCode")) errorMsg = "This Employee ID is already in use.";
         else errorMsg = "A manager with these details already exists.";
       }
       

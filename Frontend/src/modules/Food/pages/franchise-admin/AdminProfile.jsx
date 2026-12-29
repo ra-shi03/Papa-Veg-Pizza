@@ -341,7 +341,7 @@ export default function AdminProfile() {
     const errors = {}
     if (!passwordState.currentPassword) errors.currentPassword = "Current password is required"
     if (!passwordState.newPassword) errors.newPassword = "New password is required"
-    if (passwordState.newPassword.length < 6) errors.newPassword = "Password must be at least 6 characters"
+    if (passwordState.newPassword.length < 8) errors.newPassword = "Password must be at least 8 characters"
     if (passwordState.newPassword !== passwordState.confirmPassword) errors.confirmPassword = "Passwords do not match"
 
     if (Object.keys(errors).length > 0) {
@@ -356,7 +356,7 @@ export default function AdminProfile() {
       setPasswordState({ currentPassword: "", newPassword: "", confirmPassword: "" })
       setPasswordErrors({})
     } catch (err) {
-      toast.error(err.response?.data?.message || "Failed to update password. Check current password.")
+      toast.error(err.response?.data?.message || err.response?.data?.error || "Failed to update password. Check current password.")
     } finally {
       setLoading(false)
     }

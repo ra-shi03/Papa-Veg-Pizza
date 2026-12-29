@@ -142,6 +142,26 @@ describe('tax invoice', () => {
         assert.equal((await fx.call('GET', `${F}/${orders.cancelled.id}/invoice`, A.adminToken)).status, 400);
     });
 
+    test('franchise orders: pages with ?before (same time too), ?from, ?changedWithin; another franchise\'s order is 404', async () => {
+        const F = '/v1/food/franchise/orders';
+        const at = daysAgo(40);
+        const same = [];
+        for (let i = 0; i < 3; i += 1) same.push(await seed(A, { status: 'delivered', at }));
+        await fx.models.FoodOrder.collection.updateMany({ orderId: { $in: same.map((o) => o.ref) } }, { $set: { updatedAt: at } });
+        const list = async (q) => { const r = await fx.call('GET', `${F}?${q}`, A.adminToken); assert.equal(r.status, 200, JSON.stringify(r.body)); return r.body.data.map((o) => String(o._id)); };
+        const all = await list('limit=200');
+        const paged = [];
+        for (let page = await list('limit=2'); page.length; page = await list(`limit=2&before=${page.at(-1)}`)) paged.push(...page);
+        assert.deepEqual(paged, all);
+        assert.equal(new Set(paged).size, 8);
+        const ids = same.map((o) => o.id);
+        assert.ok(!(await list(`from=${daysAgo(20).toISOString()}`)).some((id) => ids.includes(id)));
+        const changed = await list('changedWithin=60');
+        assert.ok(changed.includes(orders.old.id) && !changed.some((id) => ids.includes(id)));
+        assert.equal((await fx.call('GET', `${F}?before=${orders.b.id}`, A.adminToken)).status, 404);
+        assert.equal((await fx.call('GET', `${F}?before=nope`, A.adminToken)).status, 400);
+    });
+
     test('cancelled order: no invoice; another store: 404; another role: 403', async () => {
         assert.equal((await fx.call('GET', `${O}/${orders.cancelled.id}/invoice`, A.managerToken)).status, 400);
         assert.equal((await fx.call('GET', `${O}/${orders.b.id}/invoice`, A.managerToken)).status, 404);

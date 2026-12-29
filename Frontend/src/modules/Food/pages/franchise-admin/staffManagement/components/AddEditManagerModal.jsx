@@ -142,9 +142,6 @@ export default function AddEditManagerModal({ isOpen, onClose, onConfirm, manage
       if (!formData.confirmPassword) newErrors.confirmPassword = "Please confirm the password"
       else if (formData.confirmPassword !== formData.password) newErrors.confirmPassword = "Passwords do not match"
     }
-    if (!formData.employeeCode.trim()) {
-      newErrors.employeeCode = "Employee ID is required"
-    }
     if (!formData.storeId) {
       newErrors.storeId = "Store assignment is required"
     }
@@ -162,8 +159,8 @@ export default function AddEditManagerModal({ isOpen, onClose, onConfirm, manage
       return
     }
 
-    // the confirmation is only checked here, never sent
-    const { confirmPassword, ...rest } = formData
+    // the confirmation is only checked here, and the server makes the employee ID: neither is sent
+    const { confirmPassword, employeeCode, ...rest } = formData
     const payload = {
       ...rest,
       salary: parseFloat(formData.salary),
@@ -331,13 +328,12 @@ export default function AddEditManagerModal({ isOpen, onClose, onConfirm, manage
                     <input
                       type="text"
                       name="employeeCode"
-                      value={formData.employeeCode}
-                      onChange={handleInputChange}
-                      disabled={isEditMode}
+                      value={isEditMode ? formData.employeeCode : ""}
+                      readOnly
+                      disabled
                       className="w-full text-xs font-semibold px-3 py-2 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed"
-                      placeholder="e.g. PVM-888"
+                      placeholder="Auto generated on save"
                     />
-                    {errors.employeeCode && <p className="text-[9px] font-bold text-red-500">{errors.employeeCode}</p>}
                   </div>
 
                   <div className="space-y-1">

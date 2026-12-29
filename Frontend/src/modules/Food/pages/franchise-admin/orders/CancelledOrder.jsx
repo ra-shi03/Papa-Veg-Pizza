@@ -23,6 +23,7 @@ import {
 // Connected Modals & Drawers
 import CancellationDetailsDrawer from "./components/CancellationDetailsDrawer";
 import CancellationAnalysisModal from "./components/CancellationAnalysisModal";
+import LoadedOrdersNote from "./components/LoadedOrdersNote";
 
 export default function CancelledOrder() {
   // Sticky advanced filters state
@@ -321,6 +322,8 @@ export default function CancelledOrder() {
           </button>
         </div>
       </header>
+
+      <LoadedOrdersNote />
 
       {/* Notification Banners */}
       {kpis.refundPending > pendingRefundsThreshold && (

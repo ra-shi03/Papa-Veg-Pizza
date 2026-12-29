@@ -11,7 +11,7 @@ import { formatDistanceToNow, isAfter, isBefore } from "date-fns";
 // Query hooks & Realtime Simulator
 import { 
   useLiveOrders, useOrder, useStores, 
-  useDeliveryPartners 
+  useDeliveryPartners, useNewOrders, pauseOrderPolling 
 } from "./ordersQuery";
 
 // Modals
@@ -60,20 +60,18 @@ export default function LiveOrders() {
     paymentStatus,
     riderId,
     searchQuery,
+    dateRange,
   };
 
   const { data: orders, isLoading, refetch } = useLiveOrders(filters);
   const { data: stores } = useStores();
   const { data: riders } = useDeliveryPartners();
 
-  // Auto Refresh timer emulation
+  // Auto Poll off: the list stays as it is until Refresh
   useEffect(() => {
-    if (!autoRefresh) return;
-    const interval = setInterval(() => {
-      refetch();
-    }, 10000); // Poll every 10s
-    return () => clearInterval(interval);
-  }, [autoRefresh, refetch]);
+    pauseOrderPolling(!autoRefresh);
+    return () => pauseOrderPolling(false);
+  }, [autoRefresh]);
 
   // Handle clicking outside action dropdowns to close them
   useEffect(() => {
@@ -112,6 +110,11 @@ export default function LiveOrders() {
       console.warn("AudioContext not supported or blocked: ", e);
     }
   };
+
+  useNewOrders((fresh) => {
+    playNotificationBeep();
+    toast.info(fresh.length === 1 ? `New order ${fresh[0].orderNumber} at ${fresh[0].store.name}` : `${fresh.length} new orders`);
+  });
 
 
 
@@ -246,7 +249,6 @@ export default function LiveOrders() {
           <button
             onClick={() => {
               refetch();
-              playNotificationBeep();
               toast.success("Orders refreshed manually.");
             }}
             disabled={isLoading}

@@ -76,7 +76,7 @@ export default function StoreModal({ isOpen, onClose, onConfirm, store = null })
         apiClient.get('/food/admin/territories'),
         apiClient.get('/food/admin/zones'),
         apiClient.get('/food/admin/regions'),
-        adminAPI.getStores()
+        adminAPI.getStores({ includeUnapproved: true })   // a draft or pending store has its territory too
       ]).then(([franchiseResult, territoriesResult, zonesResult, regionsResult, storesResult]) => {
         const rawFranchiseData = franchiseResult.status === 'fulfilled' ? franchiseResult.value?.data?.data : null;
         const franchise = rawFranchiseData?.franchise || rawFranchiseData;
@@ -102,33 +102,28 @@ export default function StoreModal({ isOpen, onClose, onConfirm, store = null })
           setZoneName(currentZone?.name || franchise.zoneId?.name || franchise.zoneId || "Unknown");
           
           const allTerritories = extractArray(territoriesResult);
-          const existingStores = extractArray(storesResult);
+          const storeList = storesResult.status === 'fulfilled' ? storesResult.value?.data?.data : null;
+          const existingStores = Array.isArray(storeList) ? storeList : storeList?.stores || [];
 
           
           // Find territoryIds of existing stores (ignore the current store being edited)
           const occupiedTerritoryIds = existingStores
-             .filter(s => s._id !== store?._id && s.id !== store?.id)
-             .map(s => s.territoryId || s.address?.territoryId)
+             .filter(s => String(s._id || s.id) !== String(store?._id || store?.id || ""))
+             .map(s => String(s.territoryId?._id || s.territoryId?.id || s.territoryId || s.address?.territoryId || ""))
              .filter(Boolean);
-
-          console.log("Franchise Zone ID:", franchiseZoneId);
-          console.log("All Territories:", allTerritories);
+          const ownTerritoryId = String(store?.territoryId?._id || store?.territoryId?.id || store?.territoryId || store?.address?.territoryId || "");
 
           const filtered = allTerritories.filter(t => {
              const tZoneId = typeof t.zoneId === 'object' ? t.zoneId._id || t.zoneId.id : t.zoneId;
              const isSameZone = String(tZoneId) === String(franchiseZoneId);
              const isActive = t.status === "Active";
              const tId = t.id || t._id;
-             const isNotOccupied = !occupiedTerritoryIds.includes(tId);
+             const isNotOccupied = !occupiedTerritoryIds.includes(String(tId));
              
-             // Debug log
-             console.log(`Territory ${t.name}: Zone Match=${isSameZone}(${tZoneId}), Active=${isActive}(${t.status}), NotOccupied=${isNotOccupied}`);
-             
-             return isSameZone && isActive && isNotOccupied;
+             return String(tId) === ownTerritoryId || (isSameZone && isActive && isNotOccupied);
           });
           
-          // If filtered is empty but there are territories, maybe just show them all for debugging
-          setTerritories(filtered.length > 0 ? filtered : allTerritories.map(t => ({...t, name: `[DEBUG] ${t.name} (Z:${t.zoneId} S:${t.status})`})));
+          setTerritories(filtered);
 
           if (currentZone && currentZone.coordinates) {
              setZoneCoordinates(currentZone.coordinates);
@@ -530,13 +525,18 @@ export default function StoreModal({ isOpen, onClose, onConfirm, store = null })
                       onChange={(e) => setTerritoryId(e.target.value)}
                       className="w-full px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-primary"
                     >
-                      <option value="">Select Territory</option>
+                      <option value="">{territories.length ? "Select Territory" : "No free territory"}</option>
                       {territories.map((t) => (
                         <option key={t.id || t._id} value={t.id || t._id}>
                           {t.name || t.territoryName}
                         </option>
                       ))}
                     </select>
+                    {!territories.length && (
+                      <p className="mt-1.5 text-[11px] font-semibold text-rose-600">
+                        No free territory in your zone. Ask the super admin to add one.
+                      </p>
+                    )}
                   </div>
 
                   <div>

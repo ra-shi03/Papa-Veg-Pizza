@@ -86,6 +86,22 @@ describe('change password', () => {
         const res = await fx.call('PATCH', '/v1/auth/admin/change-password', A.adminToken, { currentPassword: PASSWORD, newPassword: 'abc1234', confirmPassword: 'abc1234' });
         assert.equal(res.status, 400);
     });
+    test('franchise admin: wrong current password refused; the right one changes it', async () => {
+        const change = (currentPassword, newPassword) => fx.call('PATCH', '/v1/auth/admin/change-password', fx.F.B.adminToken, { currentPassword, newPassword, confirmPassword: newPassword });
+        assert.equal((await change('Wrong@123', 'New@Pass123')).status, 401);
+        assert.equal((await change(PASSWORD, 'New@Pass123')).status, 200);
+        const user = await fx.models.User.findOne({ email: fx.F.B.email });
+        assert.equal(await user.comparePassword('New@Pass123'), true);
+        user.password = PASSWORD; await user.save();   // as it was, for the tests below
+    });
+});
+
+describe('franchise admin profile', () => {
+    test('gender may be left empty (200); a value not in the list is 400', async () => {
+        const save = (gender) => fx.call('PATCH', '/v1/auth/admin/profile', A.adminToken, { gender });
+        for (const g of ['', 'Female', '']) assert.equal((await save(g)).status, 200, `gender "${g}"`);
+        assert.equal((await save('Robot')).status, 400);
+    });
 });
 
 describe('forgot password (on the User model)', () => {

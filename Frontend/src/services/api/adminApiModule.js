@@ -155,7 +155,7 @@ export const adminAPI = {
   changePassword: (currentPassword, newPassword) =>
     adminClient.patch(
       "/auth/admin/change-password",
-      { currentPassword, newPassword }
+      { currentPassword, newPassword, confirmPassword: newPassword }   // the page has already compared the two
     ),
   logout: (refreshToken) => {
     const token =

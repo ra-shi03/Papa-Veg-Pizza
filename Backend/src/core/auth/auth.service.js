@@ -853,7 +853,11 @@ export const updateAdminProfile = async (userId, body) => {
           profileUpdates[key] = body[key];
       }
   }
-  if (body.gender !== undefined) profileUpdates.gender = String(body.gender || '').trim().toUpperCase();
+  if (body.gender !== undefined) {
+    const gender = String(body.gender || '').trim().toUpperCase();
+    if (gender && !['MALE', 'FEMALE', 'OTHER'].includes(gender)) throw new ValidationError('Gender must be Male, Female or Other');
+    profileUpdates.gender = gender || null;   // left empty: not given
+  }
   if (body.dateOfBirth !== undefined) {
     const d = new Date(`${String(body.dateOfBirth)}T00:00:00.000Z`);
     profileUpdates.dob = Number.isNaN(d.getTime()) ? null : d;
