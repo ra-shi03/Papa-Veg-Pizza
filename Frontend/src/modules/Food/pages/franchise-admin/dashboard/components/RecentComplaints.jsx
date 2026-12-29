@@ -1,14 +1,12 @@
 import React, { useState } from "react"
-import { AlertCircle, Eye, RefreshCw, X, ShieldAlert, MessageSquare } from "lucide-react"
+import { AlertCircle, Eye, RefreshCw, X, ShieldAlert } from "lucide-react"
 import { toast } from "sonner"
+import { adminClient } from "@/services/api/axios"
 
-export default function RecentComplaints({ complaints, onRefresh, loading }) {
-  const [list, setList] = useState(complaints || [])
+export default function RecentComplaints({ complaints: list = [], onRefresh, loading }) {
   const [selectedTicket, setSelectedTicket] = useState(null)
-
-  React.useEffect(() => {
-    setList(complaints || [])
-  }, [complaints])
+  const [remarks, setRemarks] = useState("")
+  const [saving, setSaving] = useState(false)
 
   const priorityColors = {
     low: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700",
@@ -17,10 +15,18 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
     critical: "bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]/40 animate-pulse"
   }
 
-  const handleResolve = () => {
-    toast.success(`Complaint Ticket ${selectedTicket.id} marked as resolved.`)
-    setList(prev => prev.filter(t => t.id !== selectedTicket.id))
-    setSelectedTicket(null)
+  const handleResolve = async () => {
+    setSaving(true)
+    try {
+      await adminClient.post(`/food/admin/stores/complaints/desk/${selectedTicket.ticketId}/resolve`, { remarks: remarks.trim() })
+      toast.success(`Complaint ${selectedTicket.id} is resolved`)
+      setSelectedTicket(null)
+      onRefresh()
+    } catch (err) {
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || "Could not resolve the complaint")
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -31,7 +37,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
             <ShieldAlert size={14} className="text-[var(--primary)]" />
             Recent Complaints
           </h3>
-          <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Tickets requiring manager attention</p>
+          <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Open complaints about your stores</p>
         </div>
 
         <button onClick={onRefresh} className="p-1 text-zinc-400 hover:text-zinc-650 dark:hover:text-zinc-200 cursor-pointer">
@@ -63,7 +69,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
               ))
             ) : list.length > 0 ? (
               list.map((ticket) => (
-                <tr key={ticket.id} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-850/10 transition-colors">
+                <tr key={ticket.ticketId} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-850/10 transition-colors">
                   <td className="py-2.5 px-2.5 font-bold text-zinc-900 dark:text-white">{ticket.id}</td>
                   <td className="py-2.5 px-2.5">{ticket.customer}</td>
                   <td className="py-2.5 px-2.5 truncate max-w-[100px]">{ticket.store.replace("Papa Veg Pizza - ", "")}</td>
@@ -74,7 +80,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
                   </td>
                   <td className="py-2.5 px-2.5 text-right">
                     <button
-                      onClick={() => setSelectedTicket(ticket)}
+                      onClick={() => { setRemarks(""); setSelectedTicket(ticket) }}
                       className="p-1 text-zinc-400 hover:text-[var(--primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
                       title="View Complaint"
                     >
@@ -87,7 +93,7 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
               <tr>
                 <td colSpan="5" className="text-center py-12 text-zinc-400">
                   <AlertCircle size={32} className="mx-auto text-zinc-400 opacity-60 mb-2" />
-                  No open complaints in this region
+                  No open complaints
                 </td>
               </tr>
             )}
@@ -131,6 +137,17 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
                   "{selectedTicket.description}"
                 </p>
               </div>
+
+              <div>
+                <label htmlFor="complaint-remarks" className="block text-[9px] uppercase text-zinc-400 font-bold mb-1.5">How was it resolved?</label>
+                <textarea
+                  id="complaint-remarks"
+                  rows="2"
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value)}
+                  className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-850 rounded-xl outline-none focus:border-[var(--primary)]"
+                />
+              </div>
             </div>
 
             {/* Modal Footer */}
@@ -143,7 +160,8 @@ export default function RecentComplaints({ complaints, onRefresh, loading }) {
               </button>
               <button
                 onClick={handleResolve}
-                className="flex-1 py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-[var(--primary)]/10 cursor-pointer"
+                disabled={saving || !remarks.trim()}
+                className="flex-1 disabled:opacity-50 disabled:cursor-not-allowed py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-[var(--primary)]/10 cursor-pointer"
               >
                 Mark as Resolved
               </button>

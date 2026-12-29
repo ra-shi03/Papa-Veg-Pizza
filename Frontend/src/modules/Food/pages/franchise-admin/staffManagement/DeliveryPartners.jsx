@@ -1,23 +1,13 @@
 import React, { useState, useEffect, useCallback } from "react"
 import {
-  Search, Plus, Download, Upload, RefreshCw, MoreVertical, Star, XCircle,
-  SlidersHorizontal, Trash2, Eye, Shield, Clock, Calendar,
+  Search, Download, RefreshCw, Star, XCircle,
+  Eye, Shield, Clock, Calendar,
   ChevronLeft, ChevronRight, TrendingUp, Users, AlertCircle,
-  Building2, Truck, Wallet, Compass, CheckCircle2, ShieldAlert,
-  Award, MessageSquare, FileSpreadsheet, Ban, UserCheck, AlertTriangle, Play, Pause
+  Building2, Truck, Wallet, CheckCircle2, ShieldAlert,
+  Award, Ban, UserCheck, AlertTriangle, Play, Pause
 } from "lucide-react"
 
 // Import subcomponents
-import AddEditDeliveryPartnerModal from "./components/AddEditDeliveryPartnerModal"
-import ViewDeliveryPartnerDrawer from "./components/ViewDeliveryPartnerDrawer"
-import AssignStoreModal from "./components/AssignStoreModal"
-import WalletModal from "./components/WalletModal"
-import LiveRiderModal from "./components/LiveRiderModal"
-import SuspendRiderModal from "./components/SuspendRiderModal"
-import DeleteRiderModal from "./components/DeleteRiderModal"
-import DocumentsModal from "./components/DocumentsModal"
-import RiderPerformanceModal from "./components/RiderPerformanceModal"
-
 // Import Data
 import useFranchiseRiders, { riderKpis } from "./useFranchiseRiders"
 import { adminAPI } from "@food/api"
@@ -29,7 +19,7 @@ const deliveryPartners = [];
 export default function DeliveryPartners() {
   // Main Data States
 
-  const { riders, setRiders, stores: realStores, error: loadError, reload: reloadRiders } = useFranchiseRiders(deliveryPartners)
+  const { riders, stores: realStores, error: loadError, reload: reloadRiders } = useFranchiseRiders(deliveryPartners)
   const [verifyRiderId, setVerifyRiderId] = useState(null)
   const [verifyMode, setVerifyMode] = useState(null) // opens the drawer straight on the reject / suspend reason box
   const storeList = (realStores)
@@ -53,28 +43,7 @@ export default function DeliveryPartners() {
   const [sortKey, setSortKey] = useState("name")
   const [sortOrder, setSortOrder] = useState("asc") // "asc" | "desc"
   
-  // Selection states (Bulk actions)
-  const [selectedRiderIds, setSelectedRiderIds] = useState([])
-  
   // Modals & Drawers Control
-  const [selectedRider, setSelectedRider] = useState(null)
-  const [activeMenuId, setActiveMenuId] = useState(null)
-  
-  const [isAddEditOpen, setIsAddEditOpen] = useState(false)
-  const [isViewOpen, setIsViewOpen] = useState(false)
-  const [isAssignStoreOpen, setIsAssignStoreOpen] = useState(false)
-  const [isWalletOpen, setIsWalletOpen] = useState(false)
-  const [isLiveOpen, setIsLiveOpen] = useState(false)
-  const [isSuspendOpen, setIsSuspendOpen] = useState(false)
-  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
-  const [isDocumentsOpen, setIsDocumentsOpen] = useState(false)
-  const [isPerformanceOpen, setIsPerformanceOpen] = useState(false)
-  
-  const [drawerTab, setDrawerTab] = useState("profile")
-  
-  // Socket.IO simulator control
-  const [socketRunning, setSocketRunning] = useState(false)
-
   // Toast notifications
   const [toast, setToast] = useState(null)
 
@@ -172,23 +141,13 @@ export default function DeliveryPartners() {
     processData()
   }, [processData])
 
-  // Real-time WebSocket Simulator (Interval updates)
-  useEffect(() => {
-    return
-
-    
-  }, [riders, socketRunning])
-
   useEffect(() => {
     if (loadError) showToast(loadError, "error")
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadError])
 
-  // A franchise admin reads this list; every change (add, edit, suspend, delete, assign, documents) is the super admin's
-  // With the server: viewing, documents, performance, edit and suspend open the verification drawer, where the franchise
-  // admin approves / rejects pending riders and suspends / activates approved ones. Riders sign up (and edit their own
-  // details) in the delivery app, so adding, deleting, wallet and live tracking are not done here.
-  const notAvailable = () => showToast("Not available here: delivery partners sign up and keep their details in the delivery app. Open a rider to approve, reject, suspend or activate.", "warning")
+  // Every action opens the verification drawer (approve / reject a pending rider, suspend / activate an approved one).
+  // Riders sign up and edit their own details in the delivery app, so adding and deleting are not done here.
   const callServer = async (call, message, type = "success") => {
     try {
       await call()
@@ -200,12 +159,7 @@ export default function DeliveryPartners() {
   }
   const approveNow = (rider) => callServer(() => adminAPI.approveDeliveryPartner(rider.id), `${rider.name} is approved`)
   const activateNow = (rider) => callServer(() => adminAPI.activateDeliveryPartner(rider.id), `${rider.name} is active again`)
-  const VERIFY_SETTERS = [setIsViewOpen, setIsDocumentsOpen, setIsPerformanceOpen, setIsSuspendOpen, setIsAddEditOpen]
-  const openModal = (setter, rider) => {
-    
-    if (rider && VERIFY_SETTERS.includes(setter)) { setVerifyMode(null); return setVerifyRiderId(rider.id) }
-    return notAvailable()
-  }
+  const openRider = (rider) => { setVerifyMode(null); setVerifyRiderId(rider.id) }
 
   const handleSort = (key) => {
     const isAsc = sortKey === key && sortOrder === "asc"
@@ -245,181 +199,6 @@ export default function DeliveryPartners() {
     showToast("CSV report exported successfully.")
   }
 
-  const handleImportCSV = () => {
-    return notAvailable()
-    
-  }
-
-  // Bulk actions handlers
-  const handleBulkSelectAll = (e) => {
-    if (e.target.checked) {
-      setSelectedRiderIds(filteredRiders.map((r) => r.id))
-    } else {
-      setSelectedRiderIds([])
-    }
-  }
-
-  const handleRowSelect = (e, riderId) => {
-    if (e.target.checked) {
-      setSelectedRiderIds((prev) => [...prev, riderId])
-    } else {
-      setSelectedRiderIds((prev) => prev.filter((id) => id !== riderId))
-    }
-  }
-
-  const handleBulkActivate = () => {
-    return notAvailable()
-    
-  }
-
-  const handleBulkSuspend = () => {
-    return notAvailable()
-    
-  }
-
-  const handleBulkDelete = () => {
-    return notAvailable()
-    
-  }
-
-  const handleBulkAssignStore = () => {
-    return notAvailable()
-    
-  }
-
-  const handleBulkNotify = () => {
-    return notAvailable()
-    
-  }
-
-  const handleBulkReport = () => {
-    return notAvailable()
-    
-  }
-
-  // CALLBACK IMPLEMENTATIONS FOR MODALS
-
-  // Onboard / Edit submit
-  const handleAddEditConfirm = (payload) => {
-    if (selectedRider) {
-      // Edit
-      setRiders((prev) =>
-        prev.map((r) =>
-          r.id === selectedRider.id
-            ? {
-                ...r,
-                ...payload,
-                personalDetails: {
-                  ...r.personalDetails,
-                  aadhaarNumber: payload.aadhaarNumber,
-                  panNumber: payload.panNumber,
-                  bankDetails: {
-                    bankName: payload.bankName,
-                    accountNo: payload.accountNo,
-                    ifscCode: payload.ifscCode
-                  },
-                  emergencyContact: payload.emergencyContact,
-                  salary: payload.salary,
-                  salaryType: payload.salaryType,
-                  commissionRate: payload.commissionRate
-                }
-              }
-            : r
-        )
-      )
-      showToast("Delivery Partner Profile Updated Successfully")
-    } else {
-      // Add
-      const newRider = {
-        id: `rider-${Date.now()}`,
-        name: payload.name,
-        email: payload.email,
-        phone: payload.phone,
-        employeeCode: payload.employeeCode,
-        joinedDate: payload.joinedDate,
-        status: payload.status,
-        availability: payload.availability,
-        experience: "0.1 years",
-        storeId: payload.storeId,
-        vehicleType: payload.vehicleType,
-        vehicleNumber: payload.vehicleNumber,
-        licenseNumber: payload.licenseNumber,
-        profileImage: payload.profileImage,
-        rating: 5.0,
-        ordersToday: 0,
-        personalDetails: {
-          address: "Indore Store Area",
-          emergencyContact: payload.emergencyContact,
-          salary: payload.salary,
-          salaryType: payload.salaryType,
-          commissionRate: payload.commissionRate,
-          aadhaarNumber: payload.aadhaarNumber,
-          panNumber: payload.panNumber,
-          bankDetails: {
-            bankName: payload.bankName,
-            accountNo: payload.accountNo,
-            ifscCode: payload.ifscCode
-          }
-        },
-        documents: {
-          drivingLicense: payload.vehicleType === "Cycle" ? "N/A" : "Verified",
-          vehicleRC: payload.vehicleType === "Cycle" ? "N/A" : "Verified",
-          insurance: payload.vehicleType === "Cycle" ? "N/A" : "Verified",
-          aadhaar: "Verified",
-          panCard: "Verified",
-          bankProof: "Verified"
-        }
-      }
-      setRiders((prev) => [newRider, ...prev])
-      showToast("Delivery Partner Onboarded Successfully")
-    }
-    setIsAddEditOpen(false)
-    setSelectedRider(null)
-  }
-
-  // Assign store transfer
-  const handleAssignStoreConfirm = (riderId, newStoreId, reason) => {
-    setRiders((prev) =>
-      prev.map((r) => (r.id === riderId ? { ...r, storeId: newStoreId } : r))
-    )
-    showToast("Store hub assignment updated successfully")
-    setIsAssignStoreOpen(false)
-    setSelectedRider(null)
-    setSelectedRiderIds([])
-  }
-
-  // Documents verify callback
-  const handleDocumentsConfirm = (riderId, payload) => {
-    setRiders((prev) =>
-      prev.map((r) => (r.id === riderId ? { ...r, documents: payload.documents } : r))
-    )
-    showToast("Rider documents verification statuses synced successfully")
-    setIsDocumentsOpen(false)
-    setSelectedRider(null)
-  }
-
-  // Suspend callback
-  const handleSuspendConfirm = (riderId, details) => {
-    setRiders((prev) =>
-      prev.map((r) => (r.id === riderId ? { ...r, status: "Suspended", availability: "Unavailable" } : r))
-    )
-    showToast("Rider profile suspended and mobile app logins revoked", "warning")
-    setIsSuspendOpen(false)
-    setSelectedRider(null)
-  }
-
-  // Soft Delete callback
-  const handleDeleteConfirm = (riderId) => {
-    setRiders((prev) =>
-      prev.map((r) => (r.id === riderId ? { ...r, status: "DELETED", availability: "Unavailable" } : r))
-    )
-    showToast("Rider profile soft deleted", "warning")
-    setIsDeleteOpen(false)
-    setSelectedRider(null)
-  }
-
-
-
   return (
     <div className="px-4 pb-4 pt-4 max-w-7xl mx-auto space-y-4 text-zinc-900 dark:text-zinc-100">
       
@@ -431,7 +210,7 @@ export default function DeliveryPartners() {
             Delivery Partners
           </h1>
           <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-            Manage riders, deliveries, real-time tracking, compliance documents, payouts, and performance metrics.
+            Check riders' documents, approve or reject them, and suspend or activate them.
           </p>
         </div>
         <div className="flex items-center gap-1.5 flex-nowrap overflow-x-auto whitespace-nowrap scrollbar-none py-1">
@@ -439,22 +218,6 @@ export default function DeliveryPartners() {
           
 
 
-
-          <button
-            onClick={() => { setSelectedRider(null); openModal(setIsAddEditOpen, null); }}
-            className="flex items-center gap-1 px-3 py-2 text-white bg-[var(--primary)] hover:bg-[var(--primary-hover)] rounded-xl text-xs font-bold shadow-md shadow-[var(--primary)]/10 transition-all cursor-pointer shrink-0"
-          >
-            <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-            Add Delivery Partner
-          </button>
-
-          <button
-            onClick={handleImportCSV}
-            className="flex items-center gap-1 px-3 py-2 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 hover:bg-zinc-50 dark:hover:bg-zinc-950 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
-          >
-            <Upload className="w-3.5 h-3.5" />
-            Import CSV
-          </button>
 
           <button
             onClick={handleExportCSV}
@@ -608,61 +371,6 @@ export default function DeliveryPartners() {
           </div>
 
           {/* BULK ACTIONS TOOLBAR */}
-          {selectedRiderIds.length > 0 && (
-            <div className="p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl flex flex-wrap items-center justify-between gap-3 animate-fade-down">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[var(--primary)] animate-pulse" />
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">
-                  Selected <span className="text-[var(--primary)]">{selectedRiderIds.length}</span> delivery partners
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <button
-                  onClick={handleBulkActivate}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[10px] font-bold shadow-sm transition-all cursor-pointer"
-                >
-                  <CheckCircle2 className="w-3 h-3" /> Bulk Activate
-                </button>
-                <button
-                  onClick={handleBulkSuspend}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-[10px] font-bold shadow-sm transition-all cursor-pointer"
-                >
-                  <Ban className="w-3 h-3" /> Bulk Suspend
-                </button>
-                <button
-                  onClick={handleBulkDelete}
-                  className="flex items-center gap-1 px-2.5 py-1 bg-red-650 hover:bg-red-700 text-white rounded-lg text-[10px] font-bold shadow-sm transition-all cursor-pointer"
-                >
-                  <Trash2 className="w-3 h-3" /> Bulk Delete
-                </button>
-                <button
-                  onClick={handleBulkAssignStore}
-                  className="flex items-center gap-1 px-2.5 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 rounded-lg text-[10px] font-bold hover:bg-zinc-50 dark:hover:bg-zinc-950 transition-all cursor-pointer"
-                >
-                  <Building2 className="w-3 h-3" /> Assign Store
-                </button>
-                <button
-                  onClick={handleBulkNotify}
-                  className="flex items-center gap-1 px-2.5 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 rounded-lg text-[10px] font-bold hover:bg-zinc-50 dark:hover:bg-zinc-950 transition-all cursor-pointer"
-                >
-                  <MessageSquare className="w-3 h-3" /> Notify
-                </button>
-                <button
-                  onClick={handleBulkReport}
-                  className="flex items-center gap-1 px-2.5 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 rounded-lg text-[10px] font-bold hover:bg-zinc-50 dark:hover:bg-zinc-950 transition-all cursor-pointer"
-                >
-                  <FileSpreadsheet className="w-3 h-3" /> Generate Reports
-                </button>
-                <button
-                  onClick={() => setSelectedRiderIds([])}
-                  className="px-2 py-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-250 text-[10px] font-bold cursor-pointer"
-                >
-                  Deselect All
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* RIDERS LIST TABLE / MOBILE CARDS */}
           <div className="bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-850 rounded-xl overflow-hidden shadow-xs">
             
@@ -689,12 +397,6 @@ export default function DeliveryPartners() {
                   <h3 className="text-sm font-extrabold text-zinc-850 dark:text-zinc-200 uppercase tracking-wider">No Delivery Partners Found</h3>
                   <p className="text-xs text-zinc-450 dark:text-zinc-550 mt-1">There are no riders registered or active matching your search criteria.</p>
                 </div>
-                <button
-                  onClick={() => { setSelectedRider(null); openModal(setIsAddEditOpen, null); }}
-                  className="px-4 py-2 bg-[var(--primary)] text-white text-xs font-bold rounded-xl shadow-md cursor-pointer"
-                >
-                  Add Delivery Partner
-                </button>
               </div>
             ) : (
               <>
@@ -703,14 +405,6 @@ export default function DeliveryPartners() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="bg-zinc-50 dark:bg-zinc-950/50 border-b border-zinc-100 dark:border-zinc-850 text-[9px] font-bold text-zinc-450 dark:text-zinc-400 uppercase tracking-widest select-none">
-                        <th className="w-10 px-3 py-2.5 text-center">
-                          <input
-                            type="checkbox"
-                            className="rounded border-zinc-300 dark:border-zinc-700 text-[var(--primary)] focus:ring-[var(--primary)]"
-                            onChange={handleBulkSelectAll}
-                            checked={filteredRiders.length > 0 && selectedRiderIds.length === filteredRiders.length}
-                          />
-                        </th>
                         <th className="px-3 py-2.5">Photo</th>
                         <th className="px-3 py-2.5 cursor-pointer" onClick={() => handleSort("employeeCode")}>Rider ID</th>
                         <th className="px-3 py-2.5 cursor-pointer" onClick={() => handleSort("name")}>Name</th>
@@ -725,23 +419,12 @@ export default function DeliveryPartners() {
                     <tbody className="divide-y divide-zinc-100 dark:divide-zinc-850 text-[11px] text-zinc-700 dark:text-zinc-350">
                       {filteredRiders.map((rider) => {
                         const store = storeList.find((s) => s._id === rider.storeId)
-                        const isSelected = selectedRiderIds.includes(rider.id)
                         
                         return (
                           <tr 
                             key={rider.id} 
-                            className={`hover:bg-zinc-50/50 dark:hover:bg-zinc-900/25 transition-colors group ${
-                              isSelected ? "bg-[var(--primary)]/5 dark:bg-[var(--primary)]/5" : ""
-                            }`}
+                            className="hover:bg-zinc-50/50 dark:hover:bg-zinc-900/25 transition-colors group"
                           >
-                            <td className="px-3 py-2 text-center">
-                              <input
-                                type="checkbox"
-                                className="rounded border-zinc-300 dark:border-zinc-700 text-[var(--primary)] focus:ring-[var(--primary)]"
-                                checked={isSelected}
-                                onChange={(e) => handleRowSelect(e, rider.id)}
-                              />
-                            </td>
                             <td className="px-3 py-2">
                               <img
                                 src={rider.profileImage}
@@ -752,7 +435,7 @@ export default function DeliveryPartners() {
                             <td className="px-3 py-2 font-bold text-zinc-900 dark:text-white">{rider.employeeCode}</td>
                             <td 
                               className="px-3 py-2 font-black text-[var(--primary)] cursor-pointer hover:underline"
-                              onClick={() => { setSelectedRider(rider); setDrawerTab("profile"); openModal(setIsViewOpen, rider); }}
+                              onClick={() => openRider(rider)}
                             >
                               {rider.name}
                             </td>
@@ -799,8 +482,8 @@ export default function DeliveryPartners() {
                                   suspend / activate, all in the verification drawer. The extra sample-data actions are only. */}
                               <div className="flex items-center justify-end gap-1">
                                 {[
-                                  { key: "view", title: "View details", Icon: Eye, cls: "text-blue-600 border-blue-200 hover:bg-blue-50", run: () => { setSelectedRider(rider); setDrawerTab("profile"); openModal(setIsViewOpen, rider) } },
-                                  { key: "verify", title: rider.status === "Pending approval" ? "Verify documents, approve or reject" : "Verify documents", Icon: Shield, cls: "text-emerald-600 border-emerald-200 hover:bg-emerald-50", run: () => { setSelectedRider(rider); openModal(setIsDocumentsOpen, rider) } },
+                                  { key: "view", title: "View details", Icon: Eye, cls: "text-blue-600 border-blue-200 hover:bg-blue-50", run: () => openRider(rider) },
+                                  { key: "verify", title: rider.status === "Pending approval" ? "Verify documents, approve or reject" : "Verify documents", Icon: Shield, cls: "text-emerald-600 border-emerald-200 hover:bg-emerald-50", run: () => openRider(rider) },
                                   ...(([
                                     { key: "approve", title: "Approve", Icon: CheckCircle2, cls: "text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100", hide: rider.status !== "Pending approval", run: () => approveNow(rider) },
                                     { key: "reject", title: "Reject (a reason is required)", Icon: XCircle, cls: "text-rose-700 border-rose-300 bg-rose-50 hover:bg-rose-100", hide: rider.status !== "Pending approval", run: () => { setVerifyMode("reject"); setVerifyRiderId(rider.id) } },
@@ -842,7 +525,7 @@ export default function DeliveryPartners() {
                             <div>
                               <h3 
                                 className="text-xs font-black text-[var(--primary)] hover:underline cursor-pointer"
-                                onClick={() => { setSelectedRider(rider); setDrawerTab("profile"); openModal(setIsViewOpen, rider); }}
+                                onClick={() => openRider(rider)}
                               >
                                 {rider.name}
                               </h3>
@@ -882,30 +565,10 @@ export default function DeliveryPartners() {
                         {/* Bottom sheet triggers on mobile */}
                         <div className="flex items-center gap-1 pt-1">
                           <button
-                            onClick={() => { setSelectedRider(rider); setDrawerTab("profile"); openModal(setIsViewOpen, rider); }}
+                            onClick={() => openRider(rider)}
                             className="flex-1 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 rounded-lg text-[9px] font-black text-zinc-700 dark:text-zinc-300 text-center hover:bg-zinc-50 cursor-pointer"
                           >
                             Details
-                          </button>
-                          <button
-                            onClick={() => { setSelectedRider(rider); openModal(setIsLiveOpen, rider); }}
-                            className="flex-1 py-1 bg-[var(--primary)] text-white rounded-lg text-[9px] font-black text-center hover:bg-[var(--primary-hover)] cursor-pointer"
-                          >
-                            GPS Track
-                          </button>
-                          <button
-                            onClick={() => { setSelectedRider(rider); openModal(setIsWalletOpen, rider); }}
-                            className="px-2 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-500 rounded-lg cursor-pointer"
-                            title="Wallet Payouts"
-                          >
-                            <Wallet className="w-3.5 h-3.5" />
-                          </button>
-                          <button
-                            onClick={() => { setSelectedRider(rider); openModal(setIsAddEditOpen, rider); }}
-                            className="px-2 py-1 border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-950 text-zinc-500 rounded-lg cursor-pointer"
-                            title="Edit"
-                          >
-                            <SlidersHorizontal className="w-3.5 h-3.5" />
                           </button>
                         </div>
                       </div>
@@ -964,66 +627,6 @@ export default function DeliveryPartners() {
         initialMode={verifyMode}
         onClose={() => { setVerifyRiderId(null); setVerifyMode(null) }}
         onChanged={(what) => { showToast(`Delivery partner ${what}.`, what === "rejected" || what === "suspended" ? "warning" : "success"); reloadRiders() }}
-      />
-
-      <AddEditDeliveryPartnerModal
-        isOpen={isAddEditOpen}
-        onClose={() => { setIsAddEditOpen(false); setSelectedRider(null); }}
-        onConfirm={handleAddEditConfirm}
-        rider={selectedRider}
-      />
-
-      <ViewDeliveryPartnerDrawer
-        isOpen={isViewOpen}
-        onClose={() => { setIsViewOpen(false); setSelectedRider(null); }}
-        rider={selectedRider}
-        defaultTab={drawerTab}
-      />
-
-      <AssignStoreModal
-        isOpen={isAssignStoreOpen}
-        onClose={() => { setIsAssignStoreOpen(false); setSelectedRider(null); }}
-        onConfirm={handleAssignStoreConfirm}
-        manager={selectedRider} // Reused Manager Store Transfer Interface
-      />
-
-      <WalletModal
-        isOpen={isWalletOpen}
-        onClose={() => { setIsWalletOpen(false); setSelectedRider(null); }}
-        rider={selectedRider}
-      />
-
-      <LiveRiderModal
-        isOpen={isLiveOpen}
-        onClose={() => { setIsLiveOpen(false); setSelectedRider(null); }}
-        rider={selectedRider}
-      />
-
-      <SuspendRiderModal
-        isOpen={isSuspendOpen}
-        onClose={() => { setIsSuspendOpen(false); setSelectedRider(null); }}
-        onConfirm={handleSuspendConfirm}
-        rider={selectedRider}
-      />
-
-      <DeleteRiderModal
-        isOpen={isDeleteOpen}
-        onClose={() => { setIsDeleteOpen(false); setSelectedRider(null); }}
-        onConfirm={handleDeleteConfirm}
-        rider={selectedRider}
-      />
-
-      <DocumentsModal
-        isOpen={isDocumentsOpen}
-        onClose={() => { setIsDocumentsOpen(false); setSelectedRider(null); }}
-        onConfirm={handleDocumentsConfirm}
-        rider={selectedRider}
-      />
-
-      <RiderPerformanceModal
-        isOpen={isPerformanceOpen}
-        onClose={() => { setIsPerformanceOpen(false); setSelectedRider(null); }}
-        rider={selectedRider}
       />
 
       {/* Floating Success/Info Toast Alerts */}

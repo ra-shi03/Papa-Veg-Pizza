@@ -1,71 +1,9 @@
-import React, { useState, useEffect } from "react"
-import { ShoppingBag, Eye, Navigation, Phone, RefreshCw, X, Clock, MapPin, User, ShieldAlert, Sparkles } from "lucide-react"
-import io from "socket.io-client"
-import { toast } from "sonner"
+import React, { useState } from "react"
+import { ShoppingBag, Eye, Navigation, RefreshCw, X, User } from "lucide-react"
 
-export default function LiveOrders({ orders, onRefresh, loading }) {
-  const [liveOrders, setLiveOrders] = useState(orders || [])
+export default function LiveOrders({ orders: liveOrders = [], onRefresh, loading }) {
   const [selectedOrder, setSelectedOrder] = useState(null)
-  const [activeTab, setActiveTab] = useState("info") // info, timeline, staff, notes
-  const [trackingRider, setTrackingRider] = useState(null)
-
-  useEffect(() => {
-    setLiveOrders(orders || [])
-  }, [orders])
-
-  // Setup Socket.IO subscription
-  useEffect(() => {
-    let socket;
-    try {
-      const socketUrl = import.meta.env?.VITE_SOCKET_URL || window.location.origin
-      socket = io(socketUrl, { autoConnect: false, transports: ["websocket"] })
-      socket.connect()
-
-      socket.on("orderStatusUpdated", (updatedOrder) => {
-        setLiveOrders(prev => {
-          const index = prev.findIndex(o => o.id === updatedOrder.id)
-          if (index !== -1) {
-            const copy = [...prev]
-            copy[index] = { ...copy[index], ...updatedOrder }
-            toast.info(`Order ${updatedOrder.id} status updated to ${updatedOrder.status}`)
-            return copy
-          }
-          return [updatedOrder, ...prev]
-        })
-      })
-    } catch (_) {}
-
-    return () => {
-      if (socket) socket.disconnect()
-    }
-  }, [])
-
-  // Auto-refresh simulation: . With a backend, statuses change only when the server says so.
-  useEffect(() => {
-    return undefined
-    const timer = setInterval(() => {
-      // Choose a random order to update status
-      if (liveOrders.length > 0) {
-        const randIdx = Math.floor(Math.random() * liveOrders.length)
-        const statuses = ["confirmed", "preparing", "baking", "packed", "out_for_delivery"]
-        const currentStatus = liveOrders[randIdx].status
-        const nextStatusIdx = (statuses.indexOf(currentStatus) + 1) % statuses.length
-        const nextStatus = statuses[nextStatusIdx]
-
-        setLiveOrders(prev => {
-          const copy = [...prev]
-          copy[randIdx] = { ...copy[randIdx], status: nextStatus }
-          return copy
-        })
-
-        toast.info(`Live Status: Order ${liveOrders[randIdx].id} is now ${nextStatus.replace(/_/g, " ")}`, {
-          duration: 3000
-        })
-      }
-    }, 20000)
-
-    return () => clearInterval(timer)
-  }, [liveOrders])
+  const [activeTab, setActiveTab] = useState("info") // info, timeline, staff
 
   const statusColors = {
     confirmed: "bg-zinc-100 text-zinc-600 border-zinc-200 dark:bg-zinc-800 dark:text-zinc-300 dark:border-zinc-700",
@@ -73,15 +11,6 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
     baking: "bg-[var(--primary)]/15 text-[var(--primary)] border-[var(--primary)]/25",
     packed: "bg-zinc-900/5 text-zinc-800 border-zinc-300 dark:bg-white/10 dark:text-zinc-100 dark:border-zinc-600",
     out_for_delivery: "bg-[var(--primary)]/20 text-[var(--primary)] border-[var(--primary)]/30"
-  }
-
-  const handleTrackRider = (order) => {
-    setTrackingRider(order)
-    toast.success(`Tracking Rider ${order.assignedStaff?.rider} for Order ${order.id}`)
-  }
-
-  const handleContactStore = (order) => {
-    toast.success(`Calling ${order.store} support manager line...`)
   }
 
   return (
@@ -95,7 +24,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
             </span>
             Live Operations Feed
           </h3>
-          <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Real-time socket updates for incoming store orders</p>
+          <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Orders in progress at your stores</p>
         </div>
 
         <button onClick={onRefresh} disabled={loading} className="p-1 text-zinc-400 hover:text-zinc-650 dark:hover:text-zinc-200 cursor-pointer">
@@ -154,20 +83,6 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                       >
                         <Eye size={13} />
                       </button>
-                      <button
-                        onClick={() => handleTrackRider(order)}
-                        className="p-1 text-zinc-400 hover:text-[var(--primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
-                        title="Track Rider"
-                      >
-                        <Navigation size={13} />
-                      </button>
-                      <button
-                        onClick={() => handleContactStore(order)}
-                        className="p-1 text-zinc-400 hover:text-[var(--primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
-                        title="Contact Store"
-                      >
-                        <Phone size={13} />
-                      </button>
                     </div>
                   </td>
                 </tr>
@@ -206,8 +121,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
               {[
                 { id: "info", label: "Order Info" },
                 { id: "timeline", label: "Timeline" },
-                { id: "staff", label: "Assigned Staff" },
-                { id: "notes", label: "Notes" }
+                { id: "staff", label: "Assigned Staff" }
               ].map(tab => (
                 <button
                   key={tab.id}
@@ -231,7 +145,6 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                     <div>
                       <p className="text-[9px] uppercase text-zinc-400 font-bold">Customer</p>
                       <p className="font-extrabold text-zinc-900 dark:text-white mt-0.5">{selectedOrder.customer}</p>
-                      <p className="text-zinc-500 font-medium">{selectedOrder.phone}</p>
                     </div>
                     <div>
                       <p className="text-[9px] uppercase text-zinc-400 font-bold">Outlet Location</p>
@@ -239,13 +152,6 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                     </div>
                   </div>
                   
-                  <div>
-                    <p className="text-[9px] uppercase text-zinc-400 font-bold mb-1.5">Delivery Address</p>
-                    <p className="p-3 bg-zinc-50/50 dark:bg-zinc-950/30 border border-zinc-100 dark:border-zinc-850 rounded-xl leading-relaxed">
-                      {selectedOrder.address}
-                    </p>
-                  </div>
-
                   <div>
                     <p className="text-[9px] uppercase text-zinc-400 font-bold mb-1.5">Items Summary</p>
                     <div className="space-y-1.5">
@@ -297,7 +203,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                             {step.label}
                           </p>
                           <p className="text-[9px] text-zinc-400 font-medium">
-                            {isDone ? `Completed at ${selectedOrder.time}` : "Awaiting step"}
+                            {isDone ? "Done" : "Not yet"}
                           </p>
                         </div>
                       </div>
@@ -314,7 +220,7 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                     </div>
                     <div>
                       <p className="text-[9px] uppercase text-zinc-400 font-bold">Kitchen Staff</p>
-                      <p className="font-extrabold text-zinc-900 dark:text-white mt-0.5">{selectedOrder.assignedStaff?.kitchen || "Chef Anil"}</p>
+                      <p className="font-extrabold text-zinc-900 dark:text-white mt-0.5">{selectedOrder.assignedStaff?.chef || "Nobody assigned yet"}</p>
                     </div>
                   </div>
 
@@ -324,31 +230,12 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
                     </div>
                     <div>
                       <p className="text-[9px] uppercase text-zinc-400 font-bold">Delivery Rider</p>
-                      <p className="font-extrabold text-zinc-900 dark:text-white mt-0.5">{selectedOrder.assignedStaff?.rider || "Pending Allocation"}</p>
+                      <p className="font-extrabold text-zinc-900 dark:text-white mt-0.5">{selectedOrder.assignedStaff?.rider || "No rider yet"}</p>
                     </div>
                   </div>
                 </div>
               )}
 
-              {activeTab === "notes" && (
-                <div className="space-y-4">
-                  <div className="p-3 border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/10 rounded-2xl flex items-start gap-2.5">
-                    <Clock size={16} className="text-zinc-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-extrabold text-zinc-900 dark:text-white">Special Instructions</p>
-                      <p className="text-zinc-500 leading-relaxed mt-1">{selectedOrder.notes || "None"}</p>
-                    </div>
-                  </div>
-
-                  <div className="p-3 bg-[var(--primary)]/[0.04] border border-[var(--primary)]/20 rounded-2xl flex items-start gap-2.5 text-zinc-700 dark:text-zinc-300">
-                    <ShieldAlert size={16} className="text-[var(--primary)] shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-extrabold text-[var(--primary)]">Order issues log</p>
-                      <p className="text-zinc-450 dark:text-zinc-400 leading-relaxed mt-1">No active issues logged by delivery partner or outlet kitchen.</p>
-                    </div>
-                  </div>
-                </div>
-              )}
             </div>
 
             {/* Modal Footer */}
@@ -359,47 +246,11 @@ export default function LiveOrders({ orders, onRefresh, loading }) {
               >
                 Close View
               </button>
-              <button
-                onClick={() => {
-                  toast.success(`Broadcasting update alert for ${selectedOrder.id}...`)
-                  setSelectedOrder(null)
-                }}
-                className="flex-1 py-2 bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-white text-xs font-bold rounded-xl transition-all shadow-md shadow-[var(--primary)]/10 cursor-pointer"
-              >
-                Trigger Sync Alert
-              </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Tracker floating window */}
-      {trackingRider && (
-        <div className="fixed bottom-4 right-4 bg-zinc-950 border border-zinc-800 text-white rounded-2xl p-4 w-72 shadow-2xl z-50 animate-fade-up">
-          <div className="flex justify-between items-start mb-2">
-            <div>
-              <span className="text-[8px] font-black uppercase text-[var(--primary)] tracking-wider"> RIDER RADAR SYNCING</span>
-              <h4 className="font-black text-xs mt-0.5">{trackingRider.assignedStaff?.rider}</h4>
-            </div>
-            <button onClick={() => setTrackingRider(null)} className="text-zinc-400 hover:text-white">
-              <X size={14} />
-            </button>
-          </div>
-          <div className="space-y-2 text-[10px] font-semibold text-zinc-400">
-            <div className="flex gap-2 items-center">
-              <Clock size={12} className="text-zinc-500" />
-              <span>ETA: 12 mins to destination</span>
-            </div>
-            <div className="flex gap-2 items-center">
-              <MapPin size={12} className="text-zinc-500" />
-              <span>Last seen: Near Indore Bypass Road</span>
-            </div>
-            <div className="h-1 bg-zinc-800 rounded-full overflow-hidden mt-1">
-              <div className="h-full bg-[var(--primary)] w-2/3 rounded-full animate-pulse" />
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   )
 }

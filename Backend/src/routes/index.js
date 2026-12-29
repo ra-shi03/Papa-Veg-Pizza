@@ -55,7 +55,7 @@ import { storeProfileRouter } from '../modules/food/store/routes/storeProfile.ro
 import { getPublicStore, getPublicOffers, getDeliverySlots, getStoreStatus } from '../modules/food/store/controllers/storePublic.controller.js';
 import { storeDeliveryRouter, zonesRouter } from '../modules/food/store/routes/storeDelivery.routes.js';
 import { storePerformanceRouter, operatingHoursRouter, storeExtrasRouter, storePricingRouter, storeDetailsRouter } from '../modules/food/franchise/routes/storeOps.routes.js';
-import { listFranchiseOrders } from '../modules/food/store/controllers/storeOrders.controller.js';
+import { listFranchiseOrders, franchiseOrderInvoice } from '../modules/food/store/controllers/storeOrders.controller.js';
 import { resolveStoreForLocation, resolveTrainStore } from '../modules/food/orders/services/order-store.service.js';
 import { ValidationError } from '../core/auth/errors.js';
 import { trackOrderPublicController, getOrderHistoryPublicController, getOrderMethodsController, getFeeConfigController } from '../modules/food/orders/controllers/order.controller.js';
@@ -141,6 +141,7 @@ router.use('/v1', storePricingRouter);
 router.use('/v1', storeDetailsRouter);
 router.use('/v1/tasks', kitchenTaskRoutes);
 router.get('/v1/food/franchise/orders', authMiddleware, requireRoles('ADMIN'), listFranchiseOrders);
+router.get('/v1/food/franchise/orders/:orderId/invoice', authMiddleware, requireRoles('ADMIN'), franchiseOrderInvoice);
 
 // Public: which store serves a delivery location (nearest approved store, zone-aware)
 router.get('/v1/food/stores/resolve', async (req, res, next) => {

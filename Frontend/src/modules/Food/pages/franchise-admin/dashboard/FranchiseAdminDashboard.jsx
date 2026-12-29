@@ -5,6 +5,7 @@ import {
   Clock, CheckCircle, XCircle, Store, FileCheck, RotateCcw, AlertTriangle,
 } from "lucide-react"
 import { adminAPI } from "@food/api"
+import { loadDashboardBoxes } from "./dashboardBoxes"
 import { StatsPanel, StatSection, MetricCard } from "@food/components/StatCards"
 
 // Child Widget Components
@@ -47,14 +48,18 @@ export default function FranchiseAdminDashboard() {
   const [deliveryData, setDeliveryData] = useState(null)
   const [customerData, setCustomerData] = useState(null)
 
-  // Local state for interactive tables
-  const [reviewsList, setReviewsList] = useState(([]))
+  // What needs the franchise admin now, whatever date the header is on
+  const [boxes, setBoxes] = useState({ reviews: [], complaints: [], refunds: [], alerts: [] })
+  const [boxesLoading, setBoxesLoading] = useState(true)
+  const { reviews: reviewsList, complaints: complaintsList, refunds: refundsList, alerts: notificationsFeed } = boxes
 
-  const [complaintsList, setComplaintsList] = useState(([]))
+  const fetchBoxes = async () => {
+    setBoxesLoading(true)
+    setBoxes(await loadDashboardBoxes())
+    setBoxesLoading(false)
+  }
 
-  const [notificationsFeed, setNotificationsFeed] = useState(([]))
-
-  const [refundsList, setRefundsList] = useState(([]))
+  useEffect(() => { fetchBoxes() }, [])
 
   // The header's date filter, in the server's terms (?date=today|yesterday|week|month|custom&start=&end=).
   // "Last 30 Days" is the server's "month"; "This Month" is the 1st of this month to today.
@@ -172,19 +177,6 @@ export default function FranchiseAdminDashboard() {
     )
   }
 
-  // Quick Action Triggers
-  const handleAddNewStore = () => {
-    fetchMetrics()
-  }
-
-  const handleAddNewManager = () => {
-    fetchMetrics()
-  }
-
-  const handleAddNewBroadcastAlert = (newAlert) => {
-    setNotificationsFeed(prev => [newAlert, ...prev])
-  }
-
   const FA = "/franchise-admin"
   const money = (n) => `₹${Number(n || 0).toLocaleString("en-IN")}`
   const count = (n) => Number(n || 0).toLocaleString("en-IN")
@@ -292,15 +284,15 @@ export default function FranchiseAdminDashboard() {
         {/* Row 4: Customer Activity (6 cols) & Reviews (6 cols) */}
         <div className="lg:col-span-6">
           <CustomerActivity 
-            customerData={customerData} 
+            customerData={customerData && { ...customerData, avgRating: kpiData?.customerSatisfaction || 0 }} 
             loading={loading} 
           />
         </div>
         <div className="lg:col-span-6">
           <RecentReviews 
             reviews={getFilteredReviews()} 
-            onRefresh={fetchMetrics} 
-            loading={loading} 
+            onRefresh={fetchBoxes} 
+            loading={boxesLoading} 
           />
         </div>
 
@@ -308,15 +300,15 @@ export default function FranchiseAdminDashboard() {
         <div className="lg:col-span-6">
           <RefundRequests 
             refunds={getFilteredRefunds()} 
-            onRefresh={fetchMetrics} 
-            loading={loading} 
+            onRefresh={fetchBoxes} 
+            loading={boxesLoading} 
           />
         </div>
         <div className="lg:col-span-6">
           <RecentComplaints 
             complaints={getFilteredComplaints()} 
-            onRefresh={fetchMetrics} 
-            loading={loading} 
+            onRefresh={fetchBoxes} 
+            loading={boxesLoading} 
           />
         </div>
 
@@ -324,16 +316,12 @@ export default function FranchiseAdminDashboard() {
         <div className="lg:col-span-6">
           <NotificationFeed 
             notifications={getFilteredNotifications()} 
-            onRefresh={fetchMetrics} 
-            loading={loading} 
+            onRefresh={fetchBoxes} 
+            loading={boxesLoading} 
           />
         </div>
         <div className="lg:col-span-6">
-          <QuickActions 
-            onAddStore={handleAddNewStore} 
-            onAddManager={handleAddNewManager} 
-            onAddAlert={handleAddNewBroadcastAlert} 
-          />
+          <QuickActions />
         </div>
 
       </div>

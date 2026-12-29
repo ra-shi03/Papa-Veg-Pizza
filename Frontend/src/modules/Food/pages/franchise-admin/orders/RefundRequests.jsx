@@ -108,16 +108,6 @@ export default function RefundRequests() {
     toast.success("CSV report exported successfully.");
   };
 
-  // Export Excel Action (Simulated)
-  const handleExportExcel = () => {
-    toast.info("Generating Excel sheet...", {
-      description: "Processing formatting schema rules & multi-tab metadata columns.",
-    });
-    setTimeout(() => {
-      handleExportCSV();
-    }, 800);
-  };
-
   // Helper: Status Badges Colors
   const getStatusBadgeClass = (s) => {
     switch (s) {
@@ -201,13 +191,6 @@ export default function RefundRequests() {
           >
             <Download size={14} className="text-zinc-400" />
             <span>CSV</span>
-          </button>
-          <button
-            onClick={handleExportExcel}
-            className="px-3.5 py-2.5 bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-700 dark:text-zinc-350 font-bold rounded-xl transition-all active:scale-95 cursor-pointer flex items-center gap-1.5"
-          >
-            <Download size={14} className="text-zinc-400" />
-            <span>Excel</span>
           </button>
           <button
             onClick={refetch}

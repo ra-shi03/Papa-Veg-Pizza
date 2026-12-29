@@ -7,7 +7,7 @@ import { downloadInvoicePdf, openInvoiceWindow } from "../utils/orderDocs";
 
 // The order's tax invoice from the server (GET /food/store/orders/:id/invoice): the company's name and GSTIN from
 // Business Settings, the outlet, the lines and the GST exactly as charged. Preview, PDF download and print use it as is.
-export default function DownloadInvoiceModal({ visible, onClose, order }) {
+export default function DownloadInvoiceModal({ visible, onClose, order, fetchInvoice = storeOrdersApi.invoice }) {
   const [loading, setLoading] = useState(false);
   const [invoice, setInvoice] = useState(null);
 
@@ -16,7 +16,7 @@ export default function DownloadInvoiceModal({ visible, onClose, order }) {
 
   const load = async () => {
     if (invoice && invoice.orderRef === orderRef) return invoice.data;
-    const data = await storeOrdersApi.invoice(orderRef);
+    const data = await fetchInvoice(orderRef);
     setInvoice({ orderRef, data });
     if (data?.missing?.length) toast.warning(`Business Settings is missing the ${data.missing.join(" and ")}. Ask the super admin to fill it in.`);
     return data;

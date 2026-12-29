@@ -1,5 +1,5 @@
 import React from "react"
-import { Users, UserPlus, Heart, Award, ArrowUpRight } from "lucide-react"
+import { Users, UserPlus, Heart, Award, ArrowUpRight, Star } from "lucide-react"
 
 export default function CustomerActivity({ customerData, loading }) {
   const data = customerData || {
@@ -13,7 +13,7 @@ export default function CustomerActivity({ customerData, loading }) {
     { label: "New Registrations", value: data.newCustomers, sub: "New accounts today", icon: UserPlus, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
     { label: "Repeat Customers", value: data.repeatCustomers, sub: "Loyal buyers (re-ordered)", icon: Heart, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
     { label: "Loyalty Members", value: data.loyaltyMembers, sub: "Members on PVP rewards club", icon: Award, color: "text-[var(--primary)] bg-[var(--primary)]/10" },
-    { label: "Average Retention", value: "76%", sub: "Higher than central avg (72%)", icon: Users, color: "text-[var(--primary)] bg-[var(--primary)]/10" }
+    { label: "Average Rating", value: data.avgRating ? `${data.avgRating} / 5` : "-", sub: "Store ratings, last 30 days", icon: Star, color: "text-[var(--primary)] bg-[var(--primary)]/10" }
   ]
 
   if (loading) {

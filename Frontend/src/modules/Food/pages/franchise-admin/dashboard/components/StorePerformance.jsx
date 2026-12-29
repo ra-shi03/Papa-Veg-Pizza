@@ -1,7 +1,7 @@
 import React from "react"
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell } from "recharts"
 import { BarChart3, Star, CheckCircle2, ChevronRight } from "lucide-react"
-import { toast } from "sonner"
+import { useNavigate } from "react-router-dom"
 
 export default function StorePerformance({ stores, loading }) {
   const topStores = stores?.slice(0, 10) || []
@@ -13,9 +13,7 @@ export default function StorePerformance({ stores, loading }) {
     revenue: store.revenue / 1000 // Display in thousands
   }))
 
-  const handleViewStore = (storeName) => {
-    toast.success(`Opening detailed performance analytics page for ${storeName}`)
-  }
+  const navigate = useNavigate()
 
   if (loading) {
     return (
@@ -88,7 +86,8 @@ export default function StorePerformance({ stores, loading }) {
                 <p className="text-[8px] font-bold text-zinc-405 dark:text-zinc-500 mt-0.5">{store.orders} Orders</p>
               </div>
               <button
-                onClick={() => handleViewStore(store.name)}
+                onClick={() => navigate("/franchise-admin/store-performance")}
+                title="Open Store Performance"
                 className="p-1 text-zinc-400 hover:text-[var(--primary)] hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-all cursor-pointer"
               >
                 <ChevronRight size={14} />

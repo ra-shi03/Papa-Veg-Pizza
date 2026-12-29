@@ -1,5 +1,5 @@
 import React from "react";
-import { X, MessageSquare, Star, Smile, Meh, Frown, ThumbsUp, ShieldAlert, Award } from "lucide-react";
+import { X, MessageSquare, Star, Smile, Meh, Frown, ThumbsUp, ShieldAlert } from "lucide-react";
 import { format } from "date-fns";
 import { useOrderReview, useOrderDetails } from "../ordersQuery";
 
@@ -140,94 +140,15 @@ export default function CustomerFeedbackModal({ isOpen, onClose, orderId }) {
                 </div>
               </div>
 
-              {/* Satisfaction Metrics */}
-              <div className="space-y-3">
-                <h5 className="text-[10px] font-black uppercase text-zinc-400 tracking-wider">Operations Satisfaction Breakdown</h5>
-                
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Food Quality */}
-                  <div className="p-3 border border-zinc-100 dark:border-zinc-850 rounded-xl bg-zinc-50/20 dark:bg-zinc-900/10">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Food Quality</span>
-                      <span className="text-xs font-black text-amber-500">{review.metrics?.foodQuality || review.rating} / 5</span>
-                    </div>
-                    <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
-                      <div 
-                        className="bg-amber-450 h-full rounded-full" 
-                        style={{ width: `${((review.metrics?.foodQuality || review.rating) / 5) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Packaging */}
-                  <div className="p-3 border border-zinc-100 dark:border-zinc-850 rounded-xl bg-zinc-50/20 dark:bg-zinc-900/10">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Packaging Quality</span>
-                      <span className="text-xs font-black text-amber-500">{review.metrics?.packaging || review.rating} / 5</span>
-                    </div>
-                    <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
-                      <div 
-                        className="bg-amber-450 h-full rounded-full" 
-                        style={{ width: `${((review.metrics?.packaging || review.rating) / 5) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Delivery Experience */}
-                  <div className="p-3 border border-zinc-100 dark:border-zinc-850 rounded-xl bg-zinc-50/20 dark:bg-zinc-900/10">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Delivery Speed & Manners</span>
-                      <span className="text-xs font-black text-amber-500">{review.metrics?.deliveryExperience || review.rating} / 5</span>
-                    </div>
-                    <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
-                      <div 
-                        className="bg-amber-450 h-full rounded-full" 
-                        style={{ width: `${((review.metrics?.deliveryExperience || review.rating) / 5) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Overall Satisfaction */}
-                  <div className="p-3 border border-zinc-100 dark:border-zinc-850 rounded-xl bg-zinc-50/20 dark:bg-zinc-900/10">
-                    <div className="flex justify-between items-center mb-2">
-                      <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">Overall Satisfaction</span>
-                      <span className="text-xs font-black text-amber-500">{review.metrics?.overallSatisfaction || review.rating} / 5</span>
-                    </div>
-                    <div className="w-full bg-zinc-100 dark:bg-zinc-800 h-2 rounded-full overflow-hidden">
-                      <div 
-                        className="bg-amber-450 h-full rounded-full" 
-                        style={{ width: `${((review.metrics?.overallSatisfaction || review.rating) / 5) * 100}%` }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Note */}
-              <div className="p-3 bg-blue-50/20 dark:bg-blue-950/10 border border-blue-100/50 dark:border-blue-900/20 rounded-xl flex items-start gap-2">
-                <Award size={16} className="text-blue-500 shrink-0 mt-0.5" />
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-450 font-medium leading-normal">
-                  Admins can use customer sentiment triggers to launch instant discount campaigns or automatically prompt support responses for low-rated orders.
-                </p>
-              </div>
+              {review.riderRating && (
+                <p className="text-xs font-bold text-zinc-600 dark:text-zinc-400">Delivery partner rating: {review.riderRating} / 5</p>
+              )}
             </>
           )}
         </div>
 
         {/* Footer */}
         <footer className="p-4 border-t border-zinc-100 dark:border-zinc-850 flex justify-end shrink-0 gap-2">
-          {review?.rating <= 3 && (
-            <button
-              onClick={() => {
-                onClose();
-                // Simple feedback trigger demo
-                alert(`Direct ticket initiated to support agent regarding Order ${order?.orderNumber}.`);
-              }}
-              className="px-4 py-2 bg-zinc-105 border border-zinc-200 dark:border-zinc-800 dark:bg-zinc-900 hover:bg-zinc-150 text-zinc-750 dark:text-zinc-200 rounded-xl text-xs font-bold transition-colors active:scale-95"
-            >
-              Raise Support Ticket
-            </button>
-          )}
           <button
             onClick={onClose}
             className="px-5 py-2 bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-850 dark:hover:bg-zinc-700 text-white rounded-xl text-xs font-bold shadow-sm transition-colors active:scale-95"

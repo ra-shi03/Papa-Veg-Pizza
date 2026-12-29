@@ -2,8 +2,8 @@ import React, { useState, useEffect, useRef } from "react";
 import { 
   ShoppingCart, ShieldAlert, Clock, RefreshCw, 
   Download, Search, Filter, MoreVertical, Eye, 
-  Edit3, UserCheck, Printer, AlertTriangle, Phone, 
-  Trash2, Play, Volume2, Store, Users, IndianRupee, Truck 
+  Printer, AlertTriangle, Phone, 
+  Play, Volume2, Store, Users, IndianRupee, Truck 
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDistanceToNow, isAfter, isBefore } from "date-fns";
@@ -16,10 +16,7 @@ import {
 
 // Modals
 import ViewOrderDrawer from "./components/ViewOrderDrawer";
-import UpdateStatusModal from "./components/UpdateStatusModal";
-import AssignRiderModal from "./components/AssignRiderModal";
-import CancelOrderModal from "./components/CancelOrderModal";
-import PrintInvoiceModal from "./components/PrintInvoiceModal";
+import OrderInvoiceModal from "./components/OrderInvoiceModal";
 import ContactCustomerModal from "./components/ContactCustomerModal";
 
 export default function LiveOrders() {
@@ -171,8 +168,9 @@ export default function LiveOrders() {
   const totalPacked = orders.filter(o => o.orderStatus === "Packed").length;
   const totalOutForDelivery = orders.filter(o => o.orderStatus === "Out For Delivery").length;
   
-  // Avg Prep Time: fixed at 25 mins as required by specs
-  const avgPrepTime = "25 mins";
+  // From the store accepting an order to it being ready
+  const prepTimes = orders.filter(o => o.acceptedAt && o.readyAt).map(o => (new Date(o.readyAt) - new Date(o.acceptedAt)) / 60000);
+  const avgPrepTime = prepTimes.length ? `${Math.round(prepTimes.reduce((a, b) => a + b, 0) / prepTimes.length)} mins` : "-";
 
   // Delayed Orders: estimatedDeliveryTime passed and order is active (not delivered/cancelled)
   const totalDelayed = orders.filter(o => {
@@ -235,7 +233,7 @@ export default function LiveOrders() {
             </span>
           </div>
           <p className="text-zinc-500 dark:text-zinc-400 text-xs font-semibold mt-0.5">
-            Monitor, assign riders, and update active store kitchen pipelines.
+            Watch every order in your stores. The store accepts it, puts staff on it and assigns the rider.
           </p>
         </div>
 
@@ -620,20 +618,7 @@ export default function LiveOrders() {
                               <Eye size={12} className="text-zinc-400" />
                               View Order
                             </button>
-                            <button
-                              onClick={() => handleAction("status", order)}
-                              className="w-full text-left px-3 py-1.5 text-[10px] font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-55 dark:hover:bg-zinc-900 flex items-center gap-1.5"
-                            >
-                              <Edit3 size={12} className="text-zinc-400" />
-                              Update Status
-                            </button>
-                            <button
-                              onClick={() => handleAction("rider", order)}
-                              className="w-full text-left px-3 py-1.5 text-[10px] font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-55 dark:hover:bg-zinc-900 flex items-center gap-1.5"
-                            >
-                              <UserCheck size={12} className="text-zinc-400" />
-                              Assign Rider
-                            </button>
+                            {order.orderStatus !== "Cancelled" && (
                             <button
                               onClick={() => handleAction("print", order)}
                               className="w-full text-left px-3 py-1.5 text-[10px] font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-55 dark:hover:bg-zinc-900 flex items-center gap-1.5"
@@ -641,20 +626,13 @@ export default function LiveOrders() {
                               <Printer size={12} className="text-zinc-400" />
                               Print Invoice
                             </button>
+                            )}
                             <button
                               onClick={() => handleAction("contact", order)}
                               className="w-full text-left px-3 py-1.5 text-[10px] font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-55 dark:hover:bg-zinc-900 flex items-center gap-1.5"
                             >
                               <Phone size={12} className="text-zinc-400" />
                               Contact Customer
-                            </button>
-                            <div className="border-t border-zinc-100 dark:border-zinc-900 my-1" />
-                            <button
-                              onClick={() => handleAction("cancel", order)}
-                              className="w-full text-left px-3 py-1.5 text-[10px] font-bold text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/15 flex items-center gap-1.5"
-                            >
-                              <Trash2 size={12} className="text-rose-500" />
-                              Cancel Order
                             </button>
                           </div>
                         )}
@@ -725,29 +703,8 @@ export default function LiveOrders() {
         order={selectedOrder}
       />
 
-      {/* 2. Update Status Modal */}
-      <UpdateStatusModal
-        isOpen={activeModal === "status"}
-        onClose={() => { setActiveModal(null); setSelectedOrder(null); }}
-        order={selectedOrder}
-      />
-
-      {/* 3. Assign Rider Modal */}
-      <AssignRiderModal
-        isOpen={activeModal === "rider"}
-        onClose={() => { setActiveModal(null); setSelectedOrder(null); }}
-        order={selectedOrder}
-      />
-
-      {/* 4. Cancel Order Modal */}
-      <CancelOrderModal
-        isOpen={activeModal === "cancel"}
-        onClose={() => { setActiveModal(null); setSelectedOrder(null); }}
-        order={selectedOrder}
-      />
-
       {/* 5. Print Invoice Modal */}
-      <PrintInvoiceModal
+      <OrderInvoiceModal
         isOpen={activeModal === "print"}
         onClose={() => { setActiveModal(null); setSelectedOrder(null); }}
         order={selectedOrder}

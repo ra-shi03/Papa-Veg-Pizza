@@ -2,24 +2,16 @@ import { useState, useEffect, useCallback } from "react";
 import { toast } from "sonner";
 import { adminClient } from "@/services/api/axios";
 
-const emptyStores = [];
-const deliveryPartners = [];
-const reorderAnalytics = {};
-const cancelledAnalytics = { cancelledTodayCount: 0, customerCancellationsCount: 0, storeCancellationsCount: 0, refundPendingCount: 0, totalOrdersCount: 0, cancelledOrdersCount: 0, mostCommonReason: "", refundAmountThisMonth: 0, cancelledRevenue: 0, averageRefundTime: "", highestCancellationStore: "", highestCancellationStorePercentage: "" };
-const emptyCancellationTrend = [];
-const emptyCancellationReasons = [];
-const emptyStoreCancellations = [];
-const emptyRefundStatusDistribution = [];
-const refundTransactions = [];
-const refundAnalytics = { refundAmountToday: 0, refundAmountThisMonth: 0, highestRefundStore: "", averageRefundValue: 0, refundSuccessRate: "" };
-const emptyRefundTrend = [];
-const emptyStoreRefundChart = [];
+import { breakdown, dailySeries, shareByStore } from "./orderStats";
 
-// A franchise admin watches orders; the store changes them (accept, kitchen, rider, cancel). There is no franchise
-// endpoint for these, so outside standalone mode the actions refuse instead of changing a local copy.
-const READ_ONLY = "Orders are updated by the store. A franchise admin can view them but not change them.";
+// Customers have no photo: a picture of their first letter
+const avatarOf = (name) => {
+  const letter = (String(name || "C").match(/[\p{L}\p{N}]/u)?.[0] || "C").toUpperCase();
+  return `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="#e4e4e7"/><text x="20" y="26" font-family="sans-serif" font-size="17" font-weight="700" text-anchor="middle" fill="#52525b">${letter}</text></svg>`)}`;
+};
 
-// Orders come from the backend (read-only for the franchise admin); refunds / issues below are still local.
+// A franchise admin watches orders; the store changes them (accept, staff, rider, cancel). Every chart and figure below
+// is worked out from the franchise's latest 200 orders and its refund requests; nothing is made up.
 let dbOrders = [];
 // Wallet refunds the store managers of this franchise asked for (GET /food/franchise/refunds). Approving credits the
 // customer's wallet at once; there is no later "process" step.
@@ -28,7 +20,7 @@ const REFUND_UI_STATUS = { pending: "Pending", processing: "Pending", processed:
 const mapRefundRequest = (r) => ({
   requestId: r.id,
   orderNumber: r.orderNumber,
-  customer: { name: r.customerName || "Customer", phone: "" },
+  customer: { name: r.customerName || "Customer", phone: "", avatar: avatarOf(r.customerName) },
   store: { storeId: r.storeId || "", storeName: r.storeName || "", name: r.storeName || "" },
   refundAmount: Number(r.amount) || 0,
   refundStatus: REFUND_UI_STATUS[r.status] || r.status,
@@ -56,8 +48,6 @@ export const syncRefundRequests = async () => {
     toast.error(err?.response?.data?.message || "Could not load the refund requests");
   }
 };
-let dbRefundTransactions = [...refundTransactions];
-
 // Simple Pub/Sub for Query Invalidation
 const listeners = new Set();
 const notifyListeners = () => {
@@ -82,16 +72,27 @@ const toFranchiseOrder = (o) => {
   const addr = o.deliveryAddress || {};
   const staffNames = Object.values(o.assignedStaff || {}).filter(Boolean).map((p) => p.name);
   const online = o.paymentMethod !== "COD";
+  const cancelled = status === "Cancelled";
+  const cancelledAt = [...(o.timeline || [])].reverse().find((t) => String(t.status).startsWith("cancelled"))?.timestamp || o.createdAt;
+  const role = o.orderStatus === "cancelled_by_user" ? "CUSTOMER" : o.orderStatus === "cancelled_by_admin" ? "SYSTEM" : "STORE";
+  const refundRequired = online && o.paymentStatus !== "pending";
+  const review = o.feedback?.store;
   return {
     id: o._id,
     orderNumber: o.orderNumber,
+    customerId: o.customerId || "",
+    acceptedAt: o.acceptedAt || null,
+    readyAt: o.readyAt || null,
+    deliveredAt: o.deliveredAt || null,
+    deliveryMinutes: o.totalDuration ?? null,   // from the customer placing it to it being delivered
+    rating: review ? { rating: review.rating, review: review.comment, createdAt: review.ratedAt, riderRating: o.feedback?.deliveryPartner?.rating || null } : null,
     // the staff who worked the order (named on the order details)
     staff: o.assignedStaffList || [],
     customer: {
       name: o.customer?.name || "Customer",
       phone: o.customer?.phone || "",
       email: o.customer?.email || "",
-      avatar: "",
+      avatar: avatarOf(o.customer?.name),
       address: [addr.houseNumber, addr.landmark, addr.city, addr.pincode].filter(Boolean).join(", "),
       coords: null,
     },
@@ -127,16 +128,16 @@ const toFranchiseOrder = (o) => {
     timeline: (o.timeline || []).map((t) => ({ status: t.status, updatedBy: t.note || "System", timestamp: t.timestamp })),
     remarks: o.kitchenNote || "",
     kitchen: { supervisor: o.kitchenSupervisor?.name || "", staff: staffNames, stage: o.kitchenStage },
-    ...(status === "Cancelled" ? {
+    ...(cancelled ? {
       cancellation: {
-        cancelledBy: o.orderStatus === "cancelled_by_user" ? "Customer" : "Store",
-        role: o.orderStatus === "cancelled_by_user" ? "CUSTOMER" : "STORE",
-        reason: o.cancelReason || "Cancelled",
+        cancelledBy: role === "CUSTOMER" ? "Customer" : role === "SYSTEM" ? "Admin" : "Store",
+        role,
+        reason: o.cancelReason || "No reason given",
         remarks: "",
-        refundRequired: online && o.paymentStatus !== "pending",
-        refundAmount: online ? o.grandTotal : 0,
-        refundStatus: o.refundStatus === "processed" ? "Completed" : "Pending",
-        createdAt: o.createdAt,
+        refundRequired,
+        refundAmount: refundRequired ? o.refundAmount || o.grandTotal : 0,
+        refundStatus: !refundRequired ? "None" : o.refundStatus === "processed" ? "Completed" : o.refundStatus === "failed" ? "Failed" : "Pending",
+        createdAt: cancelledAt,
       },
     } : {}),
   };
@@ -297,90 +298,21 @@ export function useStores() {
   return { data, isLoading };
 }
 
-// Hook for fetching delivery partners
-export function useDeliveryPartners(availableOnly = false) {
+// The riders who appear on the loaded orders (for the rider filter)
+export function useDeliveryPartners() {
   const [data, setData] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      let riders = [...deliveryPartners];
-      if (availableOnly) {
-        riders = riders.filter((r) => r.available);
-      }
-      setData(riders);
-      setIsLoading(false);
-    }, 200);
-    return () => clearTimeout(timer);
-  }, [availableOnly]);
+    const update = () => {
+      const seen = new Map();
+      dbOrders.forEach((o) => o.deliveryPartner && seen.set(o.deliveryPartner.riderId, o.deliveryPartner));
+      setData([...seen.values()]);
+    };
+    update();
+    return subscribe(update);
+  }, []);
 
-  return { data, isLoading };
-}
-
-// Mutation: Update Order Status
-export function useUpdateOrderStatus() {
-  const [isLoading, setIsLoading] = useState(false);
-
-  const mutateAsync = async ({ orderId, status, remarks, updatedBy = "Franchise Admin" }) => {
-    throw new Error(READ_ONLY);
-    
-  };
-
-  const mutate = (variables, options = {}) => {
-    mutateAsync(variables)
-      .then((data) => {
-        if (options.onSuccess) options.onSuccess(data);
-      })
-      .catch((err) => {
-        if (options.onError) options.onError(err);
-      });
-  };
-
-  return { mutate, mutateAsync, isLoading };
-}
-
-// Mutation: Assign Rider
-export function useAssignRider() {
-  const [isLoading, setIsLoading] = useState(false);
-
-  const mutateAsync = async ({ orderId, riderId, estimatedPickupTime, notes }) => {
-    throw new Error(READ_ONLY);
-    
-  };
-
-  const mutate = (variables, options = {}) => {
-    mutateAsync(variables)
-      .then((data) => {
-        if (options.onSuccess) options.onSuccess(data);
-      })
-      .catch((err) => {
-        if (options.onError) options.onError(err);
-      });
-  };
-
-  return { mutate, mutateAsync, isLoading };
-}
-
-// Mutation: Cancel Order
-export function useCancelOrder() {
-  const [isLoading, setIsLoading] = useState(false);
-
-  const mutateAsync = async ({ orderId, reason, remarks, notifyCustomer }) => {
-    throw new Error(READ_ONLY);
-    
-  };
-
-  const mutate = (variables, options = {}) => {
-    mutateAsync(variables)
-      .then((data) => {
-        if (options.onSuccess) options.onSuccess(data);
-      })
-      .catch((err) => {
-        if (options.onError) options.onError(err);
-      });
-  };
-
-  return { mutate, mutateAsync, isLoading };
+  return { data, isLoading: false };
 }
 
 
@@ -469,69 +401,6 @@ export function useOrderReview(orderId) {
     const timer = setTimeout(() => {
       const order = dbOrders.find((o) => o.id === orderId);
       setData(order?.rating || null);
-      setIsLoading(false);
-    }, 200);
-
-    return () => clearTimeout(timer);
-  }, [orderId]);
-
-  return { data, isLoading };
-}
-
-export function useInvoice(orderId) {
-  const [data, setData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    if (!orderId) {
-      setData(null);
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-    const timer = setTimeout(() => {
-      const order = dbOrders.find((o) => o.id === orderId);
-      setData(order || null);
-      setIsLoading(false);
-    }, 200);
-
-    return () => clearTimeout(timer);
-  }, [orderId]);
-
-  return { data, isLoading };
-}
-
-export function useReorderAnalytics(orderId) {
-  const [data, setData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    if (!orderId) {
-      setData(null);
-      setIsLoading(false);
-      return;
-    }
-    setIsLoading(true);
-    const timer = setTimeout(() => {
-      const analytics = reorderAnalytics[orderId] || {
-        lifetimeOrders: 4,
-        previousOrderCount: 3,
-        avgSpend: 320,
-        repeatFrequency: "Once every 10 days",
-        favoriteCategory: "Margherita Crusts",
-        recommendedUpsell: [
-          { productName: "Cheesy Garlic Bread", price: 150, image: "https://images.unsplash.com/photo-1573145959986-a142c6e68ea8?w=100" }
-        ],
-        mostOrderedProducts: [
-          { name: "Double Cheese Margherita Pizza", count: 3, spend: 1197 }
-        ],
-        chartData: [
-          { month: "Apr", orders: 1 },
-          { month: "May", orders: 2 },
-          { month: "Jun", orders: 1 }
-        ]
-      };
-      setData(analytics);
       setIsLoading(false);
     }, 200);
 
@@ -686,62 +555,45 @@ export function useRefundData() {
   return { data, isLoading };
 }
 
-// Hook for cancellation analytics and chart data
+// Cancellation cards and charts, worked out from the loaded orders and kept up to date as they refresh
+const cancellationStats = () => {
+  const cancelled = dbOrders.filter((o) => o.orderStatus === "Cancelled");
+  const now = new Date();
+  const sameMonth = (v) => new Date(v).getMonth() === now.getMonth() && new Date(v).getFullYear() === now.getFullYear();
+  const refunded = cancelled.filter((o) => o.cancellation.refundStatus === "Completed");
+  const reasons = breakdown(cancelled.map((o) => o.cancellation.reason));
+  const byStore = shareByStore(dbOrders, (o) => o.orderStatus === "Cancelled");
+  const statuses = breakdown(cancelled.filter((o) => o.cancellation.refundRequired).map((o) => o.cancellation.refundStatus));
+  return {
+    kpis: {
+      cancelledToday: cancelled.filter((o) => new Date(o.cancellation.createdAt).toDateString() === now.toDateString()).length,
+      customerCancellations: cancelled.filter((o) => o.cancellation.role === "CUSTOMER").length,
+      storeCancellations: cancelled.filter((o) => o.cancellation.role === "STORE").length,
+      refundPending: cancelled.filter((o) => o.cancellation.refundStatus === "Pending").length,
+      cancellationPercentage: `${dbOrders.length ? ((cancelled.length / dbOrders.length) * 100).toFixed(1) : "0.0"}%`,
+      mostCommonReason: reasons[0]?.name || "None",
+      refundAmountThisMonth: refunded.filter((o) => sameMonth(o.cancellation.createdAt)).reduce((s, o) => s + o.cancellation.refundAmount, 0),
+      cancelledRevenue: cancelled.reduce((s, o) => s + o.pricing.total, 0),
+      highestCancellationStore: byStore[0]?.percentage ? byStore[0].name : "None",
+      highestCancellationStorePercentage: `${byStore[0]?.percentage || 0}%`,
+    },
+    cancellationTrend: dailySeries(cancelled, (o) => o.cancellation.createdAt, "cancelledOrders"),
+    cancellationReasons: reasons,
+    storeCancellations: byStore,
+    refundStatusDistribution: statuses,
+  };
+};
+
 export function useCancellationAnalytics() {
   const [data, setData] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      // Aggregate dynamically from dbOrders
-      const cancelled = dbOrders.filter((o) => o.orderStatus === "Cancelled");
-      const customerCancellations = cancelled.filter((o) => o.cancellation?.role === "CUSTOMER" && o.cancellation?.reason !== "Payment Failure");
-      const storeCancellations = cancelled.filter((o) => o.cancellation?.role === "STORE");
-      const refundPending = cancelled.filter((o) => o.cancellation?.refundStatus === "Pending");
-      
-      const totalCount = dbOrders.length;
-      const cancelledCount = cancelled.length;
-      const cancellationRate = totalCount > 0 ? ((cancelledCount / totalCount) * 100).toFixed(1) : "0.0";
-
-      // Sum of refunds processed
-      const refundAmountThisMonth = cancelled
-        .filter(o => o.cancellation?.refundStatus === "Completed")
-        .reduce((sum, o) => sum + (o.cancellation?.refundAmount || 0), 0);
-
-      // Total revenue lost
-      const cancelledRevenue = cancelled.reduce((sum, o) => sum + o.pricing.total, 0);
-
-      setData({
-        kpis: {
-          cancelledToday: cancelled.filter(o => {
-            const orderDate = new Date(o.placedAt);
-            const diffTime = Math.abs(new Date() - orderDate);
-            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-            return diffDays <= 1;
-          }).length,
-          customerCancellations: customerCancellations.length,
-          storeCancellations: storeCancellations.length,
-          refundPending: refundPending.length,
-          cancellationPercentage: `${cancellationRate}%`,
-          mostCommonReason: cancelledAnalytics.mostCommonReason,
-          refundAmountThisMonth,
-          cancelledRevenue,
-          averageRefundTime: cancelledAnalytics.averageRefundTime,
-          highestCancellationStore: cancelledAnalytics.highestCancellationStore,
-          highestCancellationStorePercentage: cancelledAnalytics.highestCancellationStorePercentage
-        },
-        cancellationTrend: emptyCancellationTrend,
-        cancellationReasons: emptyCancellationReasons,
-        storeCancellations: emptyStoreCancellations,
-        refundStatusDistribution: emptyRefundStatusDistribution
-      });
-      setIsLoading(false);
-    }, 300);
-
-    return () => clearTimeout(timer);
+    const update = () => setData(cancellationStats());
+    update();
+    return subscribe(update);
   }, []);
 
-  return { data, isLoading };
+  return { data, isLoading: !data };
 }
 
 // Mutation: Initiate Refund
@@ -918,12 +770,13 @@ export function useRefundAnalytics() {
         avgResolutionDays = Number(avgDays.toFixed(1));
       }
 
-      // Add other properties
       const todayStart = new Date();
       todayStart.setHours(0, 0, 0, 0);
-      const refundToday = dbRefundRequests
-        .filter((r) => r.refundStatus === "Processed" && new Date(r.processedAt) >= todayStart)
-        .reduce((sum, r) => sum + r.refundAmount, 0);
+      const monthStart = new Date(todayStart.getFullYear(), todayStart.getMonth(), 1);
+      const paid = dbRefundRequests.filter((r) => r.refundStatus === "Processed");
+      const paidSince = (from) => paid.filter((r) => new Date(r.processedAt) >= from).reduce((s, r) => s + r.refundAmount, 0);
+      const rejected = dbRefundRequests.filter((r) => r.refundStatus === "Rejected").length;
+      const byStore = breakdown(paid.map((r) => r.store.name));
 
       setData({
         pendingCount: pending,
@@ -931,11 +784,12 @@ export function useRefundAnalytics() {
         processedCount: processed,
         totalRefundAmount: refundAmountVal,
         avgResolutionTime: `${avgResolutionDays} Days`,
-        refundAmountToday: refundToday || 0,
-        refundAmountThisMonth: refundAnalytics.refundAmountThisMonth,
-        highestRefundStore: refundAnalytics.highestRefundStore,
-        averageRefundValue: refundAnalytics.averageRefundValue,
-        refundSuccessRate: refundAnalytics.refundSuccessRate,
+        refundAmountToday: paidSince(todayStart),
+        refundAmountThisMonth: paidSince(monthStart),
+        highestRefundStore: byStore[0]?.name || "",
+        averageRefundValue: paid.length ? paid.reduce((s, r) => s + r.refundAmount, 0) / paid.length : 0,
+        // of the requests decided so far, how many were paid
+        refundSuccessRate: paid.length + rejected ? `${Math.round((paid.length / (paid.length + rejected)) * 100)}%` : "-",
       });
       setIsLoading(false);
     }, 200);
@@ -959,51 +813,15 @@ export function useRefundChartData() {
   const fetchChartData = useCallback(() => {
     setIsLoading(true);
     const timer = setTimeout(() => {
-      // Build dynamic status distribution counts
-      const pending = dbRefundRequests.filter((r) => r.refundStatus === "Pending").length;
-      const approved = dbRefundRequests.filter((r) => r.refundStatus === "Approved").length;
-      const rejected = dbRefundRequests.filter((r) => r.refundStatus === "Rejected").length;
-      const processed = dbRefundRequests.filter((r) => r.refundStatus === "Processed").length;
-
-      const dynamicStatusDist = [
-        { name: "Pending", value: pending, fill: "#f97316" },
-        { name: "Approved", value: approved, fill: "#3b82f6" },
-        { name: "Rejected", value: rejected, fill: "#ef4444" },
-        { name: "Processed", value: processed, fill: "#10b981" },
-      ];
-
-      // Build dynamic reasons counts
-      const reasonCounts = {
-        "Food Quality": 0,
-        "Wrong Order": 0,
-        "Late Delivery": 0,
-        "Damaged Packaging": 0,
-        "Missing Items": 0,
-        "Other": 0,
-      };
-
-      dbRefundRequests.forEach((r) => {
-        if (reasonCounts[r.reason] !== undefined) {
-          reasonCounts[r.reason]++;
-        } else {
-          reasonCounts["Other"]++;
-        }
-      });
-
-      const dynamicReasonsDist = Object.keys(reasonCounts).map((key, index) => {
-        const colors = ["#f97316", "#3b82f6", "#eab308", "#a855f7", "#ef4444", "#6b7280"];
-        return {
-          name: key,
-          value: reasonCounts[key],
-          fill: colors[index % colors.length],
-        };
-      });
+      const colors = { Pending: "#f97316", Processed: "#10b981", Rejected: "#ef4444", Failed: "#6b7280" };
+      const paid = dbRefundRequests.filter((r) => r.refundStatus === "Processed");
+      const paidOrders = new Set(paid.map((r) => r.orderNumber));
 
       setData({
-        refundTrend: emptyRefundTrend,
-        refundStatusDistribution: dynamicStatusDist,
-        refundReasonsDistribution: dynamicReasonsDist,
-        storeRefundChart: emptyStoreRefundChart,
+        refundTrend: dailySeries(paid, (r) => r.processedAt, "refundAmount", (r) => r.refundAmount),
+        refundStatusDistribution: breakdown(dbRefundRequests.map((r) => r.refundStatus)).map((e) => ({ ...e, fill: colors[e.name] || e.fill })),
+        refundReasonsDistribution: breakdown(dbRefundRequests.map((r) => r.reason || "No reason given")),
+        storeRefundChart: shareByStore(dbOrders, (o) => paidOrders.has(o.orderNumber)),
       });
       setIsLoading(false);
     }, 200);

@@ -1,9 +1,8 @@
 import React, { useState } from "react"
-import { X, Download, FileSpreadsheet, FileText, CheckCircle } from "lucide-react"
+import { X, Download, CheckCircle } from "lucide-react"
 import { adminAPI } from "@food/api"
 
 export default function ExportScheduleModal({ isOpen, onClose }) {
-  const [format, setFormat] = useState("excel")
   const [dateRange, setDateRange] = useState("all")
   const [customStart, setCustomStart] = useState("")
   const [customEnd, setCustomEnd] = useState("")
@@ -22,7 +21,7 @@ export default function ExportScheduleModal({ isOpen, onClose }) {
 
     try {
       const params = {
-        format,
+        format: "csv",
         dateRange,
         startDate: dateRange === "custom" ? customStart : undefined,
         endDate: dateRange === "custom" ? customEnd : undefined
@@ -67,7 +66,7 @@ export default function ExportScheduleModal({ isOpen, onClose }) {
 
         <h3 className="text-lg font-bold text-slate-900 dark:text-white mb-1">Export Schedule Report</h3>
         <p className="text-xs text-slate-500 dark:text-slate-455 mb-6">
-          Download store timing and weekly schedules compilation
+          Saves a CSV file you can open in Excel
         </p>
 
         {error && (
@@ -84,45 +83,6 @@ export default function ExportScheduleModal({ isOpen, onClose }) {
         )}
 
         <form onSubmit={handleExport} className="space-y-5">
-          {/* Format selection */}
-          <div>
-            <label className="block text-[10px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-wider mb-3">
-              Export Format
-            </label>
-            <div className="grid grid-cols-3 gap-3">
-              {[
-                { id: "excel", label: "Excel", desc: ".xlsx", icon: FileSpreadsheet, color: "text-emerald-600 border-emerald-200 bg-emerald-50/20" },
-                { id: "csv", label: "CSV", desc: ".csv", icon: FileText, color: "text-blue-600 border-blue-200 bg-blue-50/20" },
-                { id: "pdf", label: "PDF", desc: ".pdf", icon: FileText, color: "text-rose-600 border-rose-200 bg-rose-50/20" }
-              ].map((item) => {
-                const isSelected = format === item.id
-                const Icon = item.icon
-                return (
-                  <label
-                    key={item.id}
-                    className={`flex flex-col items-center justify-center p-3.5 rounded-xl border text-center cursor-pointer transition-all ${
-                      isSelected
-                        ? `${item.color} border-2 ring-1 ring-primary/10 shadow-sm`
-                        : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-900 text-slate-600 dark:text-slate-400"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name="exportFormat"
-                      value={item.id}
-                      checked={isSelected}
-                      onChange={() => setFormat(item.id)}
-                      className="sr-only"
-                    />
-                    <Icon className="w-5 h-5 mb-1" />
-                    <span className="text-xs font-bold">{item.label}</span>
-                    <span className="text-[9px] text-slate-400 dark:text-slate-500 mt-0.5">{item.desc}</span>
-                  </label>
-                )
-              })}
-            </div>
-          </div>
-
           {/* Date range filter */}
           <div>
             <label className="block text-[10px] font-bold text-slate-455 dark:text-slate-500 uppercase tracking-wider mb-2">

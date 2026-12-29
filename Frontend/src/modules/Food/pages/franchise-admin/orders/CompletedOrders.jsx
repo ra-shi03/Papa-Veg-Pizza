@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { 
   CheckCircle2, TrendingUp, Clock, Star, ShoppingBag, 
   Search, Filter, Calendar, X, Download, RefreshCw, 
-  FileText, MessageSquare, Heart, Eye, ChevronLeft, ChevronRight, Store, Truck, ArrowUpDown 
+  FileText, MessageSquare, Eye, ChevronLeft, ChevronRight, Store, Truck, ArrowUpDown 
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, isToday, isYesterday, subDays, startOfWeek, isAfter, isBefore } from "date-fns";
@@ -18,13 +18,12 @@ import {
 
 // Overlays
 import ViewDetailsDrawer from "./components/ViewDetailsDrawer";
-import DownloadInvoiceModal from "./components/DownloadInvoiceModal";
-import ReorderAnalysisModal from "./components/ReorderAnalysisModal";
+import OrderInvoiceModal from "./components/OrderInvoiceModal";
+import { dailySeries } from "./orderStats";
 import CustomerFeedbackModal from "./components/CustomerFeedbackModal";
 
-const revenueTrends = [];
-const ratingsDistribution = [];
-const topStoresRevenue = [];
+
+const breakdownCounts = (keys) => [...keys.reduce((m, k) => m.set(k, (m.get(k) || 0) + 1), new Map()).values()];
 
 export default function CompletedOrders() {
   // Sticky advanced filters
@@ -143,28 +142,6 @@ export default function CompletedOrders() {
     toast.success("CSV export downloaded successfully.");
   };
 
-  // Export Excel (Simulated Tab-separated txt file with Excel extension)
-  const handleExportExcel = () => {
-    if (orders.length === 0) {
-      toast.error("No delivered orders to export.");
-      return;
-    }
-    const headers = "Order No\tCustomer Name\tStore Name\tFinal Amount\tPayment Mode\tRating\tDelivered At\tRider\n";
-    const content = orders.map((o) => (
-      `${o.orderNumber}\t${o.customer.name}\t${o.store.name}\t${o.pricing.total}\t${o.paymentMethod}\t${o.rating?.rating || "N/A"}\t${o.deliveredAt || o.placedAt}\t${o.deliveryPartner?.name || "N/A"}`
-    )).join("\n");
-
-    const blob = new Blob([headers + content], { type: "application/vnd.ms-excel;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `Completed_Orders_Report_${format(new Date(), "yyyyMMdd_HHmmss")}.xls`;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-    toast.success("Excel report exported successfully.");
-  };
-
   // Calculate dynamic dashboard KPI stats
   const totalDelivered = orders.length;
 
@@ -178,11 +155,12 @@ export default function CompletedOrders() {
     return isToday(orderDate) ? sum + o.pricing.total : sum;
   }, 0);
 
-  const avgDeliveryTime = totalDelivered > 0 ? "33 mins" : "0 mins";
+  const timed = orders.filter(o => o.deliveryMinutes != null);
+  const avgDeliveryTime = timed.length ? `${Math.round(timed.reduce((s, o) => s + o.deliveryMinutes, 0) / timed.length)} mins` : "-";
 
   const avgRating = (() => {
     const ratedOrders = orders.filter(o => o.rating?.rating);
-    if (ratedOrders.length === 0) return "4.8";
+    if (ratedOrders.length === 0) return "-";
     const totalRatingSum = ratedOrders.reduce((sum, o) => sum + o.rating.rating, 0);
     return (totalRatingSum / ratedOrders.length).toFixed(1);
   })();
@@ -190,7 +168,17 @@ export default function CompletedOrders() {
   // Insights breakdown
   const totalRevenueAllTime = orders.reduce((sum, o) => sum + o.pricing.total, 0);
   const avgOrderValue = totalDelivered > 0 ? (totalRevenueAllTime / totalDelivered).toFixed(2) : "0.00";
-  const repeatCustomerPercentage = totalDelivered > 0 ? "42%" : "0%";
+  // of the customers in this list, those with more than one delivered order in it
+  const perCustomer = breakdownCounts(orders.map(o => o.customerId || o.customer.phone || o.customer.name));
+  const repeatCustomerPercentage = perCustomer.length ? `${Math.round((perCustomer.filter(n => n > 1).length / perCustomer.length) * 100)}%` : "-";
+
+  const revenueTrends = (() => {
+    const counts = dailySeries(orders, o => o.deliveredAt || o.placedAt, "orders");
+    return dailySeries(orders, o => o.deliveredAt || o.placedAt, "revenue", o => o.pricing.total).map((d, i) => ({ ...d, orders: counts[i].orders }));
+  })();
+  const ratingsDistribution = [1, 2, 3, 4, 5].map(n => ({ rating: `${n} star`, count: orders.filter(o => o.rating?.rating === n).length }));
+  const storeRevenue = orders.reduce((by, o) => by.set(o.store.name, (by.get(o.store.name) || 0) + o.pricing.total), new Map());
+  const topStoresRevenue = [...storeRevenue].map(([storeName, revenue]) => ({ storeName, revenue })).sort((a, b) => b.revenue - a.revenue).slice(0, 5);
 
   const activeFiltersCount = [
     storeId !== "all",
@@ -270,14 +258,6 @@ export default function CompletedOrders() {
           >
             <Download size={13} className="text-zinc-400" />
             Export CSV
-          </button>
-
-          <button
-            onClick={handleExportExcel}
-            className="px-3 py-2 bg-zinc-900 dark:bg-zinc-800 hover:bg-zinc-850 dark:hover:bg-zinc-700 text-white rounded-xl text-xs font-bold shadow-sm transition-all flex items-center gap-1.5"
-          >
-            <Download size={13} />
-            Export Excel
           </button>
         </div>
       </header>
@@ -789,17 +769,6 @@ export default function CompletedOrders() {
                                 </button>
                               ) : null}
 
-                              <button
-                                onClick={() => {
-                                  setSelectedOrderId(order.id);
-                                  setActiveOverlay("reorder");
-                                  setActiveDropdownId(null);
-                                }}
-                                className="w-full px-3 py-2 text-left text-[11px] font-bold text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-900 flex items-center gap-1.5 transition-colors"
-                              >
-                                <Heart size={12} className="text-rose-500" />
-                                Reorder Analytics
-                              </button>
                             </div>
                           </div>
                         )}
@@ -868,7 +837,7 @@ export default function CompletedOrders() {
       )}
 
       {activeOverlay === "invoice" && (
-        <DownloadInvoiceModal
+        <OrderInvoiceModal
           isOpen={true}
           onClose={() => { setActiveOverlay(null); setSelectedOrderId(null); }}
           order={{
@@ -876,14 +845,6 @@ export default function CompletedOrders() {
             // ensure detailed items list inside invoice matching layout structure
             store: orders.find(o => o.id === selectedOrderId)?.store || { name: "N/A" }
           }}
-        />
-      )}
-
-      {activeOverlay === "reorder" && (
-        <ReorderAnalysisModal
-          isOpen={true}
-          onClose={() => { setActiveOverlay(null); setSelectedOrderId(null); }}
-          orderId={selectedOrderId}
         />
       )}
 

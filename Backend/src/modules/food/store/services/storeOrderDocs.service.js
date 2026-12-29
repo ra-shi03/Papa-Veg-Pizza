@@ -8,7 +8,7 @@ import { User } from '../../../../core/users/models/user.model.js';
 import { findBusinessSettings, toPublicBusinessInfo } from '../../admin/services/businessSettings.service.js';
 import { gstLine, RESTAURANT_SAC } from '../../revenue/services/gstReport.service.js';
 import { sendEmail, isEmailConfigured } from '../../../../utils/email.js';
-import { ValidationError, NotFoundError } from '../../../../core/auth/errors.js';
+import { ValidationError, NotFoundError, ForbiddenError } from '../../../../core/auth/errors.js';
 import { requireStore, findOrder } from './storeOrders.service.js';
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -144,7 +144,19 @@ export async function emailCompletedOrdersReport(user, q = {}) {
  */
 export async function orderInvoice(user, orderId) {
   const storeId = requireStore(user);
-  const order = (await findOrder(orderId, storeId)).toObject();
+  return buildInvoice((await findOrder(orderId, storeId)).toObject(), storeId);
+}
+
+/** The same invoice for a franchise admin: any order of their own stores (another franchise's order is 404). */
+export async function franchiseOrderInvoice(user, orderId) {
+  if (!user?.franchiseId) throw new ForbiddenError('No franchise on this account.');
+  if (!mongoose.Types.ObjectId.isValid(String(orderId))) throw new NotFoundError('Order not found');
+  const order = await FoodOrder.findOne({ _id: orderId, franchiseId: user.franchiseId }).lean();
+  if (!order) throw new NotFoundError('Order not found');
+  return buildInvoice(order, order.storeId);
+}
+
+async function buildInvoice(order, storeId) {
   if (CANCELLED.test(String(order.orderStatus || ''))) throw new ValidationError('A cancelled order has no invoice.');
   if (!order.pricing) throw new NotFoundError('This order has no bill.');
   const [settings, store] = await Promise.all([

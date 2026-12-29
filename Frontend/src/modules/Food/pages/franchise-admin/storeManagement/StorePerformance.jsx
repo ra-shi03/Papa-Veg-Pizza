@@ -14,7 +14,7 @@ import {
   SlidersHorizontal,
   Trash2,
   Eye,
-  Settings,
+  CheckCircle,
   ChevronLeft,
   ChevronRight,
   ArrowUpDown,
@@ -157,41 +157,11 @@ export default function StorePerformance() {
   const stores = storesList?.list || []
   const totalCount = storesList?.totalCount || 0
 
-  // 5. Simulated Real-Time Updates (fluctuates some KPI values in the table dynamically)
   const [liveStores, setLiveStores] = useState([])
   useEffect(() => {
     if (stores.length > 0) {
       setLiveStores(stores)
     }
-  }, [storesList])
-
-  useEffect(() => {
-    // The drift below is a sample-data effect: . Real figures are shown as the server sent them.
-    return undefined
-    const interval = setInterval(() => {
-      setLiveStores(prev => 
-        prev.map(s => {
-          if (s.status === "Active") {
-            const orderDelta = Math.random() > 0.7 ? 1 : 0
-            const revenueDelta = orderDelta * (Math.floor(Math.random() * 50) + 180)
-            const wasteChange = Math.random() > 0.85 ? parseFloat((Math.random() * 0.4 - 0.2).toFixed(1)) : 0
-            const scoreChange = Math.random() > 0.9 ? (Math.random() > 0.5 ? 1 : -1) : 0
-
-            return {
-              ...s,
-              totalOrders: (s.totalOrders || 0) + orderDelta,
-              revenue: (s.revenue || 0) + revenueDelta,
-              inventoryWaste: Math.max(0.5, Math.min(10, parseFloat(((s.inventoryWaste || 2) + wasteChange).toFixed(1)))),
-              performanceScore: Math.max(10, Math.min(100, (s.performanceScore || 80) + scoreChange)),
-              updatedAt: new Date().toISOString()
-            }
-          }
-          return s
-        })
-      )
-    }, 6000)
-
-    return () => clearInterval(interval)
   }, [storesList])
 
   // Filter dynamic list based on performance grade filters
@@ -230,27 +200,6 @@ export default function StorePerformance() {
     setPage(1)
   }
 
-  // The server's performance report, saved as a CSV file
-  const handleDownloadPDF = async () => {
-    try {
-      const res = await adminAPI.exportStorePerformanceReport({ format: "csv" })
-      const report = res?.data?.data || {}
-      const columns = report.columns || []
-      const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`
-      const csv = [columns.join(","), ...(report.rows || []).map((r) => columns.map((c) => cell(r[c])).join(","))].join("\n")
-      const url = window.URL.createObjectURL(new Blob([csv], { type: "text/csv" }))
-      const a = document.createElement("a")
-      a.setAttribute("href", url)
-      a.setAttribute("download", String(report.fileName || "Store_Performance_Report.csv").replace(/\.(xlsx|pdf)$/, ".csv"))
-      a.click()
-      showToast("Performance report downloaded.")
-    } catch (err) {
-      showToast(err?.response?.data?.error || err?.response?.data?.message || "Could not export the report.", "error")
-    }
-  }
-
-
-  // Currency Formatter
   const formatINR = (val) => {
     return new Intl.NumberFormat("en-IN", {
       style: "currency",
@@ -325,13 +274,6 @@ export default function StorePerformance() {
             Export Report
           </button>
           <button
-            onClick={handleDownloadPDF}
-            className="flex items-center gap-1 px-2.5 py-1.5 text-white bg-primary hover:bg-primary/95 rounded-lg text-xs font-bold shadow-md shadow-primary/10 transition-all cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download PDF
-          </button>
-          <button
             onClick={handleGlobalRefresh}
             className="p-1.5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 hover:bg-slate-50 dark:hover:bg-slate-900 rounded-lg transition-colors cursor-pointer"
             title="Refresh Analytics"
@@ -345,13 +287,13 @@ export default function StorePerformance() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {[
           { label: "Revenue Today", val: kpis ? formatINR(kpis.revenueToday) : null, sub: "All franchise channels", icon: DollarSign, color: "text-primary bg-primary/5" },
-          { label: "Orders Today", val: kpis?.ordersToday?.toLocaleString("en-IN"), sub: "Fulfillment target 1.5k", icon: ShoppingBag, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20" },
+          { label: "Orders Today", val: kpis?.ordersToday?.toLocaleString("en-IN"), sub: "Placed with your stores today", icon: ShoppingBag, color: "text-emerald-600 bg-emerald-50 dark:bg-emerald-950/20" },
           { label: "Avg Prep Time", val: kpis ? `${kpis.avgPreparationTime} min` : null, sub: "Kitchen speed", icon: Clock, color: "text-blue-650 bg-blue-50 dark:bg-blue-950/20" },
           { label: "Avg Delivery Time", val: kpis ? `${kpis.avgDeliveryTime} min` : null, sub: "Rider dispatch speed", icon: Activity, color: "text-purple-650 bg-purple-50 dark:bg-purple-950/20" },
-          { label: "Customer Rating", val: kpis ? `${kpis.customerRating}★` : null, sub: "From 12k reviews", icon: Star, color: "text-yellow-600 bg-yellow-50 dark:bg-yellow-950/20" },
+          { label: "Customer Rating", val: kpis ? `${kpis.customerRating}★` : null, sub: "Average of your stores' ratings", icon: Star, color: "text-yellow-600 bg-yellow-50 dark:bg-yellow-950/20" },
           { label: "Cancellation Rate", val: kpis ? `${kpis.cancellationRate}%` : null, sub: "Fulfillment health", icon: AlertTriangle, color: "text-rose-650 bg-rose-50 dark:bg-rose-950/20" },
           ...(INVENTORY_ENABLED ? [{ label: "Inventory Waste", val: kpis ? `${kpis.inventoryWaste}%` : null, sub: "Target limit < 5%", icon: Layers, color: "text-amber-600 bg-amber-50 dark:bg-amber-950/20" }] : []),
-          { label: "Best Performing", val: kpis?.bestStore?.replace("Papa Veg Pizza - ", ""), sub: "98% Efficiency rating", icon: Building2, color: "text-indigo-650 bg-indigo-50 dark:bg-indigo-950/20" }
+          { label: "Best Performing", val: kpis?.bestStore?.replace("Papa Veg Pizza - ", ""), sub: "Highest performance score", icon: Building2, color: "text-indigo-650 bg-indigo-50 dark:bg-indigo-950/20" }
         ].map((card, i) => (
           <div key={i} className="bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-850 rounded-xl p-3 shadow-xs relative overflow-hidden flex flex-col justify-between min-h-[85px]">
             {loadingKpis ? (
@@ -902,7 +844,7 @@ export default function StorePerformance() {
         isOpen={isExportOpen}
         onClose={() => setIsExportOpen(false)}
         stores={liveStores}
-        onExportSuccess={(msg) => showToast(msg, "success")}
+        onResult={showToast}
       />
 
       {/* REVENUE REPORT MODAL */}

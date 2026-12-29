@@ -63,3 +63,4 @@ export const emailCompletedExport = async (req, res, next) => {
   }
 };
 export const orderInvoice = wrap((req) => docs.orderInvoice(req.user, req.params.orderId));
+export const franchiseOrderInvoice = wrap((req) => docs.franchiseOrderInvoice(req.user, req.params.orderId));

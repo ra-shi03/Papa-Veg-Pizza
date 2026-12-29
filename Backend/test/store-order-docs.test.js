@@ -130,6 +130,18 @@ describe('tax invoice', () => {
         assert.deepEqual(inv.lines.map((l) => [l.quantity, l.rate, l.amount]), [[1, 400, 400]]);
         assert.deepEqual([inv.charges.taxable, inv.charges.cgst, inv.charges.sgst, inv.charges.total], [400, 10, 10, 475]);
     });
+    test('franchise admin: the same invoice for an order of their stores; another franchise 404, store manager 403, cancelled 400', async () => {
+        const F = '/v1/food/franchise/orders';
+        const r = await fx.call('GET', `${F}/${orders.today.id}/invoice`, A.adminToken);
+        assert.equal(r.status, 200, JSON.stringify(r.body));
+        const store = await fx.call('GET', `${O}/${orders.today.id}/invoice`, A.managerToken);
+        assert.deepEqual(r.body.data, store.body.data);
+        assert.equal((await fx.call('GET', `${F}/${orders.b.id}/invoice`, A.adminToken)).status, 404);
+        assert.equal((await fx.call('GET', `${F}/not-an-id/invoice`, A.adminToken)).status, 404);
+        assert.equal((await fx.call('GET', `${F}/${orders.today.id}/invoice`, A.managerToken)).status, 403);
+        assert.equal((await fx.call('GET', `${F}/${orders.cancelled.id}/invoice`, A.adminToken)).status, 400);
+    });
+
     test('cancelled order: no invoice; another store: 404; another role: 403', async () => {
         assert.equal((await fx.call('GET', `${O}/${orders.cancelled.id}/invoice`, A.managerToken)).status, 400);
         assert.equal((await fx.call('GET', `${O}/${orders.b.id}/invoice`, A.managerToken)).status, 404);

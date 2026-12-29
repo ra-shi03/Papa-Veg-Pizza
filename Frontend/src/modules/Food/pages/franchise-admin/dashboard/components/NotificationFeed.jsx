@@ -1,29 +1,18 @@
-import React, { useState } from "react"
-import { Bell, ShoppingBag, ShieldAlert, RotateCcw, Star, AlertTriangle, Store, RefreshCw, Circle } from "lucide-react"
+import React from "react"
+import { useNavigate } from "react-router-dom"
+import { Bell, ShieldAlert, RotateCcw, Star, RefreshCw } from "lucide-react"
 
-export default function NotificationFeed({ notifications, onRefresh, loading }) {
-  const [items, setItems] = useState(notifications || [])
-
-  React.useEffect(() => {
-    setItems(notifications || [])
-  }, [notifications])
-
-  const handleMarkRead = (id) => {
-    setItems(prev => prev.map(item => item.id === id ? { ...item, unread: false } : item))
-  }
+export default function NotificationFeed({ notifications: items = [], onRefresh, loading }) {
+  const navigate = useNavigate()
 
   const getIcon = (type) => {
     switch (type) {
-      case "low_stock":
-        return <AlertTriangle size={13} className="text-[var(--primary)]" />
       case "complaint":
         return <ShieldAlert size={13} className="text-[var(--primary)]" />
       case "refund":
         return <RotateCcw size={13} className="text-[var(--primary)]" />
       case "review":
         return <Star size={13} className="text-amber-500 fill-amber-500" />
-      case "offline":
-        return <Store size={13} className="text-[var(--primary)] animate-pulse" />
       default:
         return <Bell size={13} className="text-[var(--primary)]" />
     }
@@ -31,8 +20,6 @@ export default function NotificationFeed({ notifications, onRefresh, loading }) 
 
   const getBg = (type) => {
     switch (type) {
-      case "offline":
-        return "bg-[var(--primary)]/[0.04]"
       case "complaint":
         return "bg-[var(--primary)]/[0.04]"
       default:
@@ -48,7 +35,7 @@ export default function NotificationFeed({ notifications, onRefresh, loading }) 
             <Bell size={14} className="text-[var(--primary)]" />
             Operations Alerts Feed
           </h3>
-          <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Real-time alerts log for franchise stores</p>
+          <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">Complaints, refunds and low ratings from your stores</p>
         </div>
 
         <button onClick={onRefresh} className="p-1 text-zinc-400 hover:text-zinc-650 dark:hover:text-zinc-200 cursor-pointer">
@@ -71,10 +58,8 @@ export default function NotificationFeed({ notifications, onRefresh, loading }) 
           items.map((item) => (
             <div
               key={item.id}
-              onClick={() => handleMarkRead(item.id)}
-              className={`p-2.5 rounded-2xl border border-zinc-100 dark:border-zinc-850 flex items-start gap-2.5 hover:shadow-sm cursor-pointer transition-all duration-300 ${getBg(item.type)} ${
-                item.unread ? "ring-1 ring-[var(--primary)]/20 bg-[var(--primary)]/[0.01]" : ""
-              }`}
+              onClick={() => navigate(`/franchise-admin/${item.path}`)}
+              className={`p-2.5 rounded-2xl border border-zinc-100 dark:border-zinc-850 flex items-start gap-2.5 hover:shadow-sm cursor-pointer transition-all duration-300 ${getBg(item.type)}`}
             >
               <div className="p-1.5 bg-white dark:bg-zinc-900 border border-zinc-100 dark:border-zinc-800 rounded-xl shrink-0 mt-0.5 shadow-sm">
                 {getIcon(item.type)}
@@ -90,15 +75,12 @@ export default function NotificationFeed({ notifications, onRefresh, loading }) 
                 </p>
               </div>
 
-              {item.unread && (
-                <Circle size={6} className="fill-[var(--primary)] text-[var(--primary)] shrink-0 mt-1.5" />
-              )}
             </div>
           ))
         ) : (
           <div className="text-center py-12 text-zinc-400">
             <Bell size={32} className="mx-auto text-zinc-300 dark:text-zinc-700 stroke-[1.5] mb-2" />
-            No recent operational notifications
+            Nothing needs your attention
           </div>
         )}
       </div>
