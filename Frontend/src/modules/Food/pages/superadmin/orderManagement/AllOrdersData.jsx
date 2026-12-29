@@ -23,16 +23,25 @@ export const getOrders = (filters = {}, page = 1, limit = 5, sortBy = 'createdAt
     return result;
   });
 
+/** Every matching order (for the export). */
+export const getAllOrders = (filters) => real.fetchAllAdminOrders(filters);
+
 export const getOrderDetails = (orderId) => real.fetchAdminOrder(orderId);
 export const getOrderStatusLogs = (orderId) => real.fetchAdminOrderLogs(orderId);
 export const getOrderTracking = (orderId) => real.fetchAdminTracking(orderId);
 
+// The riders on orders in progress now, for the rider filter
+const fillRiders = async () => {
+  const live = await real.fetchLiveOrders({}, 1, 100).catch(() => null);
+  if (!live) return;
+  const riders = new Map();
+  for (const o of live.orders) if (o.deliveryPartner?._id) riders.set(o.deliveryPartner._id, { _id: o.deliveryPartner._id, name: o.deliveryPartner.name });
+  riderOptions.splice(0, riderOptions.length, ...riders.values());
+};
+
 export const getLiveOrders = (filters = {}, page = 1, limit = 5, sortBy = 'createdAt', sortOrder = 'desc') =>
   real.fetchLiveOrders(filters, page, limit, sortBy, sortOrder).then(async (result) => {
-    await fillOptions();
-    const riders = new Map();
-    for (const o of result.orders) if (o.deliveryPartner?._id) riders.set(o.deliveryPartner._id, { _id: o.deliveryPartner._id, name: o.deliveryPartner.name });
-    riderOptions.splice(0, riderOptions.length, ...riders.values());
+    await Promise.all([fillOptions(), fillRiders()]);
     return result;
   });
 

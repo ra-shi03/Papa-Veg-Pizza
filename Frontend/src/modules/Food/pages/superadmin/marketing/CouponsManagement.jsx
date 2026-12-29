@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { 
   Plus, CheckCircle2, TimerOff, Gift, CircleDollarSign, Percent, 
   Star, TrendingUp, Filter, ChevronDown, ChevronLeft, ChevronRight, Download, Table, LayoutGrid, 
@@ -6,7 +6,6 @@ import {
   Check, Info, EyeOff, ShieldAlert, WifiOff, Columns
 } from 'lucide-react';
 import { 
-  regionOptions, zoneOptions, territoryOptions, franchiseOptions, storeOptions, 
   api, getAggregateStats, CouponList 
 } from './CouponsData';
 import CreateCoupon from './CreateCoupon';
@@ -16,6 +15,8 @@ import CouponDetails from './CouponDetails';
 import CouponAnalysis from './CouponAnalysis';
 import { toast } from 'sonner';
 
+const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback;
+
 export default function CouponsManagement() {
   const [activeTab, setActiveTab] = useState('management');
   const [viewMode, setViewMode] = useState('table'); // 'table' or 'cards'
@@ -23,9 +24,6 @@ export default function CouponsManagement() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [retryTrigger, setRetryTrigger] = useState(0);
-
-  // Simulated API error state to demonstrate error resilience
-  const [simulateError, setSimulateError] = useState(false);
 
   // Coupons Database Ledger State
   const [coupons, setCoupons] = useState([]);
@@ -49,12 +47,7 @@ export default function CouponsManagement() {
     status: 'All',
     startDate: '',
     endDate: '',
-    regionIds: [],
-    zoneIds: [],
-    territoryIds: [],
-    franchiseIds: [],
-    storeIds: [],
-    customerSegments: []
+    userType: 'Any'
   });
 
   // Sorting and Pagination State
@@ -125,28 +118,22 @@ export default function CouponsManagement() {
   // Fetch Ledger data
   useEffect(() => {
     fetchCouponsData();
-  }, [filters, sorting, pagination, retryTrigger, simulateError]);
+  }, [filters, sorting, pagination, retryTrigger]);
 
   const fetchCouponsData = async () => {
     setLoading(true);
     setError(null);
     try {
-      const queryFilters = {
-        ...filters,
-        triggerError: simulateError
-      };
-      
-      const result = await api.getCoupons(queryFilters, sorting, pagination);
+      const result = await api.getCoupons(filters, sorting, pagination);
       setCoupons(result.data);
       setTotalCount(result.totalCount);
       setTotalPages(result.totalPages);
       
       // Load real time derived statistics
-      const aggregateStats = getAggregateStats(result.data);
+      const aggregateStats = getAggregateStats(result.all);
       setStats(aggregateStats);
     } catch (err) {
-      setError(err.message || 'Unable to connect to coupons collection.');
-      toast.error('API Ledger synchronization failed.');
+      setError(errorText(err, 'Could not load the coupons.'));
     } finally {
       setLoading(false);
     }
@@ -160,32 +147,12 @@ export default function CouponsManagement() {
       status: 'All',
       startDate: '',
       endDate: '',
-      regionIds: [],
-      zoneIds: [],
-      territoryIds: [],
-      franchiseIds: [],
-      storeIds: [],
-      customerSegments: []
+      userType: 'Any'
     });
     setSearchText('');
     setPagination({ page: 1, limit: 5 });
     toast.success('Filters cleared.');
   };
-
-  // Dynamic cascading region options
-  const filterZones = useMemo(() => {
-    if (filters.regionIds.length === 0) return zoneOptions;
-    return zoneOptions.filter(z => filters.regionIds.includes(z.regionId));
-  }, [filters.regionIds]);
-
-  const filterStores = useMemo(() => {
-    if (filters.regionIds.length === 0) return storeOptions;
-    // get zones
-    const zones = zoneOptions.filter(z => filters.regionIds.includes(z.regionId)).map(z => z.id);
-    const territories = territoryOptions.filter(t => zones.includes(t.zoneId)).map(t => t.id);
-    const franchises = franchiseOptions.filter(f => territories.includes(f.territoryId)).map(f => f.id);
-    return storeOptions.filter(s => franchises.includes(s.franchiseId));
-  }, [filters.regionIds]);
 
   // Handle Sort Change
   const handleSortChange = (field) => {
@@ -268,12 +235,12 @@ export default function CouponsManagement() {
     if (selectedRowIds.length === 0) return;
     setLoading(true);
     try {
-      await Promise.all(selectedRowIds.map(id => api.updateCoupon(id, { status: 'disabled' })));
+      await Promise.all(selectedRowIds.map(id => api.updateCoupon(id, { status: 'disabled', isActive: false })));
       toast.success(`${selectedRowIds.length} Coupons disabled successfully.`);
       setSelectedRowIds([]);
       setRetryTrigger(r => r + 1);
     } catch (err) {
-      toast.error('Bulk disable failed.');
+      toast.error(errorText(err, 'Could not disable the coupons.'));
     } finally {
       setLoading(false);
       setShowBulkDropdown(false);
@@ -293,7 +260,7 @@ export default function CouponsManagement() {
       setSelectedRowIds([]);
       setRetryTrigger(r => r + 1);
     } catch (err) {
-      toast.error('Bulk deletion failed.');
+      toast.error(errorText(err, 'Could not delete the coupons.'));
     } finally {
       setLoading(false);
       setShowBulkDropdown(false);
@@ -314,7 +281,7 @@ export default function CouponsManagement() {
       setIsDisableConfirmOpen(false);
       setRetryTrigger(r => r + 1);
     } catch (err) {
-      toast.error('Failed to update coupon status.');
+      toast.error(errorText(err, 'Could not change the coupon.'));
     } finally {
       setLoading(false);
     }
@@ -334,7 +301,7 @@ export default function CouponsManagement() {
       setIsDeleteConfirmOpen(false);
       setRetryTrigger(r => r + 1);
     } catch (err) {
-      toast.error('Failed to delete coupon.');
+      toast.error(errorText(err, 'Could not delete the coupon.'));
     } finally {
       setLoading(false);
     }
@@ -680,91 +647,22 @@ export default function CouponsManagement() {
                   />
                 </div>
 
-                {/* Region Multi-select block */}
-                <div className="flex flex-col gap-1.5 md:col-span-2">
-                  <label className="text-[10px] font-black text-zinc-450 uppercase tracking-widest">Regions Targeting</label>
-                  <div className="p-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-950 flex flex-wrap gap-3 max-h-[85px] overflow-y-auto">
-                    {regionOptions.map(reg => {
-                      const isChecked = filters.regionIds.includes(reg.id);
-                      return (
-                        <label key={reg.id} className="flex items-center gap-1.5 text-[10px] cursor-pointer">
-                          <input 
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              setFilters(prev => {
-                                const list = prev.regionIds.includes(reg.id) 
-                                  ? prev.regionIds.filter(id => id !== reg.id) 
-                                  : [...prev.regionIds, reg.id];
-                                return { ...prev, regionIds: list, zoneIds: [], storeIds: [] };
-                              });
-                              setPagination(prev => ({ ...prev, page: 1 }));
-                            }}
-                            className="w-3.5 h-3.5 text-[var(--primary)] rounded cursor-pointer"
-                          />
-                          <span>{reg.name.split(' (')[0]}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Zones Targeting */}
-                <div className="flex flex-col gap-1.5 md:col-span-2">
-                  <label className="text-[10px] font-black text-zinc-450 uppercase tracking-widest">Zones ({filterZones.length} available)</label>
-                  <div className="p-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-950 flex flex-wrap gap-3 max-h-[85px] overflow-y-auto">
-                    {filterZones.map(zone => {
-                      const isChecked = filters.zoneIds.includes(zone.id);
-                      return (
-                        <label key={zone.id} className="flex items-center gap-1.5 text-[10px] cursor-pointer">
-                          <input 
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              setFilters(prev => {
-                                const list = prev.zoneIds.includes(zone.id) 
-                                  ? prev.zoneIds.filter(id => id !== zone.id) 
-                                  : [...prev.zoneIds, zone.id];
-                                return { ...prev, zoneIds: list, storeIds: [] };
-                              });
-                              setPagination(prev => ({ ...prev, page: 1 }));
-                            }}
-                            className="w-3.5 h-3.5 text-[var(--primary)] rounded cursor-pointer"
-                          />
-                          <span>{zone.name}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Customer Segment Targeting */}
-                <div className="flex flex-col gap-1.5 md:col-span-2">
-                  <label className="text-[10px] font-black text-zinc-450 uppercase tracking-widest">Customer Segment Targeting</label>
-                  <div className="p-2 border border-zinc-200 dark:border-zinc-800 rounded-lg bg-white dark:bg-zinc-950 flex flex-wrap gap-4">
-                    {['New Customers', 'Premium Users', 'Inactive Users'].map(seg => {
-                      const isChecked = filters.customerSegments.includes(seg);
-                      return (
-                        <label key={seg} className="flex items-center gap-1.5 text-[10px] cursor-pointer">
-                          <input 
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => {
-                              setFilters(prev => {
-                                const list = prev.customerSegments.includes(seg) 
-                                  ? prev.customerSegments.filter(item => item !== seg) 
-                                  : [...prev, customerSegments, seg];
-                                return { ...prev, customerSegments: list };
-                              });
-                              setPagination(prev => ({ ...prev, page: 1 }));
-                            }}
-                            className="w-3.5 h-3.5 text-[var(--primary)] rounded cursor-pointer"
-                          />
-                          <span>{seg}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
+                {/* Who the coupon is for */}
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-[10px] font-black text-zinc-450 uppercase tracking-widest">For</label>
+                  <select
+                    value={filters.userType}
+                    onChange={(e) => {
+                      setFilters(prev => ({ ...prev, userType: e.target.value }));
+                      setPagination(prev => ({ ...prev, page: 1 }));
+                    }}
+                    className="w-full h-8.5 px-2 bg-white dark:bg-zinc-955 border border-zinc-205 dark:border-zinc-800 rounded-lg text-xs outline-none focus:border-[var(--primary)] text-black dark:text-white cursor-pointer"
+                  >
+                    <option value="Any">Any</option>
+                    <option value="all">Everyone</option>
+                    <option value="new">New customers</option>
+                    <option value="old">Returning customers</option>
+                  </select>
                 </div>
 
                 {/* Buttons */}
@@ -789,25 +687,19 @@ export default function CouponsManagement() {
               </div>
             )}
 
-            {/* Error simulation banner */}
+            {/* Could not load */}
             {error && (
               <div className="p-8 text-center bg-rose-50 dark:bg-rose-950/20 border-b border-rose-100 dark:border-rose-900/30 flex flex-col items-center justify-center gap-3">
                 <ShieldAlert size={32} className="text-rose-500 animate-bounce" />
-                <h4 className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-wider">Coupons API ledger sync error</h4>
+                <h4 className="text-xs font-black text-zinc-900 dark:text-white uppercase tracking-wider">Could not load the coupons</h4>
                 <p className="text-[10px] text-zinc-500 dark:text-zinc-400 max-w-sm leading-relaxed">{error}</p>
                 <div className="flex gap-3 mt-2">
-                  <button 
-                    onClick={() => setSimulateError(false)} 
-                    className="h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300 text-xs font-bold rounded-lg hover:bg-zinc-100 cursor-pointer"
-                  >
-                    Disable Test Error
-                  </button>
                   <button 
                     onClick={() => setRetryTrigger(r => r + 1)} 
                     className="h-8.5 px-4 bg-[var(--primary)] text-white text-xs font-bold rounded-lg shadow hover:bg-[var(--primary)]/95 flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw size={13} />
-                    Retry Sync
+                    Try again
                   </button>
                 </div>
               </div>

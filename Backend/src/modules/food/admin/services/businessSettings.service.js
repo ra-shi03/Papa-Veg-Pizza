@@ -50,9 +50,15 @@ export const toPublicBusinessInfo = (doc) => ({
     appThemes: doc?.appThemes instanceof Map ? Object.fromEntries(doc.appThemes) : (doc?.appThemes || {}),
     // Settings > Localization: how the panels write money
     currency: {
-        code: doc?.platform?.currency || 'INR',
-        symbol: doc?.platform?.currencySymbol || '₹',
+        code: 'INR',   // every payment is in rupees; a value an older version saved is not used
+        symbol: ['Rs.', 'INR'].includes(doc?.platform?.currencySymbol) ? doc.platform.currencySymbol : '₹',
         numberFormat: doc?.platform?.numberFormat || 'IN',
+    },
+    // Settings > Localization: language, timezone and dates of the super admin, franchise and store panels
+    localization: {
+        language: doc?.platform?.language || 'English (IN)',
+        timezone: doc?.platform?.timezone || 'Asia/Kolkata',
+        dateFormat: doc?.platform?.dateFormat || 'DD/MM/YYYY',
     },
     // Settings > Invoice Settings: what invoices are printed with
     invoice: {

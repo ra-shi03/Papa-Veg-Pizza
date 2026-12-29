@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { 
   X, ShieldCheck, AlertTriangle, User, CreditCard, 
-  ShoppingBag, ClipboardList, Clock, RefreshCw, Eye, ExternalLink, Calendar, Info
+  ShoppingBag, ClipboardList, Clock, RefreshCw, ExternalLink, Calendar, Info
 } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { getRefundDetails } from '../RefundRequestsData';
 import { toast } from 'sonner';
 
@@ -13,6 +14,7 @@ export default function RefundDetailsDrawer({
   onApprove, 
   onReject 
 }) {
+  const navigate = useNavigate();
   const [refundDetails, setRefundDetails] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isVisible, setIsVisible] = useState(false);
@@ -185,26 +187,13 @@ export default function RefundDetailsDrawer({
                   {/* Refund Reason & Attachments */}
                   <div className="bg-white dark:bg-zinc-900 p-4 rounded-xl border border-zinc-205 dark:border-zinc-800 shadow-sm space-y-3">
                     <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-zinc-850 pb-1.5">
-                      Refund Claim Reason & Verification Attachments
+                      Reason given
                     </h3>
                     <div className="space-y-3">
                       <div className="p-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-850 rounded-xl">
                         <p className="text-xs italic font-semibold text-zinc-650 dark:text-zinc-350">"{refundDetails.reason}"</p>
                       </div>
                       
-                      <div>
-                        <span className="block text-[10px] font-bold text-zinc-400 uppercase tracking-wider mb-2">Submitted Customer Proof</span>
-                        <div className="relative max-w-sm aspect-[16/9] bg-zinc-100 dark:bg-zinc-950 border border-zinc-250 dark:border-zinc-800 rounded-xl overflow-hidden shadow-inner flex items-center justify-center">
-                          <img 
-                            src="https://images.unsplash.com/photo-1590947132387-155cc02f3212?auto=format&fit=crop&q=80&w=800&h=450" 
-                            alt="Burnt pizza verification proof"
-                            className="object-cover w-full h-full opacity-90 transition-opacity hover:opacity-100"
-                          />
-                          <div className="absolute bottom-2.5 right-2.5 p-1 bg-black/60 rounded-md backdrop-blur text-white flex items-center gap-1 hover:bg-black/80 transition-colors cursor-pointer text-[9px] font-bold">
-                            <Eye size={10} /> Full View
-                          </div>
-                        </div>
-                      </div>
                     </div>
                   </div>
                 </div>
@@ -312,10 +301,10 @@ export default function RefundDetailsDrawer({
                     <span>Profile Registry</span>
                     <button 
                       type="button" 
-                      onClick={() => toast.success('Redirecting to CRM Customer Profile...')}
+                      onClick={() => navigate(`/food/superadmin/customers/profile/${refundDetails.customerId}`)}
                       className="text-[var(--primary)] text-[10px] font-bold hover:underline flex items-center gap-0.5 cursor-pointer"
                     >
-                      <span>CRM File</span>
+                      <span>Open customer</span>
                       <ExternalLink size={10} />
                     </button>
                   </h3>
@@ -336,11 +325,6 @@ export default function RefundDetailsDrawer({
                     ₹{refundDetails.customer.lifetimeSpend.toLocaleString('en-IN', { minimumFractionDigits: 2 })}
                   </div>
                   <span className="text-[10px] font-bold text-zinc-500 mt-1 block">Completed Orders: {refundDetails.customer.lifetimeOrders} runs</span>
-                  <div className="mt-3.5">
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 border border-emerald-500/20 text-[9px] font-bold uppercase tracking-wider">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> Trust Tier: Elite
-                    </span>
-                  </div>
                 </div>
 
               </div>
@@ -428,7 +412,7 @@ export default function RefundDetailsDrawer({
                 </button>
                 <button 
                   onClick={() => onApprove(refundDetails)}
-                  className="h-8 px-4 bg-emerald-650 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+                  className="h-8 px-4 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
                 >
                   Approve Refund
                 </button>

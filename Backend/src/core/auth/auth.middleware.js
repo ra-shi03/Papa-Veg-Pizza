@@ -1,6 +1,7 @@
 import { verifyAccessToken } from './token.util.js';
 import { sendError } from '../../utils/response.js';
 import { User } from '../users/models/user.model.js';
+import { managerLockedOut, FRANCHISE_OFF_MESSAGE } from '../../modules/food/franchise/services/franchisePause.service.js';
 import { FoodDeliveryPartner } from '../../modules/food/delivery/models/deliveryPartner.model.js';
 
 const normalizeRole = (role) => String(role || '').trim().replace(/_/g, '-').toUpperCase();
@@ -82,6 +83,9 @@ export const authMiddleware = async (req, res, next) => {
         }
         if (doc.isActive === false || doc.isBlocked === true) {
             return sendError(res, 401, 'Account is inactive. Contact support.');
+        }
+        if (role === 'STORE-MANAGER' && await managerLockedOut(decoded.storeId)) {
+            return sendError(res, 401, FRANCHISE_OFF_MESSAGE);
         }
 
         return next();

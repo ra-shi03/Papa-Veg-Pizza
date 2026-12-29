@@ -10,7 +10,7 @@ import {
   Edit,
   AlertCircle
 } from "lucide-react";
-import dayjs from "dayjs";
+import { format } from "@food/utils/panelLocale";
 import { toast } from "sonner";
 import { adminClient } from "@/services/api/axios";
 
@@ -241,7 +241,7 @@ export default function AddonsDetails({
                       <Calendar className="w-3.5 h-3.5" /> Created Date
                     </span>
                     <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                      {addon.createdAt ? dayjs(addon.createdAt).format("DD MMMM YYYY, hh:mm A") : "N/A"}
+                      {addon.createdAt ? format(addon.createdAt, "dd MMM yyyy, hh:mm a") : "N/A"}
                     </span>
                   </div>
                   <div className="flex justify-between p-3">
@@ -249,7 +249,7 @@ export default function AddonsDetails({
                       <Clock className="w-3.5 h-3.5" /> Last Updated
                     </span>
                     <span className="font-medium text-zinc-700 dark:text-zinc-300">
-                      {addon.updatedAt ? dayjs(addon.updatedAt).format("DD MMMM YYYY, hh:mm A") : "N/A"}
+                      {addon.updatedAt ? format(addon.updatedAt, "dd MMM yyyy, hh:mm a") : "N/A"}
                     </span>
                   </div>
                 </div>

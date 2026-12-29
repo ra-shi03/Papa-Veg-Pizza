@@ -5,7 +5,7 @@ import {
   CreditCard, MapPin, Phone, Mail, ExternalLink, 
   CheckCircle, ThumbsUp, HelpCircle, AlertTriangle 
 } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import OrderStaff from "@food/components/orders/OrderStaff";
 
 export default function ViewDetailsDrawer({ isOpen, onClose, order }) {

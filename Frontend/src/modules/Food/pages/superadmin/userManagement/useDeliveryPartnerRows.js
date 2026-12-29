@@ -38,7 +38,6 @@ export function toRiderRow(p, { storeNames = new Map(), franchiseNames = new Map
     address: p.zone || "",
     storeManager: "",
     priorityRouting: false,
-    recentDeliveries: [],
     walletBalance: Number(p.walletBalance) || 0,
     payoutDetailsComplete: p.payoutDetailsComplete !== false,
   }

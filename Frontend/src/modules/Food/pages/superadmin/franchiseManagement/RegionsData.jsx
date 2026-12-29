@@ -18,7 +18,8 @@ export default function RegionsData({
   setIsRegionDrawerOpen,
   onEdit,
   triggerArchiveConfirm,
-  activateRecord,
+  toggleRecord,
+  onBulkDeactivate,
   regionsSearch,
   setRegionsSearch,
   regionsDebouncedSearch,
@@ -280,12 +281,12 @@ export default function RegionsData({
                     <span className="text-[10px] font-black text-[var(--primary)]">{selectedRegionIds.length} Selected</span>
                     <button
                       onClick={() => {
-                        setRegions((prev) => prev.map((r) => selectedRegionIds.includes(r.id) ? { ...r, status: "Inactive" } : r));
+                        onBulkDeactivate("region", selectedRegionIds);
                         setSelectedRegionIds([]);
                       }}
                       className="text-rose-600 hover:text-rose-700 cursor-pointer text-[10px] font-bold"
                     >
-                      Archive Selected
+                      Deactivate Selected
                     </button>
                   </div>
                 )}
@@ -395,11 +396,11 @@ export default function RegionsData({
                           {regionsVisibleColumns.status && (
                             <td className="p-3 text-center">
                               <button
-                                onClick={() => r.status === "Active" ? triggerArchiveConfirm("region", r) : activateRecord("region", r)}
+                                onClick={() => toggleRecord("region", r)}
                                 className={`relative inline-flex h-4 w-8 items-center rounded-full transition-colors cursor-pointer ${
                                   r.status === "Active" ? "bg-emerald-500" : "bg-zinc-300 dark:bg-zinc-700"
                                 }`}
-                                title={r.status === "Active" ? "Archive Region" : "Activate Region"}
+                                title={r.status === "Active" ? "Deactivate Region" : "Activate Region"}
                               >
                                 <span
                                   className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${

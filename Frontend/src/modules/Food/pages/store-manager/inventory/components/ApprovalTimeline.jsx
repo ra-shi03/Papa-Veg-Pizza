@@ -1,6 +1,6 @@
 import React from "react";
 import { CheckCircle2, XCircle, Clock, Package } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 
 export function ApprovalTimeline({ request }) {
   if (!request) return null;

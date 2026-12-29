@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { 
-  getRefundRequests, refundActivityLogs, useDebounce 
+  getRefundRequests, useDebounce 
 } from './RefundRequestsData';
 import RefundDetailsDrawer from './components/RefundDetailsDrawer';
 import ApproveRefundModal from './components/ApproveRefundModal';
@@ -64,6 +64,12 @@ export default function RefundRequests() {
   const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
 
+  // The last 20 things that happened to refunds, from each refund's own history
+  const recentActivity = refunds
+    .flatMap((r) => (r.history || []).map((h) => ({ ...h, refundNumber: r.refundNumber })))
+    .sort((x, y) => new Date(y.timestamp) - new Date(x.timestamp))
+    .slice(0, 20);
+
   // Initial Data Fetch
   useEffect(() => {
     fetchRefunds();
@@ -114,7 +120,7 @@ export default function RefundRequests() {
       toDate: toDate
     }));
     setCurrentPage(1);
-    toast.info('Applied search filter metrics');
+    toast.info('Filters applied');
   };
 
   const handleResetFilters = () => {
@@ -135,7 +141,7 @@ export default function RefundRequests() {
       toDate: ''
     });
     setCurrentPage(1);
-    toast.info('Filters reset to default configurations');
+    toast.info('Filters cleared');
   };
 
   // KPI calculations
@@ -762,27 +768,31 @@ export default function RefundRequests() {
       <div className="bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4 shadow-sm space-y-3">
         <h3 className="text-[10px] font-bold text-zinc-400 uppercase tracking-widest border-b border-zinc-100 dark:border-zinc-850 pb-1.5 flex items-center gap-1.5">
           <History size={12} className="text-zinc-400" />
-          <span>Superadmin Security Audit Log (refund_activity_logs)</span>
+          <span>Latest refund activity</span>
         </h3>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse text-[11px] font-semibold text-zinc-650 dark:text-zinc-400">
             <thead className="text-[9px] uppercase font-bold text-zinc-400 tracking-wider border-b border-zinc-100 dark:border-zinc-850">
               <tr>
-                <th className="py-2">Security Action</th>
-                <th className="py-2">Operator (Role)</th>
-                <th className="py-2">Remarks Details</th>
+                <th className="py-2">Refund</th>
+                <th className="py-2">What happened</th>
+                <th className="py-2">By</th>
+                <th className="py-2">Remarks</th>
                 <th className="py-2">IP Address</th>
-                <th className="py-2 text-right">Activity Timestamp</th>
+                <th className="py-2 text-right">When</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-100 dark:divide-zinc-850">
-              {refundActivityLogs.map((log, idx) => (
+              {recentActivity.length === 0 && (
+                <tr><td colSpan="5" className="py-4 text-center text-zinc-400">No refund activity yet</td></tr>
+              )}
+              {recentActivity.map((log, idx) => (
                 <tr key={idx} className="hover:bg-zinc-50/50 dark:hover:bg-zinc-850/10">
-                  <td className="py-2.5 font-bold font-mono tracking-tight text-[var(--primary)]">{log.action}</td>
-                  <td className="py-2.5 text-zinc-800 dark:text-zinc-200 font-bold">{log.user} ({log.role})</td>
-                  <td className="py-2.5">{log.remarks}</td>
-                  <td className="py-2.5 font-mono text-[10px]">{log.ipAddress}</td>
+                  <td className="py-2.5 font-bold font-mono tracking-tight text-[var(--primary)]">{log.refundNumber}</td>
+                  <td className="py-2.5 text-zinc-800 dark:text-zinc-200 font-bold capitalize">{String(log.status).replace(/_/g, ' ')}</td>
+                  <td className="py-2.5">{log.updatedBy}</td>
+                  <td className="py-2.5">{log.remarks || '—'}</td>
                   <td className="py-2.5 text-right font-mono text-[10px]">{new Date(log.timestamp).toLocaleString('en-IN')}</td>
                 </tr>
               ))}

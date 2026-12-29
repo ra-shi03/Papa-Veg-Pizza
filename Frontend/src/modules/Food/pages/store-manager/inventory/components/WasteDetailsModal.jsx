@@ -7,7 +7,7 @@ import {
   DialogDescription 
 } from "@food/components/ui/dialog";
 import { useWasteDetails } from "../hooks/useWasteDetails";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { 
   Eye, 
   User, 

@@ -80,6 +80,7 @@ router.get('/territories/:id', geographyController.getTerritoryById);
 router.get('/stores', adminController.getStores);
 router.get('/stores/:id([0-9a-fA-F]{24})', adminController.getStoreById);
 router.get('/orders', orderController.listOrdersAdminController);
+router.get('/orders/summary', orderController.ordersSummaryAdminController);
 router.get('/orders/:orderId', orderController.getOrderByIdAdminController);
 router.get('/customers', adminController.getCustomers);
 router.get('/customers/:id', adminController.getCustomerById);

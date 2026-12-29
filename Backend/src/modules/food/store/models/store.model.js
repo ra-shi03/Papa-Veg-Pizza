@@ -81,6 +81,16 @@ const storeSchema = new mongoose.Schema(
             default: true,
             index: true
         },
+        // Switched off because its franchise was deactivated (franchisePause.service.js): it opens again with the franchise
+        closedByFranchise: {
+            type: Boolean,
+            default: false
+        },
+        // Switched off with "Permanently close" (not just suspended): only changes what the screens call it
+        permanentlyClosed: {
+            type: Boolean,
+            default: false
+        },
         approvalStatus: {
             type: String,
             enum: ['Draft', 'Pending', 'Approved', 'Rejected', 'Changes Requested'],

@@ -12,7 +12,7 @@ import {
   DropdownMenuSeparator
 } from "@food/components/ui/dropdown-menu";
 import { Eye, CheckCircle, XOctagon, Truck, MoreVertical } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 
 export function StockRequestsTable({
   data = [],

@@ -125,6 +125,8 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
   const [usages, setUsages] = useState([]);
   const [usagesLoading, setUsagesLoading] = useState(false);
   const [usagesPage, setUsagesPage] = useState(1);
+  const [topStores, setTopStores] = useState([]);
+  const [topRegions, setTopRegions] = useState([]);
   const [usagesTotalCount, setUsagesTotalCount] = useState(0);
   const [usagesTotalPages, setUsagesTotalPages] = useState(1);
 
@@ -135,6 +137,9 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
     }
   }, [coupon, isOpen, activeTab, usagesPage]);
 
+  // Another coupon starts at its first page
+  useEffect(() => { setUsagesPage(1); }, [coupon?._id]);
+
   const fetchUsages = async () => {
     if (!coupon?._id) return;
     setUsagesLoading(true);
@@ -143,8 +148,10 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
       setUsages(result.data || []);
       setUsagesTotalCount(result.totalCount || 0);
       setUsagesTotalPages(result.totalPages || 1);
+      setTopStores(result.topStores || []);
+      setTopRegions(result.topRegions || []);
     } catch (err) {
-      // Clean fallback if no usages exist yet
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || 'Could not load where this coupon was used.');
       setUsages([]);
       setUsagesTotalCount(0);
       setUsagesTotalPages(1);
@@ -152,26 +159,6 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
       setUsagesLoading(false);
     }
   };
-
-  const topStores = useMemo(() => {
-    if (!usages || usages.length === 0) return [];
-    const counts = {};
-    usages.forEach(u => {
-      const storeName = storeMap[u.storeId] || u.storeName || u.storeId || 'Store';
-      counts[storeName] = (counts[storeName] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a,b) => b.count - a.count).slice(0, 3);
-  }, [usages, storeMap]);
-
-  const topRegions = useMemo(() => {
-    if (!usages || usages.length === 0) return [];
-    const counts = {};
-    usages.forEach(u => {
-      const regName = regionMap[u.regionId] || u.regionName || u.regionId || 'Region';
-      counts[regName] = (counts[regName] || 0) + 1;
-    });
-    return Object.entries(counts).map(([name, count]) => ({ name, count })).sort((a,b) => b.count - a.count).slice(0, 3);
-  }, [usages, regionMap]);
 
   if (!isOpen || !coupon) return null;
 
@@ -191,10 +178,10 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
   const customerSegments = coupon.customerSegments || [];
   const customerIds = coupon.customerIds || [];
 
-  // Actual statistics from coupon ledger
-  const totalUses = coupon.usageCount || 0;
+  // From this coupon's own orders (cancelled and refunded ones left out)
+  const totalUses = coupon.redemptions || 0;
   const revenueGenerated = coupon.revenueGenerated || 0;
-  const totalDiscountGiven = 0;
+  const totalDiscountGiven = coupon.discountGiven || 0;
   const averageOrderValue = totalUses > 0 ? Math.round(revenueGenerated / totalUses) : 0;
 
   // Format dates
@@ -638,7 +625,7 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
                       <span className="text-[8.5px] font-black text-zinc-450 dark:text-zinc-555 uppercase tracking-widest">Discount Gifted</span>
                       <div>
                         <h4 className="text-sm font-black text-zinc-900 dark:text-white font-mono">₹{totalDiscountGiven.toLocaleString('en-IN')}</h4>
-                        <span className="text-[8.5px] text-rose-500">out-of-budget</span>
+                        <span className="text-[8.5px] text-rose-500">off customers' bills</span>
                       </div>
                     </div>
 
@@ -646,7 +633,7 @@ export default function CouponDetails({ isOpen, onClose, coupon }) {
                       <span className="text-[8.5px] font-black text-zinc-450 dark:text-zinc-555 uppercase tracking-widest">Revenue Generated</span>
                       <div>
                         <h4 className="text-sm font-black text-zinc-900 dark:text-white font-mono">₹{revenueGenerated.toLocaleString('en-IN')}</h4>
-                        <span className="text-[8.5px] text-emerald-600 font-bold">ROI Return</span>
+                        <span className="text-[8.5px] text-emerald-600 font-bold">from its orders</span>
                       </div>
                     </div>
 

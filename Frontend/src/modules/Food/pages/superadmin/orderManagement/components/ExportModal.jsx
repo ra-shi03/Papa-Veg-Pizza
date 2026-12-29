@@ -1,8 +1,10 @@
 // ExportModal.jsx
 import React, { useState } from 'react';
-import { X, Download, FileSpreadsheet, FileText, File } from 'lucide-react';
+import { X, Download, FileText, File, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
-import { getOrders } from '../AllOrdersData';
+import { jsPDF } from 'jspdf';
+import autoTable from 'jspdf-autotable';
+import { getAllOrders } from '../AllOrdersData';
 
 export default function ExportModal({ isOpen, onClose, activeFilters }) {
   const [format, setFormat] = useState('csv');
@@ -13,17 +15,27 @@ export default function ExportModal({ isOpen, onClose, activeFilters }) {
   const handleExport = async () => {
     setExporting(true);
     try {
-      // The real orders matching the screen's filters
-      const result = await getOrders(activeFilters || {}, 1, 100000);
-      const rows = result.orders || [];
-      const cols = [['Order', 'orderNumber'], ['Placed', 'createdAt'], ['Customer', (o) => o.customer?.name], ['Store', (o) => o.store?.name], ['Status', 'orderStatus'], ['Payment', 'paymentMethod'], ['Payment status', 'paymentStatus'], ['Total', 'grandTotal']];
-      const cell = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-      const csv = [cols.map((c) => c[0]).join(','), ...rows.map((o) => cols.map(([, k]) => cell(typeof k === 'function' ? k(o) : o[k])).join(','))].join('\n');
-      const linkElement = document.createElement('a');
-      linkElement.setAttribute('href', URL.createObjectURL(new Blob([csv], { type: 'text/csv' })));
-      linkElement.setAttribute('download', `PapaVegPizza_Orders_Export_${new Date().toISOString().substring(0, 10)}.csv`);
-      linkElement.click();
-      toast.success(`${rows.length} orders exported as CSV`);
+      // Every order that matches the screen's filters
+      const rows = await getAllOrders(activeFilters || {});
+      if (!rows.length) { toast.error('No orders match these filters'); return; }
+      const cols = [['Order', 'orderNumber'], ['Placed', (o) => new Date(o.createdAt).toLocaleString('en-IN')], ['Customer', (o) => o.customer?.name], ['Store', (o) => o.store?.name], ['Status', 'orderStatus'], ['Payment', 'paymentMethod'], ['Payment status', 'paymentStatus'], ['Total', 'grandTotal']];
+      const value = (o, k) => (typeof k === 'function' ? k(o) : o[k]) ?? '';
+      const fileName = `PapaVegPizza_Orders_Export_${new Date().toISOString().substring(0, 10)}`;
+      if (format === 'pdf') {
+        const doc = new jsPDF({ orientation: 'landscape' });
+        doc.text(`Orders (${rows.length})`, 14, 14);
+        autoTable(doc, { startY: 20, styles: { fontSize: 8 }, head: [cols.map((c) => c[0])], body: rows.map((o) => cols.map(([, k]) => String(value(o, k)))) });
+        doc.save(`${fileName}.pdf`);
+      } else {
+        // text that starts like a formula is kept as text when the file opens in Excel
+        const cell = (v) => `"${String(v).replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
+        const csv = [cols.map((c) => c[0]).join(','), ...rows.map((o) => cols.map(([, k]) => cell(value(o, k))).join(','))].join('\n');
+        const linkElement = document.createElement('a');
+        linkElement.setAttribute('href', URL.createObjectURL(new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' })));
+        linkElement.setAttribute('download', `${fileName}.csv`);
+        linkElement.click();
+      }
+      toast.success(`${rows.length} orders exported`);
       onClose();
     } catch (err) {
       toast.error(err?.message || 'Could not export the orders');
@@ -93,7 +105,7 @@ export default function ExportModal({ isOpen, onClose, activeFilters }) {
               Select Report Format
             </label>
             
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => setFormat('csv')}
@@ -104,20 +116,7 @@ export default function ExportModal({ isOpen, onClose, activeFilters }) {
                 }`}
               >
                 <File size={20} />
-                <span>CSV File</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFormat('xlsx')}
-                className={`p-3 rounded-xl border flex flex-col items-center gap-1.5 transition-all text-xs font-bold ${
-                  format === 'xlsx' 
-                    ? 'border-[var(--primary)] bg-[var(--primary)]/10 text-[var(--primary)]' 
-                    : 'border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-800 text-zinc-500'
-                }`}
-              >
-                <FileSpreadsheet size={20} />
-                <span>Excel Sheet</span>
+                <span>CSV (opens in Excel)</span>
               </button>
 
               <button

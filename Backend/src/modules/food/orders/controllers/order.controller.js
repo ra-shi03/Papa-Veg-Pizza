@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { sendResponse } from '../../../../utils/response.js';
 import { scopedStoreIds } from '../../shared/franchiseScope.js';
 import * as orderService from '../services/order.service.js';
+import { ordersSummary } from '../services/adminOrderQuery.js';
 import { getPublicFeeConfig } from '../services/order-pricing.service.js';
 import * as foodOrderPaymentService from '../services/foodOrderPayment.service.js';
 import {
@@ -345,6 +346,14 @@ export async function listOrdersAdminController(req, res, next) {
     try {
         const result = await orderService.listOrdersAdmin(req.query, { storeIds: await scopedStoreIds(req) });
         return sendResponse(res, 200, 'Orders retrieved', result);
+    } catch (err) {
+        next(err);
+    }
+}
+
+export async function ordersSummaryAdminController(req, res, next) {
+    try {
+        return sendResponse(res, 200, 'Order numbers retrieved', await ordersSummary({ storeIds: await scopedStoreIds(req) }));
     } catch (err) {
         next(err);
     }

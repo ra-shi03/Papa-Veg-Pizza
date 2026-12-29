@@ -37,6 +37,7 @@ export default function Navbar({ onToggleSidebar }) {
     e.preventDefault()
     if (!passwordData.currentPassword || !passwordData.newPassword || !passwordData.confirmPassword) return toast.error("Please fill in all fields")
     if (passwordData.newPassword !== passwordData.confirmPassword) return toast.error("Passwords do not match")
+    if (passwordData.newPassword.length < 8) return toast.error("The new password needs at least 8 characters")
     setIsChangingPassword(true)
     try {
       await adminAPI.changeAdminPassword({ ...passwordData })
@@ -44,7 +45,7 @@ export default function Navbar({ onToggleSidebar }) {
       setShowSettingsModal(false)
       setPasswordData({ currentPassword: "", newPassword: "", confirmPassword: "" })
     } catch (err) {
-      toast.error(err?.response?.data?.message || "Failed to update password")
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || "Failed to update password")
     } finally {
       setIsChangingPassword(false)
     }

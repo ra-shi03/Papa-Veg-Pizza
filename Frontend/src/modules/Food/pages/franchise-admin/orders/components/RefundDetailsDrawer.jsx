@@ -3,7 +3,8 @@ import {
   X, User, ShoppingBag, Landmark, Image as ImageIcon, GitCommit, ShieldCheck, 
   Clock, CheckCircle, Ban, ArrowRight, Download, Eye, Calendar, Sparkles, UserCheck 
 } from "lucide-react";
-import { formatDistanceToNow, format } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { useRefundRequest } from "../ordersQuery";
 import ImagePreviewModal from "./ImagePreviewModal";
 

@@ -43,7 +43,7 @@ export default function DelayAlertModal({ isOpen, onClose, order, onActionComple
         <div className="px-4 py-3 border-b border-zinc-205 dark:border-zinc-800 bg-red-500/10 flex justify-between items-center shrink-0">
           <h3 className="text-sm font-bold text-red-650 dark:text-red-400 flex items-center gap-1.5">
             <AlertTriangle size={16} className="text-red-500 animate-bounce" />
-            CRITICAL DELAY ALERT
+            Order running late
           </h3>
           <button 
             className="text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800 p-1.5 rounded-full transition-colors cursor-pointer"
@@ -66,11 +66,11 @@ export default function DelayAlertModal({ isOpen, onClose, order, onActionComple
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-455">Delay Duration:</span>
-              <span className="text-red-600 font-extrabold">{order.delayText || '15 min delay'}</span>
+              <span className="text-red-600 font-extrabold">{order.delayText || '—'}</span>
             </div>
             <div className="flex justify-between border-t border-zinc-200 dark:border-zinc-800 pt-1.5">
               <span className="text-zinc-455">Rider Assigned:</span>
-              <span>{order.rider?.name || '—'}</span>
+              <span>{order.deliveryPartner?.name || 'No rider yet'}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-zinc-455">Outlet Store:</span>

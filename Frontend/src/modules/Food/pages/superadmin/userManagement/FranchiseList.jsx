@@ -84,7 +84,7 @@ export default function FranchiseList() {
         setFranchises(data)
       } catch (error) {
         console.error("Error fetching franchises:", error)
-        showToast("Failed to fetch franchises", "error")
+        showToast(errorText(error, "Failed to fetch franchises"), "error")
       } finally {
         setIsLoading(false)
       }
@@ -107,15 +107,28 @@ export default function FranchiseList() {
   // Selected Admin Reference
   const [selectedAdmin, setSelectedAdmin] = useState(null)
 
-  // Custom dropdown click row selection
-  const [activeMenuId, setActiveMenuId] = useState(null)
-
   // Toast State
   const [toast, setToast] = useState(null)
 
   const showToast = (message, type = "success") => {
     setToast({ message, type })
     setTimeout(() => setToast(null), 3000)
+  }
+
+  const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback
+
+  /** Turning a franchise off stops its stores and signs its people out; turning it on opens the same stores again. */
+  const handleToggle = async (fran) => {
+    const turnOn = fran.status !== "ACTIVE"
+    const name = fran.franchiseName || fran.name
+    if (!turnOn && !window.confirm(`Deactivate ${name}?\n\nAll its stores stop taking orders, and the franchise admin and store managers can no longer sign in. A store manager who still has live orders can finish them first.`)) return
+    try {
+      await apiClient.patch(`/food/admin/franchises/${fran._id}`, { status: turnOn ? "ACTIVE" : "INACTIVE" })
+      setFranchises((prev) => prev.map((f) => (f.id === fran.id ? { ...f, status: turnOn ? "ACTIVE" : "INACTIVE" } : f)))
+      showToast(turnOn ? `${name} activated. Its stores are open again.` : `${name} deactivated. Its stores have stopped taking orders.`, "success")
+    } catch (err) {
+      showToast(errorText(err, "Could not change the status"), "error")
+    }
   }
 
   // Advanced filters, search, and sorting mapping
@@ -176,23 +189,7 @@ export default function FranchiseList() {
       setIsDeleteModalOpen(false)
       setSelectedAdmin(null)
     } catch (err) {
-      showToast("Failed to delete franchise", "error")
-    }
-  }
-
-  const handleActivateAdmin = async (id) => {
-    const adminRef = franchises.find((f) => f.id === id)
-    if (!adminRef) return;
-
-    try {
-      await apiClient.patch(`/food/admin/franchises/${adminRef._id}`, { status: "ACTIVE" })
-      setFranchises((prev) =>
-        prev.map((f) => (f.id === id ? { ...f, status: "ACTIVE" } : f))
-      )
-      showToast(`${adminRef.name}'s franchise has been Activated!`, "success")
-      setActiveMenuId(null)
-    } catch (err) {
-      showToast("Failed to activate franchise", "error")
+      showToast(errorText(err, "Failed to delete franchise"), "error")
     }
   }
 
@@ -229,7 +226,16 @@ export default function FranchiseList() {
   }
 
   const handleExportCSV = () => {
-    showToast("Franchise database export completed successfully!", "success")
+    if (!filteredFranchises.length) return showToast("No franchises to export", "error")
+    const cols = [["Code", "franchiseCode"], ["Franchise", "franchiseName"], ["Owner", "name"], ["Email", "email"], ["Phone", "phone"], ["City", "city"], ["Region", "regionName"], ["Zone", "zoneName"], ["Type", "type"], ["Duration (years)", "franchiseDuration"], ["Status", "status"], ["Created", "joinedDate"]]
+    // text that starts like a formula is kept as text when the file opens in Excel
+    const cell = (v) => `"${String(v ?? "").replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`
+    const csv = [cols.map((c) => c[0]).join(","), ...filteredFranchises.map((f) => cols.map(([, k]) => cell(f[k])).join(","))].join("\n")
+    const link = document.createElement("a")
+    link.href = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }))
+    link.download = `franchises_${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    showToast(`${filteredFranchises.length} franchises exported`, "success")
   }
 
   return (
@@ -395,22 +401,7 @@ export default function FranchiseList() {
                             type="checkbox" 
                             className="sr-only peer"
                             checked={fran.status === "ACTIVE"}
-                            onChange={async () => {
-                              try {
-                                const newStatus = fran.status === "ACTIVE" ? "INACTIVE" : "ACTIVE"
-                                await apiClient.patch(`/food/admin/franchises/${fran._id}`, { status: newStatus })
-                                const updatedFranchises = franchises.map(f => {
-                                  if (f.id === fran.id) {
-                                    return { ...f, status: newStatus }
-                                  }
-                                  return f
-                                })
-                                setFranchises(updatedFranchises)
-                                showToast(`Franchise ${newStatus === "ACTIVE" ? "Activated" : "Deactivated"}`, "success")
-                              } catch (err) {
-                                showToast("Failed to update status", "error")
-                              }
-                            }}
+                            onChange={() => handleToggle(fran)}
                           />
                           <div className="w-7 h-4 bg-zinc-200 dark:bg-zinc-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-zinc-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-[var(--primary)]"></div>
                         </label>
@@ -437,15 +428,6 @@ export default function FranchiseList() {
                         >
                           <Edit size={14} />
                         </button>
-                        {fran.status === "SUSPENDED" ? (
-                          <button
-                            onClick={() => {}}
-                            className="p-1 rounded-md bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/20 dark:hover:bg-emerald-900/30 text-emerald-600 transition-colors cursor-pointer"
-                            title="Re-Activate"
-                          >
-                            <UserCheck size={14} />
-                          </button>
-                        ) : (
                           <button
                             onClick={() => {
                               setSelectedAdmin(fran)
@@ -456,7 +438,6 @@ export default function FranchiseList() {
                           >
                             <Trash2 size={14} />
                           </button>
-                        )}
                       </div>
                     </td>
                   </tr>

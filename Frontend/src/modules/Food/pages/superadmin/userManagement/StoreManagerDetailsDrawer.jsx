@@ -38,7 +38,7 @@ import {
 } from "recharts"
 import { adminAPI } from "@food/api"
 
-export default function StoreManagerDetailsDrawer({ isOpen, onClose, manager, onEdit }) {
+export default function StoreManagerDetailsDrawer({ isOpen, onClose, manager }) {
   const [activeTab, setActiveTab] = useState("Overview")
   const [fetchedData, setFetchedData] = useState(null)
   const [loading, setLoading] = useState(false)

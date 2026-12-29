@@ -378,6 +378,7 @@ export const adminAPI = {
   /** Orders (admin) – list, get by id, assign delivery partner */
   getOrders: (params = {}) =>
     adminClient.get("/food/admin/orders", { params: { limit: 50, page: 1, ...params } }),
+  getOrdersSummary: () => adminClient.get("/food/admin/orders/summary"),
   getOrderById: (orderId) =>
     adminClient.get(`/food/admin/orders/${String(orderId)}`),
   deleteOrder: (orderId) =>
@@ -442,8 +443,9 @@ export const adminAPI = {
   /** Business Settings */
   getBusinessSettings: () =>
     adminClient.get("/food/admin/business-settings"),
-  getPublicBusinessSettings: () =>
-    userClient.get("/food/admin/business-settings/public"),
+  /** The answer may be kept for a minute by the browser; { fresh: true } asks the server, so a saved setting shows at once. */
+  getPublicBusinessSettings: ({ fresh } = {}) =>
+    userClient.get("/food/admin/business-settings/public", fresh ? { params: { t: Date.now() } } : undefined),
   updateBusinessSettings: (data, files = {}) => {
     const formData = new FormData();
     formData.append("data", JSON.stringify(data));

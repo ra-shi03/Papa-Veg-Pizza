@@ -115,7 +115,7 @@ describe('saving and reading back', () => {
         const res = await fx.call('GET', PUBLIC);
         assert.match(res.headers['cache-control'], /max-age=60/);
         assert.deepEqual(Object.keys(res.body.data).sort(), [
-            'address', 'appThemes', 'cateringEmail', 'cateringPhone', 'companyName', 'currency', 'customerRegistration', 'deliveryRegistration', 'faqContactText', 'favicon', 'fssai', 'gstin', 'invoice', 'logo', 'maintenanceMode', 'maxCodAmount', 'pincode', 'primaryColor', 'region',
+            'address', 'appThemes', 'cateringEmail', 'cateringPhone', 'companyName', 'currency', 'customerRegistration', 'deliveryRegistration', 'faqContactText', 'favicon', 'fssai', 'gstin', 'invoice', 'localization', 'logo', 'maintenanceMode', 'maxCodAmount', 'pincode', 'primaryColor', 'region',
             'secondaryColor', 'state', 'storeRegistration', 'supportEmail', 'supportHours', 'supportPhone', 'themeMode', 'website', 'whatsappNumber',
         ]);
         const text = JSON.stringify(res.body.data);

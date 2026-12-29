@@ -8,6 +8,8 @@ import RejectAppModal from "./RejectAppModal";
 import ReqChangeModal from "./ReqChangeModal";
 import AppFranchiseModal from "./AppFranchiseModal";
 
+const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback;
+
 export default function FranchiseApprovals() {
   const [selectedApp, setSelectedApp] = useState(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
@@ -47,7 +49,7 @@ export default function FranchiseApprovals() {
       setApplications(resApps?.data?.data?.approvals || []);
       setKpis(resApps?.data?.data?.kpis || resKpis?.data?.data || null);
     } catch (error) {
-      console.error("Failed to fetch approvals:", error);
+      toast.error(errorText(error, "Could not load the store approvals"));
     } finally {
       setLoading(false);
     }
@@ -99,12 +101,12 @@ export default function FranchiseApprovals() {
   const handleWizardSubmit = async (wizardData) => {
     try {
       await adminAPI.approveStoreApproval(selectedApp._id, wizardData);
+      toast.success("Store approved");
       fetchData();
       setIsApproveWizardOpen(false);
       setIsDetailsOpen(false);
     } catch (error) {
-      console.error(error);
-      alert("Failed to download file");
+      toast.error(errorText(error, "Could not approve the store"));
     }
   };
 
@@ -134,8 +136,9 @@ export default function FranchiseApprovals() {
       fetchData();
       setIsRejectOpen(false);
       setIsDetailsOpen(false);
+      toast.success("Store rejected");
     } catch (err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not reject the store"));
     }
   };
 
@@ -155,8 +158,9 @@ export default function FranchiseApprovals() {
       fetchData();
       setIsRequestChangesOpen(false);
       setIsDetailsOpen(false);
+      toast.success("Changes requested");
     } catch (err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not send the request"));
     }
   };
 

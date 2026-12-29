@@ -13,7 +13,7 @@ const maskId = (n) => {
 }
 const when = (date) => (date ? new Date(date).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "")
 
-export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, onEdit }) {
+export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider }) {
   // The full signup record from the server (documents, bank, licence, location); the list row is only a fallback
   const { details, loading: loadingDetails, error: detailsError } = useDeliveryPartnerDetails(rider?.id, Boolean(isOpen && rider))
   if (!rider) return null
@@ -87,14 +87,6 @@ export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, o
                   <X size={16} className="text-zinc-700 dark:text-zinc-300" />
                 </button>
                 <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-50">Partner Profile</h3>
-              </div>
-              <div className="flex gap-2">
-                {/* <button
-                  onClick={() => onEdit(rider)}
-                  className="px-3 py-1.5 rounded-lg bg-[var(--primary)] text-white font-semibold text-xs hover:opacity-90 transition-opacity"
-                >
-                  Edit Details
-                </button> */}
               </div>
             </div>
 
@@ -340,19 +332,19 @@ export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, o
               <section className="space-y-3">
                 <div className="flex items-center justify-between">
                   <h4 className="font-bold text-xs text-zinc-900 dark:text-zinc-50">Recent Deliveries</h4>
-                  <button className="text-[var(--primary)] font-bold text-[10px] hover:underline">View History</button>
+                  <span className="text-[10px] font-semibold text-zinc-400">Last 10</span>
                 </div>
                 <div className="bg-white dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-850 rounded-xl overflow-hidden divide-y divide-zinc-150 dark:divide-zinc-850">
-                  {rider.recentDeliveries?.length > 0 ? (
-                    rider.recentDeliveries.map((del) => (
+                  {d.recentDeliveries?.length > 0 ? (
+                    d.recentDeliveries.map((del) => (
                       <div key={del.id} className="p-2.5 flex items-center justify-between hover:bg-zinc-50 dark:hover:bg-zinc-900/50 transition-colors">
                         <div className="flex items-center gap-3">
                           <div className="w-7.5 h-7.5 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400">
                             <FileText size={14} />
                           </div>
                           <div>
-                            <p className="font-bold text-[10px] text-zinc-900 dark:text-zinc-50">Order #{del.id}</p>
-                            <p className="text-[9px] text-zinc-400 font-semibold">{del.date}</p>
+                            <p className="font-bold text-[10px] text-zinc-900 dark:text-zinc-50">{del.orderNumber}</p>
+                            <p className="text-[9px] text-zinc-400 font-semibold">{[del.storeName, when(del.date)].filter(Boolean).join(" · ")}</p>
                           </div>
                         </div>
                         <div className="text-right">
@@ -360,7 +352,7 @@ export default function DeliveryPartnerDetailsDrawer({ isOpen, onClose, rider, o
                             }`}>
                             {del.status}
                           </span>
-                          <p className="text-[10px] font-bold text-zinc-800 dark:text-zinc-150 mt-1">${del.earnings.toFixed(2)} Earnings</p>
+                          <p className="text-[10px] font-bold text-zinc-800 dark:text-zinc-150 mt-1">₹{(Number(del.earning) || 0).toFixed(2)} pay</p>
                         </div>
                       </div>
                     ))

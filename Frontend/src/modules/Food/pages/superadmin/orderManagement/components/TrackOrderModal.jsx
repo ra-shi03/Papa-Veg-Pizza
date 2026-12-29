@@ -1,7 +1,8 @@
 // TrackOrderModal.jsx
 import React, { useState, useEffect } from 'react';
-import { X, Navigation, Phone, MapPin, Clock, RefreshCw, Star, Info } from 'lucide-react';
+import { X, Navigation, Phone, MapPin, Clock, RefreshCw, Info } from 'lucide-react';
 import { getOrderTracking } from '../AllOrdersData';
+import RiderPosition from './RiderPosition';
 
 export default function TrackOrderModal({ isOpen, onClose, orderId }) {
   const [tracking, setTracking] = useState(null);
@@ -41,7 +42,7 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
   if (!isOpen) return null;
 
   const stepperStates = [
-    'Placed', 'Confirmed', 'Preparing', 'Baking', 'Packed', 'Assigned', 'Out For Delivery', 'Delivered'
+    'Placed', 'Confirmed', 'Preparing', 'Packed', 'Assigned', 'Out For Delivery', 'Delivered'
   ];
 
   const getActiveStepIndex = (status) => {
@@ -66,7 +67,7 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
           <div>
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-50 flex items-center gap-1.5">
               <Navigation size={15} className="text-[var(--primary)] animate-pulse" />
-              Live Order Dispatch Radar
+              Track Order
             </h3>
             <p className="text-[10px] text-zinc-500 mt-0.5">Tracking Order {tracking?.orderNumber || ''}</p>
           </div>
@@ -90,7 +91,7 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
         {loading ? (
           <div className="p-8 text-center space-y-4">
             <div className="w-10 h-10 border-4 border-[var(--primary)] border-t-transparent rounded-full animate-spin mx-auto"></div>
-            <p className="text-xs text-zinc-400 font-bold tracking-widest uppercase">Connecting to rider GPS...</p>
+            <p className="text-xs text-zinc-400 font-bold tracking-widest uppercase">Loading...</p>
           </div>
         ) : (
           <div className="p-4 space-y-4 overflow-y-auto max-h-[80vh]">
@@ -98,7 +99,7 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
             {/* Stepper Progress */}
             <div className="bg-zinc-50 dark:bg-zinc-950/40 p-4 rounded-xl border border-zinc-150 dark:border-zinc-800">
               <div className="flex justify-between items-center mb-3">
-                <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Delivery Progress Stepper</span>
+                <span className="text-[9px] font-bold text-zinc-400 uppercase tracking-widest">Order progress</span>
                 <span className="text-[10px] text-zinc-650 bg-[var(--primary)]/10 text-[var(--primary)] font-bold px-2 py-0.5 rounded-full">
                   Status: {tracking.status}
                 </span>
@@ -154,9 +155,6 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
                         </div>
                         <div>
                           <p className="text-xs font-bold text-zinc-900 dark:text-zinc-50">{tracking.rider.name}</p>
-                          <div className="flex items-center gap-1 bg-yellow-105 text-yellow-700 dark:text-yellow-500 px-1 rounded text-[8px] font-bold w-max mt-0.5">
-                            <Star size={9} className="fill-current" /> 4.8 Rating
-                          </div>
                         </div>
                       </div>
 
@@ -178,43 +176,19 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
                 </div>
               </div>
 
-              {/* GPS Plotter Preview */}
-              <div className="bg-zinc-950 border border-zinc-850 rounded-xl overflow-hidden min-h-[160px] relative flex flex-col justify-between shadow-inner">
-                <div className="absolute inset-0 bg-radial-gradient opacity-10 pointer-events-none"></div>
-                <div className="p-3 z-10 flex justify-between items-start">
-                  <span className="text-[8px] text-zinc-400 font-bold uppercase tracking-widest bg-zinc-900/80 px-2 py-0.5 rounded border border-zinc-800">
-                    Live GPS Grid
-                  </span>
-                  <span className="text-[8px] text-emerald-400 font-bold uppercase tracking-widest bg-emerald-950/20 px-2 py-0.5 rounded border border-emerald-800/30 animate-pulse">
-                    Connected
-                  </span>
-                </div>
-
-                {/* Simulated Radar Dot Plot */}
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <div className="w-24 h-24 rounded-full border border-zinc-800/40 animate-ping absolute" />
-                  <div className="w-16 h-16 rounded-full border border-zinc-800/20 absolute" />
-                  {/* Store Coordinate */}
-                  <div className="absolute w-2.5 h-2.5 bg-red-500 rounded-full border border-white z-10 shadow" style={{ top: '45%', left: '35%' }} title="Store Hub" />
-                  {/* Rider Coordinate */}
-                  {tracking.rider && (
-                    <div className="absolute w-2.5 h-2.5 bg-emerald-500 rounded-full border border-white z-20 shadow animate-bounce" style={{ top: '30%', left: '55%' }} title="Rider Location" />
-                  )}
-                  {/* Customer Coordinate */}
-                  <div className="absolute w-2.5 h-2.5 bg-[var(--primary)] rounded-full border border-white z-10 shadow" style={{ top: '65%', left: '70%' }} title="Customer Location" />
-                </div>
-
-                <div className="p-2 bg-zinc-900/90 border-t border-zinc-850 z-10 flex justify-between items-center text-[9px] text-zinc-400 font-semibold font-mono">
-                  <span>Satellites: 4 Linked</span>
-                  <span>Signal: Stable</span>
-                </div>
-              </div>
+              {/* Positions saved on the order */}
+              <RiderPosition
+                store={{ lat: tracking.storeLat, lng: tracking.storeLng }}
+                rider={{ lat: tracking.riderLat, lng: tracking.riderLng }}
+                customer={{ lat: tracking.customerLat, lng: tracking.customerLng }}
+                riderName={tracking.rider?.name}
+              />
             </div>
             
             <div className="bg-zinc-50 dark:bg-zinc-950/30 border border-zinc-150 dark:border-zinc-800 p-2.5 rounded-lg flex items-center gap-2 text-[10px] text-zinc-500 leading-normal font-semibold">
               <Info size={14} className="text-[var(--primary)] shrink-0" />
               <span>
-                Coordinates sync every 15 seconds. Courier telemetry is backed by Google Maps API services. Last coordinate sync: {new Date(tracking.lastUpdated).toLocaleTimeString()}.
+                The rider's position is the last one the delivery app sent. Loaded at {new Date(tracking.lastUpdated).toLocaleTimeString()}. Press refresh for the latest.
               </span>
             </div>
 
@@ -227,7 +201,7 @@ export default function TrackOrderModal({ isOpen, onClose, orderId }) {
             className="h-8 px-4 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-95 shadow-md"
             onClick={onClose}
           >
-            Close Radar
+            Close
           </button>
         </div>
 

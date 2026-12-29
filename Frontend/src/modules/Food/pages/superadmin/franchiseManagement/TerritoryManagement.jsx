@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { toast } from "sonner";
 
 // Sub-components
 import TerritoryManagementData from "./TerritoryManagementData";
@@ -16,6 +17,11 @@ import TerritoryDetails from "./components/TerritoryDetails";
 import AddTerritoryModal from "./components/AddTerritoryModal";
 import EditTerritoryModal from "./components/EditTerritoryModal";
 import apiClient from "../../../../../services/api/axios";
+
+const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback;
+
+// the server calls a switched off territory "Archived"; the screen's filter and buttons say Inactive
+const onOff = (t) => ({ ...t, status: t.status === "Active" ? "Active" : "Inactive" });
 
 export default function TerritoryManagement() {
   // Data states
@@ -48,7 +54,7 @@ export default function TerritoryManagement() {
         const zone = zonesData.find(z => z.id === t.zoneId);
         const region = zone ? regionsData.find(r => r.id === zone.regionId) : null;
         return {
-          ...t,
+          ...onOff(t),
           zoneName: zone ? zone.name : 'Unknown',
           regionName: region ? region.name : 'Unknown',
         };
@@ -59,7 +65,7 @@ export default function TerritoryManagement() {
       setZones(zonesData);
       setFranchises(franchisesData);
     } catch (err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not load the territories"));
     } finally {
       setIsLoading(false);
     }
@@ -213,7 +219,7 @@ export default function TerritoryManagement() {
         
         setTerritories((prev) => prev.map(t => t.id === updatedT.id ? {
             ...t,
-            ...updatedT,
+            ...onOff(updatedT),
             zoneName: zone ? zone.name : 'Unknown',
             regionName: region ? region.name : 'Unknown'
         } : t));
@@ -237,8 +243,9 @@ export default function TerritoryManagement() {
       }
       setIsAddEditModalOpen(false);
       setEditTerritoryData(null);
+      toast.success("Territory saved");
     } catch(err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not save the territory"));
     }
   };
 
@@ -247,8 +254,9 @@ export default function TerritoryManagement() {
     try {
       await apiClient.delete(`/food/admin/territories/${territory.id}`);
       setTerritories(prev => prev.filter(t => t.id !== territory.id));
+      toast.success("Territory deleted");
     } catch (err) {
-      console.error("Error deleting territory:", err);
+      toast.error(errorText(err, "Could not delete the territory"));
     }
   };
 
@@ -258,42 +266,29 @@ export default function TerritoryManagement() {
     setIsStatusConfirmOpen(true);
   };
 
-  const confirmStatusChange = () => {
+  const confirmStatusChange = async () => {
     if (!statusChangeTarget) return;
     const { data, targetStatus } = statusChangeTarget;
-    setTerritories((prev) =>
-      prev.map((t) => (t.id === data.id ? { ...t, status: targetStatus } : t))
-    );
-    if (selectedTerritory?.id === data.id) {
-      setSelectedTerritory((prev) => ({ ...prev, status: targetStatus }));
+    try {
+      await apiClient.patch(`/food/admin/territories/${data.id}`, { status: targetStatus });
+      const status = targetStatus;
+      setTerritories((prev) => prev.map((t) => (t.id === data.id ? { ...t, status } : t)));
+      setSelectedTerritory((prev) => (prev?.id === data.id ? { ...prev, status } : prev));
+      toast.success(`${data.name} is now ${targetStatus.toLowerCase()}`);
+      setIsStatusConfirmOpen(false);
+      setStatusChangeTarget(null);
+    } catch (err) {
+      toast.error(errorText(err, "Could not change the status"));
     }
-    setIsStatusConfirmOpen(false);
-    setStatusChangeTarget(null);
   };
 
-  // Reassignment Submission
-  const handleReassignFranchise = (reassignData) => {
-    const targetFran = franchises.find((f) => f.id === reassignData.newFranchiseId);
-    setTerritories((prev) =>
-      prev.map((t) =>
-        t.id === reassignData.territoryId
-          ? {
-              ...t,
-              assignedFranchiseId: reassignData.newFranchiseId,
-              assignedFranchiseName: targetFran ? targetFran.name : "Unassigned",
-              notes: `${t.notes || ""} [Reassigned to ${targetFran ? targetFran.name : "Unassigned"} on ${reassignData.effectiveDate} Reason: ${reassignData.reason}]`
-            }
-          : t
-      )
-    );
-    if (selectedTerritory?.id === reassignData.territoryId) {
-      setSelectedTerritory((prev) => ({
-        ...prev,
-        assignedFranchiseId: reassignData.newFranchiseId,
-        assignedFranchiseName: targetFran ? targetFran.name : "Unassigned"
-      }));
-    }
-    setIsReassignModalOpen(false);
+  const bulkDeactivate = async (ids) => {
+    const results = await Promise.allSettled(ids.map((id) => apiClient.patch(`/food/admin/territories/${id}`, { status: "Inactive" })));
+    const done = ids.filter((_, i) => results[i].status === "fulfilled");
+    setTerritories((prev) => prev.map((t) => (done.includes(t.id) ? { ...t, status: "Inactive" } : t)));
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) toast.error(`${done.length} of ${ids.length} deactivated. ${errorText(failed.reason, "Some could not be saved")}`);
+    else toast.success(`${done.length} deactivated`);
   };
 
   return (
@@ -416,6 +411,7 @@ export default function TerritoryManagement() {
         setEditTerritoryData={setEditTerritoryData}
         setIsAddEditModalOpen={setIsAddEditModalOpen}
         triggerStatusChange={triggerStatusChange}
+        onBulkDeactivate={bulkDeactivate}
         handleDeleteTerritory={handleDeleteTerritory}
       />
 

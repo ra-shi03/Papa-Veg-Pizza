@@ -1,15 +1,19 @@
 import React, { useState } from "react";
-import { Download, ChevronDown, Plus, Store, CheckCircle, Clock, Ban, RefreshCw, Users, ShoppingBag, AlertTriangle, AlertCircle, TrendingUp, X } from "lucide-react";
+import { Download, ChevronDown, Plus, Store, CheckCircle, Clock, Ban, RefreshCw, Users, ShoppingBag, AlertTriangle, AlertCircle, X } from "lucide-react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { toast } from "sonner";
 import FranchiseStoresData from "./FranchiseStoresData";
 import FranchiseStoresDetails from "./FranchiseStoresDetails";
-import AddFranchiseStores from "./AddFranchiseStores";
-import AnalyticsTabModal from "./AnalyticsTabModal";
-import ComplianceReport from "./ComplianceReport";
 
 import { adminAPI } from "@food/api";
+
+const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback;
+const statusOf = (store) => {
+  if (store.isActive) return 'Active';
+  if (store.closedByFranchise) return 'Franchise off';
+  return store.permanentlyClosed ? 'Closed' : 'Suspended';
+};
 
 export default function FranchiseStores() {
   const [selectedStore, setSelectedStore] = useState(null);
@@ -21,31 +25,21 @@ export default function FranchiseStores() {
   const totalStores = stores.length;
   const activeStores = stores.filter(s => s.status === 'Active').length;
   const suspendedStores = stores.filter(s => s.status === 'Suspended').length;
-  const openNow = activeStores;
-  const closedNow = suspendedStores;
+  // open at this moment by their opening hours (from the server); every other store is closed now
+  const [openNow, setOpenNow] = useState(0);
+  const closedNow = Math.max(0, totalStores - openNow);
 
   // Modals & Drawer States
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [isAddStoreOpen, setIsAddStoreOpen] = useState(false);
-  const [isReassignOpen, setIsReassignOpen] = useState(false);
-  const [isChangeFranchiseOpen, setIsChangeFranchiseOpen] = useState(false);
   const [isSuspendActivateOpen, setIsSuspendActivateOpen] = useState(false);
-  const [isAnalyticsOpen, setIsAnalyticsOpen] = useState(false);
-
-  // Other existing modal states
-  const [isBulkActionOpen, setIsBulkActionOpen] = useState(false);
-  const [isComplianceReportOpen, setIsComplianceReportOpen] = useState(false);
   const [suspendActivateAction, setSuspendActivateAction] = useState('suspend');
   const [isCloseStoreOpen, setIsCloseStoreOpen] = useState(false);
-
-  // Form inputs for sub-modals
-  const [reassignData, setReassignData] = useState({ newManager: "", date: "", reason: "" });
-  const [changeFranchiseData, setChangeFranchiseData] = useState({ newFranchise: "", reason: "", confirmed: false });
 
   const fetchStoresData = async () => {
     try {
       setLoading(true);
-      const res = await adminAPI.getStores();
+      const [res, hours] = await Promise.all([adminAPI.getStores(), adminAPI.getOperatingHoursDashboard().catch(() => null)]);
+      setOpenNow(Number(hours?.data?.data?.storesOpenNow) || 0);
       const fetchedStores = res?.data?.data?.stores || [];
       const mappedStores = fetchedStores.map(store => ({
         id: store.code || store._id,
@@ -58,15 +52,11 @@ export default function FranchiseStores() {
         location: store.territoryId?.name || 'N/A',
         state: store.state || '',
         city: store.city || '',
-        status: store.isActive ? 'Active' : 'Pending',
+        status: statusOf(store),
         type: store.storeType || 'Delivery',
         approval: store.approvalStatus || 'Pending',
-        createdDate: store.createdAt ? new Date(store.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '',
+        createdDate: store.createdAt ? new Date(store.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '',
         phone: store.phone,
-        revenue: '₹ 0',
-        ordersToday: 0,
-        activeKitchenOrders: 0,
-        inventoryStatus: "Healthy",
         latitude: store.latitude || '',
         longitude: store.longitude || '',
         _original: store // store raw reference if needed
@@ -74,7 +64,7 @@ export default function FranchiseStores() {
       setStores(mappedStores);
     } catch (err) {
       console.error(err);
-      toast.error("Failed to load franchise stores");
+      toast.error(errorText(err, "Could not load the stores"));
     } finally {
       setLoading(false);
     }
@@ -183,30 +173,6 @@ export default function FranchiseStores() {
     toast.info("Refreshed live store statuses");
   };
 
-  const handleReassignSubmit = (e) => {
-    e.preventDefault();
-    if (!reassignData.newManager || !reassignData.date || !reassignData.reason) {
-      toast.error("Please fill in all reassign parameters");
-      return;
-    }
-    setStores(prev => prev.map(s => s.id === selectedStore.id ? { ...s, owner: reassignData.newManager } : s));
-    toast.success(`Store Manager successfully reassigned to ${reassignData.newManager}`);
-    setIsReassignOpen(false);
-    setReassignData({ newManager: "", date: "", reason: "" });
-  };
-
-  const handleChangeFranchiseSubmit = (e) => {
-    e.preventDefault();
-    if (!changeFranchiseData.newFranchise || !changeFranchiseData.reason || !changeFranchiseData.confirmed) {
-      toast.error("Please fill in all franchise parameters and confirm");
-      return;
-    }
-    setStores(prev => prev.map(s => s.id === selectedStore.id ? { ...s, franchise: changeFranchiseData.newFranchise } : s));
-    toast.success(`Franchise mapped to ${changeFranchiseData.newFranchise}`);
-    setIsChangeFranchiseOpen(false);
-    setChangeFranchiseData({ newFranchise: "", reason: "", confirmed: false });
-  };
-
   const handleSuspendActivateSubmit = async () => {
     try {
       const actionText = suspendActivateAction === 'suspend' ? 'Suspended' : 'Activated';
@@ -217,11 +183,12 @@ export default function FranchiseStores() {
         setStores(prev => prev.map(s => s.id === selectedStore.id ? { ...s, status: newStatus } : s));
         toast.success(`Store ${selectedStore?.name || "Store"} successfully ${actionText}`);
         setIsSuspendActivateOpen(false);
+        fetchStoresData();
       } else {
         toast.error(res.data?.message || `Failed to ${suspendActivateAction} store`);
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "An error occurred");
+      toast.error(errorText(err, "Could not reach the server"));
     }
   };
 
@@ -237,11 +204,12 @@ export default function FranchiseStores() {
         setStores(prev => prev.map(s => s.id === selectedStore.id ? { ...s, status: 'Closed' } : s));
         toast.success(`Store ${selectedStore.name} successfully closed`);
         setIsCloseStoreOpen(false);
+        fetchStoresData();
       } else {
         toast.error(res.data?.message || "Failed to close store");
       }
     } catch (err) {
-      toast.error(err.response?.data?.message || "An error occurred");
+      toast.error(errorText(err, "Could not reach the server"));
     }
   };
 
@@ -299,7 +267,6 @@ export default function FranchiseStores() {
             <span className="text-[9px] font-black text-black dark:text-zinc-200 uppercase tracking-wider truncate">Total Stores</span>
             <div className="flex items-baseline gap-1.5">
               <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">{totalStores}</h3>
-              <span className="text-emerald-500 font-bold text-[8px] flex items-center gap-0.5"><TrendingUp size={8} />—</span>
             </div>
           </div>
           <div className="p-1.5 rounded-md bg-red-650/10 text-red-650 shrink-0 border border-red-500/20">
@@ -358,18 +325,6 @@ export default function FranchiseStores() {
         setStores={setStores}
         onFilteredStoresChange={setFilteredStores}
         onRowClick={handleRowClick}
-        onReassignManager={(store) => {
-          setSelectedStore(store);
-          setIsReassignOpen(true);
-        }}
-        onChangeFranchise={(store) => {
-          setSelectedStore(store);
-          setIsChangeFranchiseOpen(true);
-        }}
-        onViewAnalytics={(store) => {
-          setSelectedStore(store);
-          setIsAnalyticsOpen(true);
-        }}
         onSuspendActivate={(store, action) => {
           setSelectedStore(store);
           setSuspendActivateAction(action);
@@ -385,195 +340,7 @@ export default function FranchiseStores() {
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         store={selectedStore}
-        onEdit={(store) => {
-          setSelectedStore(store);
-          setIsAddStoreOpen(true);
-        }}
-        onReassignManager={(store) => {
-          setSelectedStore(store);
-          setIsReassignOpen(true);
-        }}
-        onChangeFranchise={(store) => {
-          setSelectedStore(store);
-          setIsChangeFranchiseOpen(true);
-        }}
-        onViewAnalytics={(store) => {
-          setSelectedStore(store);
-          setIsAnalyticsOpen(true);
-        }}
-        onSuspendActivate={(store) => {
-          setSelectedStore(store);
-          setIsSuspendActivateOpen(true);
-        }}
       />
-
-      {/* Add / Edit Store Step Wizard */}
-      <AddFranchiseStores
-        isOpen={isAddStoreOpen}
-        onClose={() => setIsAddStoreOpen(false)}
-        store={selectedStore}
-      />
-
-      {/* View Analytics Modal */}
-      <AnalyticsTabModal
-        isOpen={isAnalyticsOpen}
-        onClose={() => setIsAnalyticsOpen(false)}
-        store={selectedStore}
-      />
-
-      {/* Compliance & Bulk Action modals */}
-      <ComplianceReport isOpen={isComplianceReportOpen} onClose={() => setIsComplianceReportOpen(false)} />
-
-      {/* INLINE MODAL 1: Reassign Store Manager */}
-      {isReassignOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 lg:pl-[var(--panel-sidebar-w,320px)]">
-          <div className="bg-white dark:bg-zinc-900 w-full max-w-md rounded-xl shadow-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 animate-in zoom-in-95">
-            <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-zinc-55 dark:bg-zinc-950">
-              <h3 className="text-xs font-bold text-black dark:text-white uppercase tracking-wider">Reassign Store Manager</h3>
-              <button onClick={() => setIsReassignOpen(false)} className="text-black dark:text-zinc-350 hover:text-red-650 dark:hover:text-red-400"><X size={16} /></button>
-            </div>
-            <form onSubmit={handleReassignSubmit} className="p-4 space-y-4 text-xs">
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">Current Manager</label>
-                <input
-                  type="text"
-                  value={selectedStore?.owner || "—"}
-                  disabled
-                  className="w-full h-8.5 px-3 border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-black dark:text-zinc-300 rounded-lg outline-none cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">New Store Manager *</label>
-                <select
-                  required
-                  value={reassignData.newManager}
-                  onChange={(e) => setReassignData({ ...reassignData, newManager: e.target.value })}
-                  className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-955 rounded-lg text-black dark:text-white outline-none cursor-pointer"
-                >
-                  <option value="">Select Manager...</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">Effective Date *</label>
-                <input
-                  type="date"
-                  required
-                  value={reassignData.date}
-                  onChange={(e) => setReassignData({ ...reassignData, date: e.target.value })}
-                  className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-955 rounded-lg text-black dark:text-white outline-none"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">Reason for Reassignment *</label>
-                <textarea
-                  required
-                  rows="2"
-                  value={reassignData.reason}
-                  onChange={(e) => setReassignData({ ...reassignData, reason: e.target.value })}
-                  placeholder="e.g. Operational rotation or manager reallocation"
-                  className="w-full p-2 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-955 rounded-lg text-black dark:text-white outline-none resize-none"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsReassignOpen(false)}
-                  className="px-4 py-1.5 border border-zinc-300 dark:border-zinc-700 text-black dark:text-zinc-300 font-bold rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-red-650 hover:bg-red-700 text-white font-bold rounded-lg transition-colors active:scale-95"
-                >
-                  Save Changes
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* INLINE MODAL 2: Change Franchise */}
-      {isChangeFranchiseOpen && (
-        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-3 lg:pl-[var(--panel-sidebar-w,320px)]">
-          <div className="bg-white dark:bg-zinc-900 w-full max-w-md rounded-xl shadow-2xl overflow-hidden border border-zinc-200 dark:border-zinc-800 animate-in zoom-in-95">
-            <div className="px-4 py-3 border-b border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-zinc-55 dark:bg-zinc-955">
-              <h3 className="text-xs font-bold text-black dark:text-white uppercase tracking-wider">Change Store Franchise</h3>
-              <button onClick={() => setIsChangeFranchiseOpen(false)} className="text-black dark:text-zinc-350 hover:text-red-650 dark:hover:text-red-400"><X size={16} /></button>
-            </div>
-            <form onSubmit={handleChangeFranchiseSubmit} className="p-4 space-y-4 text-xs">
-              <div className="p-3 bg-rose-50 dark:bg-rose-955/20 border border-rose-250 dark:border-rose-900/30 rounded-lg flex items-start gap-2.5">
-                <AlertCircle className="text-rose-650 mt-0.5 shrink-0" size={15} />
-                <p className="text-[10px] text-rose-800 dark:text-rose-400 font-bold leading-normal">
-                  Warning: Changing the franchise will update reporting relationships, ownership records, and future billing mappings immediately.
-                </p>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">Current Franchise</label>
-                <input
-                  type="text"
-                  value={selectedStore?.franchise || "Papa Veg Pizza India"}
-                  disabled
-                  className="w-full h-8.5 px-3 border border-zinc-200 dark:border-zinc-700 bg-zinc-100 dark:bg-zinc-800 text-black dark:text-zinc-300 rounded-lg outline-none cursor-not-allowed"
-                />
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">New Franchise *</label>
-                <select
-                  required
-                  value={changeFranchiseData.newFranchise}
-                  onChange={(e) => setChangeFranchiseData({ ...changeFranchiseData, newFranchise: e.target.value })}
-                  className="w-full h-8.5 px-3 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 rounded-lg text-black dark:text-white outline-none cursor-pointer"
-                >
-                  <option value="">Select Franchise...</option>
-                  <option value="Papa Veg Pizza North India">Papa Veg Pizza North India</option>
-                  <option value="Papa Veg Pizza Western Hub">Papa Veg Pizza Western Hub</option>
-                  <option value="Papa Veg Pizza MP & Central">Papa Veg Pizza MP &amp; Central</option>
-                </select>
-              </div>
-              <div>
-                <label className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider block mb-1">Reason for Change *</label>
-                <textarea
-                  required
-                  rows="2"
-                  value={changeFranchiseData.reason}
-                  onChange={(e) => setChangeFranchiseData({ ...changeFranchiseData, reason: e.target.value })}
-                  placeholder="Provide justification..."
-                  className="w-full p-2 border border-zinc-300 dark:border-zinc-700 bg-white dark:bg-zinc-950 rounded-lg text-black dark:text-white outline-none resize-none"
-                />
-              </div>
-              <label className="flex items-start gap-2 pt-1 cursor-pointer">
-                <input
-                  type="checkbox"
-                  required
-                  checked={changeFranchiseData.confirmed}
-                  onChange={(e) => setChangeFranchiseData({ ...changeFranchiseData, confirmed: e.target.checked })}
-                  className="mt-0.5 rounded border-zinc-350 text-red-650 focus:ring-red-650"
-                />
-                <span className="text-[10px] font-bold text-black dark:text-zinc-200">
-                  I understand the operational implications of this franchise modification.
-                </span>
-              </label>
-              <div className="flex justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
-                <button
-                  type="button"
-                  onClick={() => setIsChangeFranchiseOpen(false)}
-                  className="px-4 py-1.5 border border-zinc-300 dark:border-zinc-700 text-black dark:text-zinc-300 font-bold rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="px-4 py-1.5 bg-red-650 hover:bg-red-700 text-white font-bold rounded-lg transition-colors active:scale-95"
-                >
-                  Confirm Mapping
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
 
       {/* INLINE MODAL 3: Suspend / Activate Confirmation */}
       {isSuspendActivateOpen && (

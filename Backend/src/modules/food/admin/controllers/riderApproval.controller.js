@@ -30,6 +30,7 @@ export const details = async (req, res, next) => {
       ? await riders.franchiseRiderDetails(req.franchiseScope, req.params.id)
       : await adminService.getDeliveryPartnerById(req.params.id);
     if (!delivery) return res.status(404).json({ success: false, message: 'Delivery partner not found' });
+    if (!isFranchise(req)) delivery.recentDeliveries = await adminService.recentDeliveriesOf(delivery._id);
     return sendResponse(res, 200, 'Delivery partner fetched successfully', { delivery });
   } catch (err) {
     next(err);

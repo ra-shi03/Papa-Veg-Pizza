@@ -4,6 +4,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@food/components/ui/pop
 import { toast } from 'sonner';
 import { adminAPI } from '@/services/api';
 import { resetCurrencyCache } from '@food/utils/useCurrency';
+import { refreshPanelLocale } from '@food/utils/panelLocale';
 import PrintInvoiceModal from '../orderManagement/components/PrintInvoiceModal';
 
 // Same defaults as the server (businessSettings model, `platform`)
@@ -13,21 +14,19 @@ const DEFAULTS = {
   invoicePrefix: 'PVP-', invoiceNumberFormat: 'YEAR-SEQ', invoiceFooter: 'Thank you for choosing Papa Veg Pizza! Visit again.', invoiceTerms: '',
 };
 
-const STORED_ONLY = 'Saved for later: the apps do not use this yet.';
-
-const select = (key, label, options, hint = STORED_ONLY) => ({ key, label, type: 'select', options, hint });
+const select = (key, label, options, hint = '') => ({ key, label, type: 'select', options, hint });
 const number = (key, label, suffix, hint) => ({ key, label, type: 'number', suffix, hint });
 const text = (key, label, extra = {}) => ({ key, label, type: 'text', ...extra });
 
 const TABS = [
   {
     id: 'localization', label: 'Localization', icon: Globe, title: 'Localization',
-    about: 'Currency, language, timezone and formats. Orders and payments are in Indian Rupees.',
+    about: 'How the super admin, franchise and store panels show money, dates and text. The customer and rider apps are not changed.',
     fields: [
-      select('currency', 'Currency', [['INR', 'INR - Indian Rupee'], ['USD', 'USD - US Dollar'], ['EUR', 'EUR - Euro']]),
-      text('currencySymbol', 'Currency Symbol', { hint: STORED_ONLY }),
-      select('language', 'Language', [['English (IN)', 'English (IN)'], ['Hindi', 'Hindi (India)'], ['English (US)', 'English (US)']]),
-      select('timezone', 'Timezone', [['Asia/Kolkata', 'Asia/Kolkata (IST)'], ['UTC', 'UTC (Universal Coordinated Time)']]),
+      select('currency', 'Currency', [['INR', 'INR - Indian Rupee']], 'Orders and payments are in Indian Rupees only.'),
+      select('currencySymbol', 'Currency Symbol', [['₹', '₹'], ['Rs.', 'Rs.'], ['INR', 'INR']]),
+      select('language', 'Language', [['English (IN)', 'English (IN)'], ['Hindi', 'Hindi (India)'], ['English (US)', 'English (US)']], 'Hindi changes the menus, buttons, headings and statuses. Names and typed text stay as written.'),
+      select('timezone', 'Timezone', [['Asia/Kolkata', 'Asia/Kolkata (IST)'], ['UTC', 'UTC (Universal Coordinated Time)']], 'For the times on screen. Reports and business days always follow India time.'),
       select('dateFormat', 'Date Format', [['DD/MM/YYYY', 'DD/MM/YYYY'], ['YYYY-MM-DD', 'YYYY-MM-DD']]),
       select('numberFormat', 'Number Format', [['IN', 'Indian (1,00,000)'], ['US', 'US (100,000)']]),
     ],
@@ -57,7 +56,10 @@ const TABS = [
 
 const NUMBER_KEYS = TABS.flatMap((t) => t.fields || []).filter((f) => f.type === 'number').map((f) => f.key);
 
-const fromServer = (saved = {}) => Object.fromEntries(Object.entries(DEFAULTS).map(([key, fallback]) => [key, saved[key] ?? fallback]));
+const OPTIONS = Object.fromEntries(TABS.flatMap((t) => t.fields || []).filter((f) => f.options).map((f) => [f.key, f.options.map(([value]) => value)]));
+
+// A choice that is no longer offered (an older version had other currencies) reads as the default
+const fromServer = (saved = {}) => Object.fromEntries(Object.entries(DEFAULTS).map(([key, fallback]) => [key, saved[key] === undefined || (OPTIONS[key] && !OPTIONS[key].includes(saved[key])) ? fallback : saved[key]]));
 
 const fromTrainDelivery = (saved = {}) => ({
   defaultAllStores: !!saved.defaultAllStores,
@@ -131,6 +133,7 @@ export default function Settings() {
       setSaved((prev) => ({ ...prev, ...merged }));
       setMeta({ updatedAt: data.updatedAt, updatedBy: data.updatedByName });
       resetCurrencyCache(); // reports pick up the new currency
+      refreshPanelLocale(data.platform);
       toast.success(message);
     } catch (err) {
       toast.error(errorText(err, 'Could not save the settings.'));

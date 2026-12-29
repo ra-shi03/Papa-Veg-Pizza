@@ -7,7 +7,7 @@ import {
   DialogDescription 
 } from "@food/components/ui/dialog";
 import { useAlertDetails } from "../hooks/useAlertDetails";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { 
   Eye, 
   AlertCircle, 

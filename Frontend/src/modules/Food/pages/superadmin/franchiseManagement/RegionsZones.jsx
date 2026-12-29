@@ -9,18 +9,20 @@ import {
 } from "lucide-react";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { toast } from "sonner";
 
 // Sub-components
 import AddRegionModal from "./components/AddRegionModal";
 import EditRegionModal from "./components/EditRegionModal";
 import AddZoneModal from "./components/AddZoneModal";
 import EditZoneModal from "./components/EditZoneModal";
-import AssignTerritoryModal from "./components/AssignTerritoryModal";
 import RegionDetailsDrawer from "./components/RegionDetailsDrawer";
 import ZoneDetailsDrawer from "./components/ZoneDetailsDrawer";
 import RegionsData from "./RegionsData";
 import ZonesData from "./ZonesData";
 import apiClient from "../../../../../services/api/axios";
+
+const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback;
 
 export default function RegionsZones() {
   const [activeTab, setActiveTab] = useState("regions"); // "regions" | "zones"
@@ -39,7 +41,7 @@ export default function RegionsZones() {
       setRegions(regionsRes.data.data || []);
       setZones(zonesRes.data.data || []);
     } catch (error) {
-      console.error("Error fetching geography data:", error);
+      toast.error(errorText(error, "Could not load the regions and zones"));
     } finally {
       setIsLoading(false);
     }
@@ -97,8 +99,6 @@ export default function RegionsZones() {
   const [isZoneModalOpen, setIsZoneModalOpen] = useState(false);
   const [isEditZoneModalOpen, setIsEditZoneModalOpen] = useState(false);
   const [editZoneData, setEditZoneData] = useState(null);
-
-  const [isAssignTerritoryOpen, setIsAssignTerritoryOpen] = useState(false);
 
   // Archive Confirmations
   const [archiveTarget, setArchiveTarget] = useState(null); // { type: "region" | "zone", data: object }
@@ -191,8 +191,9 @@ export default function RegionsZones() {
           createdDate: new Date(response.data.data.createdAt).toISOString().slice(0,10)
       }]);
       setIsRegionModalOpen(false);
+      toast.success("Region added");
     } catch(err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not add the region"));
     }
   };
 
@@ -219,8 +220,9 @@ export default function RegionsZones() {
 
       setIsEditRegionModalOpen(false);
       setEditRegionData(null);
+      toast.success("Region saved");
     } catch(err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not save the region"));
     }
   };
 
@@ -240,8 +242,9 @@ export default function RegionsZones() {
           createdDate: new Date(response.data.data.createdAt).toISOString().slice(0,10)
       }]);
       setIsZoneModalOpen(false);
+      toast.success("Zone added");
     } catch(err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not add the zone"));
     }
   };
 
@@ -270,8 +273,9 @@ export default function RegionsZones() {
 
       setIsEditZoneModalOpen(false);
       setEditZoneData(null);
+      toast.success("Zone saved");
     } catch(err) {
-      console.error(err);
+      toast.error(errorText(err, "Could not save the zone"));
     }
   };
 
@@ -294,41 +298,36 @@ export default function RegionsZones() {
         setZones((prev) => prev.filter((z) => z.id !== data.id));
         if (selectedZone?.id === data.id) setSelectedZone(null);
       }
+      toast.success(`${data.name} deleted`);
     } catch (error) {
-      console.error("Error deleting record:", error);
+      toast.error(errorText(error, "Could not delete it"));
     }
     setIsArchiveConfirmOpen(false);
     setArchiveTarget(null);
   };
 
-  const activateRecord = (type, data) => {
-    if (type === "region") {
-      setRegions((prev) =>
-        prev.map((r) => (r.id === data.id ? { ...r, status: "Active" } : r))
-      );
-      if (selectedRegion?.id === data.id) {
-        setSelectedRegion((prev) => ({ ...prev, status: "Active" }));
-      }
-    } else {
-      setZones((prev) =>
-        prev.map((z) => (z.id === data.id ? { ...z, status: "Active" } : z))
-      );
-      if (selectedZone?.id === data.id) {
-        setSelectedZone((prev) => ({ ...prev, status: "Active" }));
-      }
+  /** The on / off button of a region or zone, saved on the server. */
+  const toggleRecord = async (type, data) => {
+    const status = data.status === "Active" ? "Inactive" : "Active";
+    if (status === "Inactive" && !window.confirm(`Deactivate ${data.name}?${type === "zone" ? " Customers in this zone may not be able to order for delivery." : ""}`)) return;
+    try {
+      await apiClient.patch(`/food/admin/${type}s/${data.id}`, { status });
+      (type === "region" ? setRegions : setZones)((prev) => prev.map((x) => (x.id === data.id ? { ...x, status } : x)));
+      (type === "region" ? setSelectedRegion : setSelectedZone)((prev) => (prev?.id === data.id ? { ...prev, status } : prev));
+      toast.success(`${data.name} is now ${status.toLowerCase()}`);
+    } catch (err) {
+      toast.error(errorText(err, "Could not change the status"));
     }
   };
 
-  // Territory Assign callback
-  const handleSaveAssignments = (payload) => {
-    setZones((prev) =>
-      prev.map((z) =>
-        z.id === payload.zoneId
-          ? { ...z, territoriesCount: payload.assignedTerritories.length }
-          : z
-      )
-    );
-    setIsAssignTerritoryOpen(false);
+  const bulkDeactivate = async (type, ids) => {
+    if (!window.confirm(`Deactivate ${ids.length} ${type}(s)?`)) return;
+    const results = await Promise.allSettled(ids.map((id) => apiClient.patch(`/food/admin/${type}s/${id}`, { status: "Inactive" })));
+    const done = ids.filter((_, i) => results[i].status === "fulfilled");
+    (type === "region" ? setRegions : setZones)((prev) => prev.map((x) => (done.includes(x.id) ? { ...x, status: "Inactive" } : x)));
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) toast.error(`${done.length} of ${ids.length} deactivated. ${errorText(failed.reason, "Some could not be saved")}`);
+    else toast.success(`${done.length} deactivated`);
   };
 
   return (
@@ -518,7 +517,8 @@ export default function RegionsZones() {
             setIsEditRegionModalOpen(true);
           }}
           triggerArchiveConfirm={triggerArchiveConfirm}
-          activateRecord={activateRecord}
+          toggleRecord={toggleRecord}
+          onBulkDeactivate={bulkDeactivate}
           regionsSearch={regionsSearch}
           setRegionsSearch={setRegionsSearch}
           regionsDebouncedSearch={regionsDebouncedSearch}
@@ -535,9 +535,9 @@ export default function RegionsZones() {
             setEditZoneData(z);
             setIsEditZoneModalOpen(true);
           }}
-          setIsAssignTerritoryOpen={setIsAssignTerritoryOpen}
           triggerArchiveConfirm={triggerArchiveConfirm}
-          activateRecord={activateRecord}
+          toggleRecord={toggleRecord}
+          onBulkDeactivate={bulkDeactivate}
           zonesSearch={zonesSearch}
           setZonesSearch={setZonesSearch}
           zonesDebouncedSearch={zonesDebouncedSearch}
@@ -569,11 +569,6 @@ export default function RegionsZones() {
             setIsZoneDrawerOpen(false);
             setEditZoneData(z);
             setIsEditZoneModalOpen(true);
-          }}
-          onAssignTerritory={(z) => {
-            setIsZoneDrawerOpen(false);
-            setSelectedZone(z);
-            setIsAssignTerritoryOpen(true);
           }}
         />
       )}
@@ -619,16 +614,6 @@ export default function RegionsZones() {
           regions={regions}
           existingZones={zones}
           editZone={editZoneData}
-        />
-      )}
-
-      {/* Assign Territory Modal */}
-      {isAssignTerritoryOpen && (
-        <AssignTerritoryModal
-          isOpen={isAssignTerritoryOpen}
-          onClose={() => setIsAssignTerritoryOpen(false)}
-          onSubmit={handleSaveAssignments}
-          zone={selectedZone}
         />
       )}
 

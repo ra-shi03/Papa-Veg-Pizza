@@ -1,10 +1,12 @@
 // CustomerDetailsModal.jsx
 import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { X, User, Phone, MapPin, Landmark, History, FileText } from 'lucide-react';
 import { getCustomerDetailsApi } from '../AllOrdersData';
 import { toast } from 'sonner';
 
 export default function CustomerDetailsModal({ isOpen, onClose, customerId }) {
+  const navigate = useNavigate();
   const [customer, setCustomer] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -90,7 +92,7 @@ export default function CustomerDetailsModal({ isOpen, onClose, customerId }) {
                 <MapPin size={11} /> Saved Delivery Address
               </span>
               <p className="text-zinc-755 dark:text-zinc-350 leading-relaxed pt-1">
-                {customer.address}
+                {customer.address || 'No address used yet'}
               </p>
             </div>
 
@@ -101,6 +103,7 @@ export default function CustomerDetailsModal({ isOpen, onClose, customerId }) {
               </span>
               
               <div className="flex gap-2 flex-wrap">
+                {!customer.recentOrders?.length && <span className="text-zinc-400">No orders yet</span>}
                 {customer.recentOrders?.map((ordNumber, idx) => (
                   <span key={idx} className="bg-zinc-50 dark:bg-zinc-950 text-zinc-705 dark:text-zinc-300 font-mono font-bold px-2 py-0.5 rounded border border-zinc-200 dark:border-zinc-805">
                     {ordNumber}
@@ -124,7 +127,7 @@ export default function CustomerDetailsModal({ isOpen, onClose, customerId }) {
             {/* Footer action buttons */}
             <div className="pt-2 flex gap-3 border-t border-zinc-150 dark:border-zinc-800">
               <button 
-                onClick={() => toast.info(`Navigating to customer profile details...`)}
+                onClick={() => navigate(`/food/superadmin/customers/profile/${customer._id}`)}
                 className="flex-1 bg-zinc-800 hover:bg-zinc-755 text-white h-9 rounded-lg text-xs font-bold transition-all cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
               >
                 <History size={13} />

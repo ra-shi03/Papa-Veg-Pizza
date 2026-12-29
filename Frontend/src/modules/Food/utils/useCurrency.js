@@ -10,7 +10,7 @@ const listeners = new Set()
 
 function load() {
   if (!pending) {
-    pending = adminAPI.getPublicBusinessSettings()
+    pending = adminAPI.getPublicBusinessSettings({ fresh: true })
       .then((res) => {
         const c = res?.data?.data?.currency
         loaded = { code: c?.code || FALLBACK.code, symbol: c?.symbol || FALLBACK.symbol, numberFormat: c?.numberFormat || FALLBACK.numberFormat }

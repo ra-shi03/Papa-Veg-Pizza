@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator
 } from "@food/components/ui/dropdown-menu";
 import { Eye, Truck, CheckCircle2, Megaphone, MoreVertical } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 
 export function ShortagesTable({
   data = [],

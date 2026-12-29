@@ -9,7 +9,7 @@ import {
   DropdownMenuSeparator
 } from "@food/components/ui/dropdown-menu";
 import { Eye, CheckCircle, FilePlus, MoreVertical } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { SeverityBadge } from "./SeverityBadge";
 import { StatusBadge } from "./StatusBadge";
 

@@ -1,6 +1,7 @@
 // The super admin's order screens on real data: GET /food/admin/orders (list) and /food/admin/orders/:id (one order),
 
 import { adminAPI } from "@food/api"
+import { adminClient } from "@/services/api/axios"
 
 const STATUS = {
   created: "Placed", confirmed: "Confirmed", preparing: "Preparing", ready_for_pickup: "Packed", reached_pickup: "Packed",
@@ -9,7 +10,17 @@ const STATUS = {
 }
 const ROLE = { USER: "Customer", STORE: "Store", STORE_MANAGER: "Store Manager", KITCHEN_STAFF: "Kitchen Staff", DELIVERY_PARTNER: "Rider", ADMIN: "Admin", SYSTEM: "System" }
 const METHOD = { cash: "COD", wallet: "Wallet", razorpay: "Online", razorpay_qr: "QR" }
+const PAID = ["paid", "authorized", "captured", "settled"]
 const num = (v) => Number(v) || 0
+
+/** Late in the kitchen (same rule as the store's Delayed Orders page): minutes past the time the food was promised. */
+const delayOf = (o) => {
+  const due = o.kitchen?.expectedReadyAt
+  if (!due || o.kitchen?.delayResolvedAt || !["confirmed", "preparing"].includes(o.orderStatus)) return 0
+  const late = Date.now() - new Date(due).getTime()
+  return late > 0 ? Math.max(1, Math.floor(late / 60000)) : 0
+}
+const delayLabel = (m) => (!m ? "" : m < 60 ? `${m} min late` : m < 1440 ? `${Math.floor(m / 60)} h ${m % 60} min late` : `${Math.floor(m / 1440)} d late`)
 
 const idOf = (v) => (v && typeof v === "object" ? String(v._id || "") : String(v || ""))
 const statusOf = (o) => {
@@ -70,11 +81,14 @@ export function toAdminOrder(o, { franchises = new Map(), stores = new Map() } =
     grandTotal: num(pricing.total),
     orderType: o.isPickup === true ? "Pickup" : "Delivery",
     paymentMethod: METHOD[pay.method] || pay.method || "",
-    paymentStatus: pay.status === "paid" ? "Paid" : pay.status === "refunded" ? "Refunded" : pay.status === "failed" ? "Failed" : "Pending",
+    paymentStatus: PAID.includes(pay.status) ? "Paid" : pay.status === "refunded" ? "Refunded" : pay.status === "failed" ? "Failed" : "Pending",
     orderStatus: statusOf(o),
+    delayMinutes: delayOf(o),
+    delayText: delayLabel(delayOf(o)),
     couponCode: pricing.couponCode || "",
     specialInstructions: o.note || "",
     createdAt: o.createdAt,
+    updatedAt: o.updatedAt,
     eta: o.kitchen?.expectedReadyAt ? new Date(o.kitchen.expectedReadyAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "",
     customer: {
       _id: idOf(o.userId),
@@ -112,62 +126,69 @@ const lookups = async () => {
   }
 }
 
-let cache = { at: 0, orders: [], lookups: null }
-async function load(force = false) {
-  if (!force && Date.now() - cache.at < 1500) return cache
-  const [res, lk] = await Promise.all([adminAPI.getOrders({ limit: 200, page: 1 }), lookups()])
-  const raw = res?.data?.data?.orders || res?.data?.data?.data || []
-  cache = { at: Date.now(), orders: raw.map((o) => toAdminOrder(o, lk)), lookups: lk }
-  return cache
+// The franchise / store names and filter lists are read again at most every 30 seconds
+let cache = { at: 0, promise: null }
+const cachedLookups = () => {
+  if (!cache.promise || Date.now() - cache.at > 30000) cache = { at: Date.now(), promise: lookups() }
+  return cache.promise
 }
 
-/** Filter, sort and page the loaded orders the way the screen asks. */
+const picked = (v) => (v && v !== "All" ? v : undefined)
+const STAGE = {
+  Placed: "placed", Confirmed: "confirmed", Preparing: "preparing", Packed: "packed", Assigned: "assigned",
+  "Out For Delivery": "out_for_delivery", Delivered: "delivered", Cancelled: "cancelled",
+}
+const METHOD_KEY = { COD: "cash", Wallet: "wallet", Online: "razorpay", QR: "razorpay_qr" }
+
+/** The screen's filters as the server's query (the server searches, filters, sorts and pages over every order). */
+const toQuery = (f = {}) => ({
+  search: String(f.search || "").trim() || undefined,
+  franchiseId: picked(f.franchise),
+  storeId: picked(f.store),
+  city: picked(f.city),
+  orderType: picked(f.orderType),
+  paymentMethod: METHOD_KEY[f.paymentMethod],
+  paymentStatus: picked(f.paymentStatus),
+  stage: STAGE[f.orderStatus] || f.stage,
+  riderId: picked(f.rider),
+  delayed: f.delayedOnly ? "true" : undefined,
+  startDate: f.fromDate ? new Date(`${f.fromDate}T00:00:00`).toISOString() : undefined,
+  endDate: f.toDate ? new Date(`${f.toDate}T23:59:59.999`).toISOString() : undefined,
+})
+
 export async function fetchAdminOrders(filters = {}, page = 1, limit = 5, sortBy = "createdAt", sortOrder = "desc") {
-  const { orders } = await load(true)
-  const q = String(filters.search || "").toLowerCase()
-  let list = orders.filter((o) => {
-    if (q && !(o.orderNumber.toLowerCase().includes(q) || o.customer.name.toLowerCase().includes(q) || String(o.customer.phone).includes(q))) return false
-    if (filters.franchise && filters.franchise !== "All" && o.franchiseId !== filters.franchise) return false
-    if (filters.store && filters.store !== "All" && o.storeId !== filters.store) return false
-    if (filters.city && filters.city !== "All" && o.store.city !== filters.city && o.franchise.city !== filters.city) return false
-    if (filters.orderType && filters.orderType !== "All" && o.orderType !== filters.orderType) return false
-    if (filters.paymentMethod && filters.paymentMethod !== "All" && o.paymentMethod !== filters.paymentMethod) return false
-    if (filters.paymentStatus && filters.paymentStatus !== "All" && o.paymentStatus !== filters.paymentStatus) return false
-    if (filters.orderStatus && filters.orderStatus !== "All" && o.orderStatus !== filters.orderStatus) return false
-    if (filters.fromDate && new Date(o.createdAt) < new Date(filters.fromDate)) return false
-    if (filters.toDate && new Date(o.createdAt) > new Date(`${filters.toDate}T23:59:59`)) return false
-    return true
-  })
-  list = list.sort((a, b) => {
-    const va = sortBy === "customerName" ? a.customer.name.toLowerCase() : sortBy === "storeName" ? a.store.name.toLowerCase() : a[sortBy]
-    const vb = sortBy === "customerName" ? b.customer.name.toLowerCase() : sortBy === "storeName" ? b.store.name.toLowerCase() : b[sortBy]
-    if (va < vb) return sortOrder === "asc" ? -1 : 1
-    if (va > vb) return sortOrder === "asc" ? 1 : -1
-    return 0
-  })
-  const start = (page - 1) * limit
-  return { orders: list.slice(start, start + limit), total: list.length, page, pages: Math.ceil(list.length / limit) }
+  const [res, lk] = await Promise.all([adminAPI.getOrders({ ...toQuery(filters), page, limit, sortBy, sortOrder }), cachedLookups()])
+  const data = res?.data?.data || {}
+  const total = num(data.total ?? data.meta?.total ?? data.pagination?.total)
+  return { orders: (data.orders || []).map((o) => toAdminOrder(o, lk)), total, page, pages: Math.ceil(total / limit) }
 }
 
+/** Every order that matches (for the export), read 100 at a time. */
+export async function fetchAllAdminOrders(filters = {}) {
+  const all = []
+  for (let page = 1; ; page += 1) {
+    const { orders, total } = await fetchAdminOrders(filters, page, 100)
+    all.push(...orders)
+    if (orders.length < 100 || all.length >= total) return all
+  }
+}
+
+/** The number cards, counted by the server over every order. */
 export async function fetchAdminKpis() {
-  const { orders } = await load()
-  const today = new Date().toDateString()
-  const paid = orders.filter((o) => o.paymentStatus === "Paid")
-  const sum = orders.reduce((s, o) => s + o.grandTotal, 0)
+  const s = (await adminAPI.getOrdersSummary())?.data?.data || {}
+  const stage = s.stages || {}
   return {
-    totalOrders: orders.length,
-    todayOrders: orders.filter((o) => new Date(o.createdAt).toDateString() === today).length,
-    completedOrders: orders.filter((o) => o.orderStatus === "Delivered").length,
-    pendingOrders: orders.filter((o) => o.orderStatus !== "Delivered" && o.orderStatus !== "Cancelled").length,
-    cancelledOrders: orders.filter((o) => o.orderStatus === "Cancelled").length,
-    refundedOrders: orders.filter((o) => o.paymentStatus === "Refunded").length,
-    aov: orders.length ? Math.round(sum / orders.length) : 0,
-    totalRevenue: paid.reduce((s, o) => s + o.grandTotal, 0),
+    totalOrders: num(s.totalOrders), todayOrders: num(s.todayOrders), completedOrders: num(stage.delivered), pendingOrders: num(stage.live),
+    cancelledOrders: num(stage.cancelled), refundedOrders: num(s.refundedOrders), aov: num(s.averageOrderValue), totalRevenue: num(s.paidRevenue),
+    live: {
+      activeCount: num(stage.live), preparingCount: num(stage.confirmed) + num(stage.preparing), packedCount: num(stage.packed),
+      assignedCount: num(stage.assigned), transitCount: num(stage.out_for_delivery), delayedCount: num(s.delayedOrders),
+    },
   }
 }
 
 export async function fetchAdminOrder(orderId) {
-  const [res, lk] = await Promise.all([adminAPI.getOrderById(orderId), lookups()])
+  const [res, lk] = await Promise.all([adminAPI.getOrderById(orderId), cachedLookups()])
   const raw = res?.data?.data?.order
   if (!raw) throw new Error("Order not found")
   return toAdminOrder(raw, lk)
@@ -192,22 +213,17 @@ export async function fetchAdminTracking(orderId) {
 
 /** The franchise and store lists for the filters, from the server. */
 export async function fetchFilterOptions() {
-  const { lookups: lk } = await load()
+  const lk = await cachedLookups()
   return {
     franchises: lk.franchiseList.map((f) => ({ _id: String(f._id), name: f.name, city: f.city || "" })),
-    stores: lk.storeList.map((s) => ({ _id: String(s._id), name: s.storeName, franchiseId: String(s.franchiseId || "") })),
+    stores: lk.storeList.map((s) => ({ _id: String(s._id), name: s.storeName, city: s.city || "", franchiseId: String(s.franchiseId || "") })),
   }
 }
 
 /** Orders still in progress (not delivered, not cancelled), for the live tracking screen. */
 export async function fetchLiveOrders(filters = {}, page = 1, limit = 5, sortBy = "createdAt", sortOrder = "desc") {
-  const all = await fetchAdminOrders({ ...filters, orderStatus: "All" }, 1, 1000, sortBy, sortOrder)
-  let list = all.orders.filter((o) => o.orderStatus !== "Delivered" && o.orderStatus !== "Cancelled")
-  if (filters.orderStatus && filters.orderStatus !== "All") list = list.filter((o) => o.orderStatus === filters.orderStatus)
-  if (filters.rider && filters.rider !== "All") list = list.filter((o) => o.deliveryPartnerId === filters.rider)
-  list = list.map((o) => ({ ...o, delayMinutes: 0, delayText: "", gps: {}, expectedDeliveryTime: o.eta }))
-  const start = (page - 1) * limit
-  return { orders: list.slice(start, start + limit), total: list.length, page, pages: Math.ceil(list.length / limit) }
+  const result = await fetchAdminOrders({ ...filters, stage: "live" }, page, limit, sortBy, sortOrder)
+  return { ...result, orders: result.orders.map((o) => ({ ...o, expectedDeliveryTime: o.eta })) }
 }
 
 /** One live order with its rider's last known position (no position is invented). */
@@ -216,7 +232,7 @@ export async function fetchLiveTracking(orderId) {
   const p = o.deliveryPartner || {}
   return {
     orderId: o._id, orderNumber: o.orderNumber, orderStatus: o.orderStatus, createdAt: o.createdAt,
-    expectedDeliveryTime: o.eta, delayMinutes: 0, grandTotal: o.grandTotal, paymentMethod: o.paymentMethod, orderType: o.orderType,
+    expectedDeliveryTime: o.eta, delayMinutes: o.delayMinutes, delayText: o.delayText, grandTotal: o.grandTotal, paymentMethod: o.paymentMethod, orderType: o.orderType,
     customer: o.customer, store: o.store, franchise: { name: o.franchise.name },
     rider: p.name ? { _id: p._id, name: p.name, phone: p.phone, vehicleNumber: p.vehicleNumber || "", lat: p.currentLat, lng: p.currentLng, status: o.orderStatus } : null,
   }
@@ -236,8 +252,9 @@ export async function fetchRiderDetails(riderId) {
 }
 
 export async function fetchCustomerDetails(customerId) {
-  const res = await adminAPI.getCustomerById(customerId)
+  const [res, past] = await Promise.all([adminAPI.getCustomerById(customerId), adminClient.get(`/food/admin/customers/${customerId}/history`).catch(() => null)])
   const c = res?.data?.data?.customer || res?.data?.data || {}
+  const { orders = [], addresses = [] } = past?.data?.data || {}
   if (!c || !(c._id || c.id)) throw new Error("Customer not found")
-  return { _id: c._id || c.id, name: c.name || "", phone: c.phone || "", address: c.address || "", recentOrders: [], lifetimeOrders: c.totalOrders || 0, lifetimeSpend: c.totalSpent || 0, notes: "" }
+  return { _id: c._id || c.id, name: c.name || "", phone: c.phone || "", address: c.address || addresses[0] || "", recentOrders: orders.slice(0, 5).map((o) => o.orderNumber), lifetimeOrders: c.totalOrders || 0, lifetimeSpend: c.totalSpent || 0, notes: "" }
 }

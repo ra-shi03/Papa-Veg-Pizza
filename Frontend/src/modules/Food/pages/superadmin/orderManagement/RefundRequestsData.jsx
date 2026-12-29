@@ -3,8 +3,6 @@
 import { useState, useEffect } from 'react';
 import { adminClient } from '@/services/api/axios';
 
-export const refundActivityLogs = [];
-
 const STATUS = { pending: 'requested', processing: 'processing', processed: 'completed', rejected: 'rejected', failed: 'failed' };
 const cache = new Map();
 
@@ -19,6 +17,7 @@ const toRefund = (r) => {
     orderNumber: r.order?.orderNumber || String(r.orderId),
     customerName: r.customer?.name || 'Customer',
     customer: r.customer || {},
+    customerId: String(r.userId || ''),
     order: r.order || { items: [] },
     refundAmount: Number(r.amount) || 0,
     reason: r.reason || '',

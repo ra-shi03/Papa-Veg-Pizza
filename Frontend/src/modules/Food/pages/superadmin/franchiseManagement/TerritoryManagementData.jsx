@@ -30,6 +30,7 @@ export default function TerritoryManagementData({
   setEditTerritoryData,
   setIsAddEditModalOpen,
   triggerStatusChange,
+  onBulkDeactivate,
   handleDeleteTerritory
 }) {
   // Advanced Filter toggle
@@ -182,9 +183,7 @@ export default function TerritoryManagementData({
 
   const handleBulkDeactivate = () => {
     if (selectedIds.length === 0) return;
-    setTerritories((prev) =>
-      prev.map((t) => (selectedIds.includes(t.id) ? { ...t, status: "Inactive" } : t))
-    );
+    onBulkDeactivate(selectedIds);
     setSelectedIds([]);
   };
 

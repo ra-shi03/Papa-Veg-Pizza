@@ -48,7 +48,8 @@ const businessSettingsSchema = new mongoose.Schema(
             },
         },
         // Super admin > Settings tabs. Enforced by the server: minimumOrderAmount and maxDeliveryRadiusKm (order
-        // placement), refundWindowHours (customer refund requests); the invoice fields are printed on invoices. The rest is only stored. 0 = no limit / server default.
+        // placement), refundWindowHours (customer refund requests); the invoice fields are printed on invoices; the first six are how the
+        // admin panels show money, dates and language (Frontend utils/panelLocale.jsx). 0 = no limit / server default.
         platform: {
             currency: { type: String, default: 'INR' },
             currencySymbol: { type: String, default: '₹' },

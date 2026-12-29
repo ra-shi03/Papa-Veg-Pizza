@@ -5,8 +5,6 @@ import StatsCards from "./StatsCards";
 import ProductsData from "./ProductsData";
 import ProductsDetail from "./ProductsDetail";
 import AddProducts from "./AddProducts";
-import CloneModal from "./CloneModal";
-import ArchiveModal from "./ArchiveModal";
 import DeleteModal from "./DeleteModal";
 
 export default function ProductsManagement() {
@@ -15,10 +13,8 @@ export default function ProductsManagement() {
   // Modal states
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const [isFormOpen, setIsFormOpen] = useState(false);
-  const [formMode, setFormMode] = useState("add"); // "add", "edit", "clone"
+  const [formMode, setFormMode] = useState("add"); // "add" or "edit"
 
-  const [isCloneModalOpen, setIsCloneModalOpen] = useState(false);
-  const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
   const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
   // Toast / Alert banner state
@@ -89,7 +85,7 @@ export default function ProductsManagement() {
   const handleViewProduct = async (product) => {
     try {
       const id = product._id || product.id;
-      if (id && !String(id).startsWith("PP-V-")) {
+      if (id) {
         const res = await adminClient.get(`/food/admin/products/${id}`);
         setSelectedProduct(res.data.data);
       } else {
@@ -107,7 +103,7 @@ export default function ProductsManagement() {
   const handleEditProduct = async (product) => {
     try {
       const id = product._id || product.id;
-      if (id && !String(id).startsWith("PP-V-")) {
+      if (id) {
         const res = await adminClient.get(`/food/admin/products/${id}`);
         setSelectedProduct(res.data.data);
       } else {
@@ -124,145 +120,62 @@ export default function ProductsManagement() {
     }
   };
 
-  const handleCloneRequest = (product) => {
-    setSelectedProduct(product);
-    setIsCloneModalOpen(true);
-  };
-
-  const handleArchiveRequest = (product) => {
-    setSelectedProduct(product);
-    setIsArchiveModalOpen(true);
-  };
-
   const handleDeleteRequest = (product) => {
     setSelectedProduct(product);
     setIsDeleteModalOpen(true);
   };
 
-  // Confirmations
-  const handleConfirmClone = (product, cloneOptions) => {
-    // Open the Form drawer prefilled in clone mode
-    setFormMode("clone");
-    setIsFormOpen(true);
-    triggerAlert(`Cloned specifications loaded for ${product.name}!`, "success");
-  };
-
-  const handleConfirmArchive = (product) => {
-    try {
-      const stored = localStorage.getItem("pvp_products_v2");
-      let list = stored ? JSON.parse(stored) : [];
-      list = list.map(p => p.id === product.id ? { ...p, status: "Archived" } : p);
-      localStorage.setItem("pvp_products_v2", JSON.stringify(list));
-      window.dispatchEvent(new Event("pvp_products_changed_v2"));
-    } catch (e) {}
-    // Update local stats and status
-    triggerAlert(`Product "${product.name}" has been successfully archived.`, "warning");
-    setStats((prev) => ({
-      ...prev,
-      activeProducts: prev.activeProducts - 1,
-      archivedProducts: prev.archivedProducts + 1
-    }));
-  };
+  const reason = (e) => e?.response?.data?.message || e?.response?.data?.error || e?.message || "Could not reach the server";
+  const catalogChanged = () => window.dispatchEvent(new Event("pvp_products_changed_v2")); // the table and the cards read again
 
   const handleConfirmDelete = async (product) => {
     try {
-      const deleteId = product._id || product.id;
-      if (deleteId && !String(deleteId).startsWith("PP-V-")) {
-        await adminClient.delete(`/food/admin/products/${deleteId}`);
-      }
-      
-      // Keep local sync for table
-      const stored = localStorage.getItem("pvp_products_v2");
-      let list = stored ? JSON.parse(stored) : [];
-      list = list.filter(p => p.id !== product.id && p._id !== product._id);
-      localStorage.setItem("pvp_products_v2", JSON.stringify(list));
-      window.dispatchEvent(new Event("pvp_products_changed_v2"));
-      
-      triggerAlert(`Product "${product.name || product.title}" permanently deleted successfully.`, "success");
+      await adminClient.delete(`/food/admin/products/${product._id || product.id}`);
+      catalogChanged();
+      triggerAlert(`Product "${product.name || product.title}" deleted.`, "success");
       setIsDeleteModalOpen(false);
-      setStats((prev) => ({
-        ...prev,
-        totalProducts: Math.max(0, prev.totalProducts - 1),
-        activeProducts: product.status === "Active" ? Math.max(0, prev.activeProducts - 1) : prev.activeProducts,
-        draftProducts: product.status === "Draft" ? Math.max(0, prev.draftProducts - 1) : prev.draftProducts,
-        archivedProducts: product.status === "Archived" ? Math.max(0, prev.archivedProducts - 1) : prev.archivedProducts
-      }));
     } catch (e) {
-      console.error(e);
-      triggerAlert("Failed to delete product via API.", "error");
+      triggerAlert(`Could not delete the product: ${reason(e)}`, "error");
     }
   };
 
   const handleSaveProduct = async (formData, mode) => {
     try {
-      if (mode === "add" || mode === "clone") {
-        await adminClient.post('/food/admin/products', formData);
-        triggerAlert(`New product "${formData.name}" added to catalog successfully!`, "success");
-      } else if (mode === "edit") {
+      if (mode === "edit") {
         await adminClient.patch(`/food/admin/products/${formData._id || formData.id}`, formData);
-        triggerAlert(`Product configurations updated for "${formData.name}".`, "success");
+        triggerAlert(`Product "${formData.name}" updated.`, "success");
+      } else {
+        await adminClient.post('/food/admin/products', formData);
+        triggerAlert(`Product "${formData.name}" added.`, "success");
       }
-      
-      // Update local storage so the table updates for now
-      const stored = localStorage.getItem("pvp_products_v2");
-      let list = stored ? JSON.parse(stored) : [];
-      if (mode === "add" || mode === "clone") {
-        const newProd = {
-          ...formData,
-          id: formData.id || `PP-V-${Math.floor(Math.random() * 900) + 100}`,
-          lastUpdated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }),
-          createdBy: "Admin Shubh"
-        };
-        list.push(newProd);
-      } else if (mode === "edit") {
-        list = list.map(p => (p.id === formData.id || p._id === formData._id) ? { ...p, ...formData, lastUpdated: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) } : p);
-      }
-      localStorage.setItem("pvp_products_v2", JSON.stringify(list));
-      window.dispatchEvent(new Event("pvp_products_changed_v2"));
+      catalogChanged();
       setIsFormOpen(false);
     } catch (e) {
-      console.error(e);
-      triggerAlert("Failed to save product via API.", "error");
+      triggerAlert(`Could not save the product: ${reason(e)}`, "error");
     }
   };
 
-  // Bulk operation actions
+  // Bulk operation actions: each product is saved on its own, and the message says how many really changed
+  const BULK = {
+    "Activate": { done: "activated", body: { status: "Active", availability: "In Stock" } },
+    "Deactivate": { done: "deactivated (moved to Draft)", body: { status: "Draft" } },
+    "Out of Stock": { done: "marked out of stock", body: { status: "Out Of Stock", availability: "Out Of Stock" } },
+    "In Stock": { done: "marked in stock", body: { status: "Active", availability: "In Stock" } },
+    "Archive": { done: "archived", body: { status: "Archived" } },
+    "Delete": { done: "deleted" },
+  };
+
   const handleBulkAction = async (action, productIds) => {
-    try {
-      if (action === "Out of Stock" || action === "Mark Out of Stock") {
-        await Promise.all(
-          productIds.map(id =>
-            adminClient.patch(`/food/admin/products/${id}`, {
-              availability: "Out Of Stock",
-              status: "Out Of Stock"
-            }).catch(() => {})
-          )
-        );
-        window.dispatchEvent(new Event("pvp_products_changed_v2"));
-        triggerAlert(`${productIds.length} products marked as Out of Stock.`, "warning");
-        return;
-      }
-      if (action === "In Stock" || action === "Mark In Stock") {
-        await Promise.all(
-          productIds.map(id =>
-            adminClient.patch(`/food/admin/products/${id}`, {
-              availability: "In Stock",
-              status: "Active"
-            }).catch(() => {})
-          )
-        );
-        window.dispatchEvent(new Event("pvp_products_changed_v2"));
-        triggerAlert(`${productIds.length} products marked as In Stock.`, "success");
-        return;
-      }
-      triggerAlert(`Bulk action "${action}" completed successfully on ${productIds.length} items.`, "success");
-    } catch (_) {
-      triggerAlert(`Bulk action "${action}" completed.`, "success");
-    }
-  };
-
-  const refreshCatalog = () => {
-    triggerAlert("POS catalog channels synchronized and refreshed.", "success");
+    const { body, done } = BULK[action];
+    if (!body && !window.confirm(`Delete ${productIds.length} product(s) for good? This cannot be undone.`)) return false;
+    const results = await Promise.allSettled(productIds.map((id) =>
+      body ? adminClient.patch(`/food/admin/products/${id}`, body) : adminClient.delete(`/food/admin/products/${id}`)));
+    const failed = results.filter((r) => r.status === "rejected");
+    catalogChanged();
+    const ok = productIds.length - failed.length;
+    if (failed.length) triggerAlert(`${ok} of ${productIds.length} products ${done}. ${failed.length} failed: ${reason(failed[0].reason)}`, "error");
+    else triggerAlert(`${ok} product${ok === 1 ? "" : "s"} ${done}.`, "success");
+    return true;
   };
 
   return (
@@ -341,8 +254,6 @@ export default function ProductsManagement() {
       <ProductsData
         onViewProduct={handleViewProduct}
         onEditProduct={handleEditProduct}
-        onCloneProduct={handleCloneRequest}
-        onArchiveProduct={handleArchiveRequest}
         onDeleteProduct={handleDeleteRequest}
         onBulkAction={handleBulkAction}
         onFilterChange={(filters) => {
@@ -363,7 +274,7 @@ export default function ProductsManagement() {
         product={selectedProduct}
       />
 
-      {/* Add / Edit / Clone Multi-step Form Drawer */}
+      {/* Add / Edit Multi-step Form Drawer */}
       <AddProducts
         isOpen={isFormOpen}
         onClose={() => {
@@ -376,26 +287,6 @@ export default function ProductsManagement() {
       />
 
       {/* Confirmations modals */}
-      <CloneModal
-        isOpen={isCloneModalOpen}
-        onClose={() => {
-          setIsCloneModalOpen(false);
-          setSelectedProduct(null);
-        }}
-        product={selectedProduct}
-        onConfirm={handleConfirmClone}
-      />
-
-      <ArchiveModal
-        isOpen={isArchiveModalOpen}
-        onClose={() => {
-          setIsArchiveModalOpen(false);
-          setSelectedProduct(null);
-        }}
-        product={selectedProduct}
-        onConfirm={handleConfirmArchive}
-      />
-
       <DeleteModal
         isOpen={isDeleteModalOpen}
         onClose={() => {

@@ -1,6 +1,6 @@
 import React from "react";
 import { X, MessageSquare, Star, Smile, Meh, Frown, ThumbsUp, ShieldAlert } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { useOrderReview, useOrderDetails } from "../ordersQuery";
 
 export default function CustomerFeedbackModal({ isOpen, onClose, orderId }) {

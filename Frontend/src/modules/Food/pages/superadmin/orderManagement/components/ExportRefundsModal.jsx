@@ -1,15 +1,27 @@
 import React, { useState, useEffect } from 'react';
 import { 
-  X, History, FileText, Calendar, ChevronDown, Download, CheckCircle, Loader2 
+  X, FileText, Download, CheckCircle, Loader2 
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { getRefundRequests } from '../RefundRequestsData';
+
+const day = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+const today = () => day(new Date());
+const PRESETS = [
+  { label: 'Last 30 Days', range: () => { const d = new Date(); d.setDate(d.getDate() - 29); return { from: day(d), to: today() }; } },
+  { label: "Today's Pending", pending: true, range: () => ({ from: today(), to: today() }) },
+  { label: 'This Month', range: () => ({ from: `${today().slice(0, 8)}01`, to: today() }) },
+];
 
 export default function ExportRefundsModal({ isOpen, onClose, activeFilters }) {
   const [isVisible, setIsVisible] = useState(false);
   const [isRendered, setIsRendered] = useState(isOpen);
   const [format, setFormat] = useState('CSV'); // CSV only
   const [isDownloading, setIsDownloading] = useState(false);
+  const [from, setFrom] = useState(activeFilters?.fromDate || '');
+  const [to, setTo] = useState(activeFilters?.toDate || '');
+  const [preset, setPreset] = useState('');
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [downloadComplete, setDownloadComplete] = useState(false);
   const [columns, setColumns] = useState([
     { key: 'refundNumber', label: 'Refund ID', checked: true },
@@ -56,7 +68,10 @@ export default function ExportRefundsModal({ isOpen, onClose, activeFilters }) {
     setIsDownloading(true);
     getRefundRequests()
       .then((all) => {
-        const rows = all.filter((r) => !activeFilters?.status || activeFilters.status === 'All' || r.status === activeFilters.status);
+        // the preset "Today's Pending" picks the status itself; otherwise the page's status filter applies
+        const status = pendingOnly && preset ? 'requested' : activeFilters?.status;
+        const rows = all.filter((r) => (!status || status === 'All' || r.status === status)
+          && (!from || day(new Date(r.createdAt)) >= from) && (!to || day(new Date(r.createdAt)) <= to));
         if (!rows.length) { toast.error('No refund records to export.'); return; }
         const picked = columns.filter(c => c.checked);
         const cell = (v) => `"${String(v ?? '').replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
@@ -105,25 +120,18 @@ export default function ExportRefundsModal({ isOpen, onClose, activeFilters }) {
           <section>
             <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 mb-2 block uppercase tracking-wider">Quick Presets</label>
             <div className="flex flex-wrap gap-2">
-              <button 
-                type="button"
-                className="px-3 py-1.5 rounded-full border border-[var(--primary)] bg-red-500/5 text-[var(--primary)] text-[10px] font-bold flex items-center gap-1 hover:bg-red-500/10 transition-colors cursor-pointer"
-              >
-                <History size={12} />
-                <span>Last 30 Days</span>
-              </button>
-              <button 
-                type="button"
-                className="px-3 py-1.5 rounded-full border border-zinc-200 dark:border-zinc-800 text-zinc-650 dark:text-zinc-350 text-[10px] font-bold flex items-center gap-1 hover:bg-zinc-50 dark:hover:bg-zinc-850/50 transition-colors cursor-pointer"
-              >
-                Today's Pending
-              </button>
-              <button 
-                type="button"
-                className="px-3 py-1.5 rounded-full border border-zinc-200 dark:border-zinc-800 text-zinc-650 dark:text-zinc-350 text-[10px] font-bold flex items-center gap-1 hover:bg-zinc-50 dark:hover:bg-zinc-850/50 transition-colors cursor-pointer"
-              >
-                Monthly Summary
-              </button>
+              {PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => { const r = p.range(); setFrom(r.from); setTo(r.to); setPendingOnly(!!p.pending); setPreset(p.label); }}
+                  className={`px-3 py-1.5 rounded-full border text-[10px] font-bold cursor-pointer ${preset === p.label
+                    ? 'border-[var(--primary)] bg-red-500/5 text-[var(--primary)]'
+                    : 'border-zinc-200 dark:border-zinc-800 text-zinc-650 dark:text-zinc-350'}`}
+                >
+                  {p.label}
+                </button>
+              ))}
             </div>
           </section>
 
@@ -151,16 +159,13 @@ export default function ExportRefundsModal({ isOpen, onClose, activeFilters }) {
             {/* Date Range */}
             <section>
               <label className="text-[10px] font-bold text-zinc-400 dark:text-zinc-500 mb-2 block uppercase tracking-wider">Date Period</label>
-              <div className="relative">
-                <input 
-                  type="text" 
-                  readOnly
-                  defaultValue="01 Jun, 2026 - 30 Jun, 2026"
-                  className="w-full h-9 pl-8 pr-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-250 dark:border-zinc-800 rounded-lg text-xs font-bold outline-none text-zinc-650"
-                />
-                <Calendar size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-450" />
-                <ChevronDown size={14} className="absolute right-3 top-1/2 -translate-y-1/2 text-zinc-450" />
+              <div className="flex items-center gap-2">
+                <input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => { setFrom(e.target.value); setPreset(''); }}
+                  className="w-full h-9 px-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-250 dark:border-zinc-800 rounded-lg text-xs font-bold" />
+                <input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => { setTo(e.target.value); setPreset(''); }}
+                  className="w-full h-9 px-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-250 dark:border-zinc-800 rounded-lg text-xs font-bold" />
               </div>
+              <p className="text-[9px] text-zinc-400 mt-1">Leave both empty for every date.</p>
             </section>
           </div>
 

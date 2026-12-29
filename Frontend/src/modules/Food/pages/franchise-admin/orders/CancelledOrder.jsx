@@ -6,7 +6,8 @@ import {
   TrendingUp, BarChart3, PieChart as PieIcon
 } from "lucide-react";
 import { toast } from "sonner";
-import { format, isToday, isYesterday, subDays, isAfter } from "date-fns";
+import { isToday, isYesterday, subDays, isAfter } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, 
   PieChart, Pie, Cell, BarChart, Bar, Legend 

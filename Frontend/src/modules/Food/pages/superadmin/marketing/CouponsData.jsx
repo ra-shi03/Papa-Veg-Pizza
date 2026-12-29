@@ -14,47 +14,14 @@ export const storeOptions = [];
 export const categoryOptions = [];
 export const productOptions = [];
 export const customerOptions = [];
-export const seedCoupons = [];
-export const couponUsageSeed = [];
-
-// ==========================================
-// 2. Coupon actions (server: /settings/coupons)
-// ==========================================
-
-export const getStoredCoupons = () => {
-  try {
-    const data = localStorage.getItem('pvp_coupons');
-    if (!data) {
-      localStorage.setItem('pvp_coupons', JSON.stringify(seedCoupons));
-      return seedCoupons;
-    }
-    const parsed = JSON.parse(data);
-    // If cache has stale codes or non-zero usages, reset to clean seed
-    const hasStale = Array.isArray(parsed) && parsed.some(c => c.code === 'PIZZA50' || c.code === 'TESTDISABLE' || c._id?.startsWith('c-65e') || c.usageCount && c.usageCount > 0);
-    if (hasStale || !Array.isArray(parsed) || parsed.length === 0) {
-      localStorage.setItem('pvp_coupons', JSON.stringify(seedCoupons));
-      return seedCoupons;
-    }
-    return parsed;
-  } catch (e) {
-    return seedCoupons;
-  }
-};
-export const saveStoredCoupons = data => {
-  localStorage.setItem('pvp_coupons', JSON.stringify(data));
-  window.dispatchEvent(new Event("pvp_coupons_changed"));
-};
-
-// Simulated in-memory database
-
 // Helper to calculate usage statistics
 export const getAggregateStats = couponsList => {
-  const coupons = couponsList && couponsList.length > 0 ? couponsList : getStoredCoupons();
+  const coupons = couponsList || [];
   const activeCount = coupons.filter(c => (c.status === 'active' || c.isActive) && new Date(c.endDate) > new Date()).length;
   const expiredCount = coupons.filter(c => c.status === 'expired' || new Date(c.endDate) <= new Date()).length;
   const disabledCount = coupons.filter(c => c.status === 'disabled' || c.isActive === false).length;
-  const totalUsages = coupons.reduce((sum, c) => sum + (c.usageCount || 0), 0);
-  const totalDiscountGiven = coupons.reduce((sum, c) => sum + (c.usageCount || 0) * (c.value || c.discountValue || 0), 0);
+  const totalUsages = coupons.reduce((sum, c) => sum + (c.redemptions || 0), 0);
+  const totalDiscountGiven = coupons.reduce((sum, c) => sum + (c.discountGiven || 0), 0);
   const totalRevenueGenerated = coupons.reduce((sum, c) => sum + (c.revenueGenerated || 0), 0);
   const averageDiscount = totalUsages > 0 ? Math.round(totalDiscountGiven / totalUsages) : 0;
   return {
@@ -66,63 +33,58 @@ export const getAggregateStats = couponsList => {
     disabledCoupons: disabledCount
   };
 };
-export const api = {
-  getCoupons: async (filters = {}, sorting = {}, pagination = {
-    page: 1,
-    pageSize: 10
-  }) => {
-    try {
-      const res = await adminClient.get('/settings/coupons');
-      let items = res.data?.data || [];
-      const processed = items.map(c => {
-        const isExpired = new Date(c.endDate) < new Date();
-        const usageCount = c.usageCount || 0;
-        const revenueGenerated = c.revenueGenerated || 0;
-        return {
-          ...c,
-          usageCount,
-          revenueGenerated,
-          status: !c.isActive ? 'disabled' : isExpired ? 'expired' : c.status || 'active'
-        };
-      });
+const SORT_VALUE = {
+  code: (c) => String(c.code || '').toLowerCase(),
+  title: (c) => String(c.title || '').toLowerCase(),
+  couponType: (c) => String(c.couponType || ''),
+  value: (c) => Number(c.value) || 0,
+  usageCount: (c) => c.usageCount,
+  revenueGenerated: (c) => c.revenueGenerated,
+  endDate: (c) => new Date(c.endDate).getTime(),
+  status: (c) => c.status,
+  createdAt: (c) => new Date(c.createdAt || 0).getTime(),
+};
 
-      // Update localStorage cache
-      localStorage.setItem('pvp_coupons', JSON.stringify(processed));
-      return {
-        data: processed,
-        totalCount: processed.length,
-        totalPages: Math.max(1, Math.ceil(processed.length / (pagination?.pageSize || 10)))
-      };
-    } catch (e) {
-      console.warn("Falling back to cached coupons:", e);
-      const local = getStoredCoupons();
-      return {
-        data: local,
-        totalCount: local.length,
-        totalPages: Math.max(1, Math.ceil(local.length / (pagination?.pageSize || 10)))
-      };
-    }
+/** What the screen's search box and filters ask for. The dates keep coupons that are valid at some time in that period. */
+const matches = (c, f) => {
+  const q = String(f.search || '').trim().toLowerCase();
+  if (q && ![c.code, c.title, c.description].some((v) => String(v || '').toLowerCase().includes(q))) return false;
+  if (f.type && f.type !== 'All' && c.couponType !== f.type) return false;
+  if (f.status && f.status !== 'All' && c.status !== String(f.status).toLowerCase()) return false;
+  if (f.startDate && new Date(c.endDate) < new Date(`${f.startDate}T00:00:00`)) return false;
+  if (f.endDate && c.startDate && new Date(c.startDate) > new Date(`${f.endDate}T23:59:59`)) return false;
+  return !f.userType || f.userType === 'Any' || (c.userType || 'all') === f.userType;
+};
+
+export const api = {
+  /** `data` is the page to show, `all` every coupon (for the number cards). Errors are thrown, never hidden. */
+  getCoupons: async (filters = {}, sorting = {}, { page = 1, limit = 10 } = {}) => {
+    const res = await adminClient.get('/settings/coupons');
+    const now = new Date();
+    const all = (res.data?.data || []).map((c) => ({
+      ...c,
+      usageCount: c.usageCount || 0,
+      revenueGenerated: c.revenueGenerated || 0,
+      status: !c.isActive ? 'disabled' : new Date(c.endDate) < now ? 'expired' : 'active',
+    }));
+    const value = SORT_VALUE[sorting.field] || SORT_VALUE.createdAt;
+    const dir = sorting.direction === 'asc' ? 1 : -1;
+    const found = all.filter((c) => matches(c, filters)).sort((a, b) => (value(a) < value(b) ? -dir : value(a) > value(b) ? dir : 0));
+    return {
+      data: found.slice((page - 1) * limit, page * limit),
+      all,
+      totalCount: found.length,
+      totalPages: Math.max(1, Math.ceil(found.length / limit)),
+    };
   },
-  getCouponAnalytics: async () => {
-    try {
-      const res = await adminClient.get('/settings/coupons/analytics');
-      return res.data?.data || res.data;
-    } catch (e) {
-      console.warn("Analytics API fallback:", e);
-      const coupons = getStoredCoupons();
-      const stats = getAggregateStats(coupons);
-      return {
-        totalUses: stats.totalRedemptions,
-        revenue: stats.revenueGenerated,
-        discountGiven: 0,
-        aov: 0,
-        activeCoupons: stats.activeCoupons,
-        expiredCoupons: stats.expiredCoupons,
-        disabledCoupons: stats.disabledCoupons,
-        dailyUsage: [],
-        recentUsageHistory: []
-      };
-    }
+  /** `days`: 7, 30 or 90; empty = all time */
+  getCouponAnalytics: async (days) => {
+    const res = await adminClient.get('/settings/coupons/analytics', { params: days ? { days } : {} });
+    return res.data?.data;
+  },
+  getCouponUsages: async (id, params) => {
+    const res = await adminClient.get(`/settings/coupons/${id}/usages`, { params });
+    return res.data?.data;
   },
   getCouponById: async id => {
     const res = await adminClient.get(`/settings/coupons/${id}`);

@@ -1,6 +1,6 @@
 import React from "react";
 import { Edit, Trash2, ArrowUpDown, Eye, Package } from "lucide-react";
-import dayjs from "dayjs";
+import { format } from "@food/utils/panelLocale";
 
 export default function AddonsData({
   addons = [],
@@ -115,7 +115,7 @@ export default function AddonsData({
                   </span>
                 </td>
                 <td className="px-4 py-3 text-center font-medium text-zinc-500">
-                  {item.createdAt ? dayjs(item.createdAt).format("DD MMM YYYY, hh:mm A") : "-"}
+                  {item.createdAt ? format(item.createdAt, "dd MMM yyyy, hh:mm a") : "-"}
                 </td>
                 <td className="px-4 py-3 text-right sticky right-0 bg-white dark:bg-zinc-900 group-hover:bg-zinc-50/80 dark:group-hover:bg-zinc-800/50 transition-colors z-20">
                   <div className="flex items-center justify-end gap-1.5">

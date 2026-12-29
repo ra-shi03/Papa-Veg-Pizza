@@ -1,19 +1,18 @@
 import React, { useState, useEffect, useMemo } from "react";
 import { Search, Filter, MoreVertical, ChevronLeft, ChevronRight, Eye, Edit2, RotateCw, Trash2, ShieldAlert, BarChart2, Ban, CheckCircle, XCircle } from "lucide-react";
 
+const PAGE_SIZE = 10;
+
 export default function FranchiseStoresData({ 
   stores = [], 
   setStores, 
   onFilteredStoresChange,
   onRowClick, 
-  onEdit, 
-  onReassignManager, 
-  onChangeFranchise, 
-  onViewAnalytics, 
   onSuspendActivate,
   onCloseStore
 }) {
   const [showFilters, setShowFilters] = useState(false);
+  const [page, setPage] = useState(1);
   const [searchTerm, setSearchTerm] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [activeDropdownRow, setActiveDropdownRow] = useState(null);
@@ -64,6 +63,8 @@ export default function FranchiseStoresData({
     setSearchTerm("");
   };
 
+  useEffect(() => { setPage(1); }, [debouncedSearch, filterFranchise, filterStoreName, filterStoreCode, filterManager, filterLocation, filterType, filterStatus, filterApproval]);
+
   // Filter logic
   const filteredStores = useMemo(() => {
     return stores.filter((store) => {
@@ -91,6 +92,10 @@ export default function FranchiseStoresData({
       onFilteredStoresChange(filteredStores);
     }
   }, [filteredStores, onFilteredStoresChange]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredStores.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const franchiseNames = [...new Set(stores.map((s) => s.franchise))].sort();
 
   return (
     <div className="space-y-3.5">
@@ -135,9 +140,7 @@ export default function FranchiseStoresData({
                   onChange={(e) => setFilterFranchise(e.target.value)}
                 >
                   <option value="">All Franchises</option>
-                  <option value="North India">North India</option>
-                  <option value="Western Hub">Western Hub</option>
-                  <option value="MP & Central">MP &amp; Central</option>
+                  {franchiseNames.map((name) => <option key={name} value={name}>{name}</option>)}
                 </select>
               </div>
 
@@ -193,9 +196,7 @@ export default function FranchiseStoresData({
                   onChange={(e) => setFilterType(e.target.value)}
                 >
                   <option value="">All Types</option>
-                  <option value="DINE_IN">DINE_IN</option>
-                  <option value="TAKEAWAY">TAKEAWAY</option>
-                  <option value="DELIVERY">DELIVERY</option>
+                  {[...new Set(stores.map((s) => s.type))].sort().map((t) => <option key={t} value={t}>{t}</option>)}
                 </select>
               </div>
 
@@ -210,6 +211,7 @@ export default function FranchiseStoresData({
                   <option value="Active">Active</option>
                   <option value="Closed">Closed</option>
                   <option value="Suspended">Suspended</option>
+                  <option value="Franchise off">Franchise off</option>
                 </select>
               </div>
 
@@ -268,7 +270,7 @@ export default function FranchiseStoresData({
               </tr>
             </thead>
             <tbody className="divide-y divide-zinc-200 dark:divide-zinc-800 text-xs">
-              {filteredStores.map((store) => (
+              {filteredStores.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE).map((store) => (
                 <tr 
                   key={store.id} 
                   className="hover:bg-zinc-50/80 dark:hover:bg-zinc-850/40 transition-colors cursor-pointer group" 
@@ -311,27 +313,27 @@ export default function FranchiseStoresData({
                       >
                         <Eye size={14} />
                       </button>
-                      <button 
+                      {store.status === 'Active' && <button
                         onClick={() => onSuspendActivate && onSuspendActivate(store, 'suspend')}
-                        className="p-1.5 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-550 rounded-lg transition-colors cursor-pointer"
+                        className="p-1.5 hover:bg-amber-50 dark:hover:bg-amber-950/30 text-amber-600 rounded-lg transition-colors cursor-pointer"
                         title="Temporarily suspend an active store"
                       >
                         <Ban size={14} />
-                      </button>
-                      <button 
+                      </button>}
+                      {store.status !== 'Active' && <button
                         onClick={() => onSuspendActivate && onSuspendActivate(store, 'activate')}
                         className="p-1.5 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 text-emerald-600 rounded-lg transition-colors cursor-pointer"
                         title="Reactivate a suspended store"
                       >
                         <CheckCircle size={14} />
-                      </button>
-                      <button 
+                      </button>}
+                      {store.status !== 'Closed' && <button
                         onClick={() => onCloseStore && onCloseStore(store)}
                         className="p-1.5 hover:bg-rose-50 dark:hover:bg-rose-950/30 text-rose-500 rounded-lg transition-colors cursor-pointer"
                         title="Permanently close the store"
                       >
                         <XCircle size={14} />
-                      </button>
+                      </button>}
                     </div>
                   </td>
                 </tr>
@@ -351,15 +353,14 @@ export default function FranchiseStoresData({
         {/* Pagination Footer */}
         <div className="px-3 py-2 border-t border-zinc-200 dark:border-zinc-800 flex justify-between items-center bg-zinc-50 dark:bg-zinc-900/50 flex-wrap gap-2 select-none">
           <span className="text-[10px] font-bold text-black dark:text-zinc-200 uppercase tracking-wider">
-            Showing 1 to {filteredStores.length} of {filteredStores.length} entries
+            Showing {filteredStores.length ? (safePage - 1) * PAGE_SIZE + 1 : 0} to {Math.min(safePage * PAGE_SIZE, filteredStores.length)} of {filteredStores.length} entries
           </span>
-          <div className="flex gap-1">
-            <button className="w-6.5 h-6.5 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-black dark:text-white transition-all cursor-pointer">
+          <div className="flex items-center gap-1">
+            <button aria-label="Previous page" disabled={safePage === 1} onClick={() => setPage(safePage - 1)} className="w-6.5 h-6.5 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-black dark:text-zinc-300 disabled:opacity-40 cursor-pointer">
               <ChevronLeft size={12} />
             </button>
-            <button className="w-6.5 h-6.5 flex items-center justify-center rounded bg-red-650 text-white font-bold text-[10px]">1</button>
-            <button className="w-6.5 h-6.5 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-black dark:text-white transition-all cursor-pointer text-[10px]">2</button>
-            <button className="w-6.5 h-6.5 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-black dark:text-white transition-all cursor-pointer">
+            <span className="text-[10px] font-bold text-black dark:text-zinc-200 px-1.5">Page {safePage} of {totalPages}</span>
+            <button aria-label="Next page" disabled={safePage === totalPages} onClick={() => setPage(safePage + 1)} className="w-6.5 h-6.5 flex items-center justify-center rounded border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-black dark:text-zinc-300 disabled:opacity-40 cursor-pointer">
               <ChevronRight size={12} />
             </button>
           </div>

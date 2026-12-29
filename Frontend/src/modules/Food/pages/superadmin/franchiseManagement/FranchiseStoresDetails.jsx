@@ -5,12 +5,7 @@ import { adminAPI } from "@food/api";
 export default function FranchiseStoresDetails({
   isOpen,
   onClose,
-  store,
-  onEdit,
-  onReassignManager,
-  onChangeFranchise,
-  onViewAnalytics,
-  onSuspendActivate
+  store
 }) {
   if (!isOpen) return null;
 
@@ -36,45 +31,20 @@ export default function FranchiseStoresDetails({
     return modes.map(m => m.charAt(0) + m.slice(1).toLowerCase().replace('_', ' ')).join(' & ');
   };
 
-  // Custom fallback data if store lacks specific fields
   const displayStore = {
-    id: details?.code || store?.id || "PV-INC-084",
+    id: details?.code || store?.id || "—",
     name: details?.storeName || store?.name || "—",
-    franchise: details?.franchiseName || store?.franchise || "Papa Veg Pizza India",
-    status: details?.isActive !== undefined ? (details.isActive ? 'Active' : 'Closed') : (store?.status || "Active"),
-    phone: details?.phone || store?.phone || "—",
-    email: details?.email || store?.email || "—",
-    openingTime: store?.openingTime || "11:00 AM",
-    closingTime: store?.closingTime || "11:30 PM",
-    createdDate: details?.createdAt ? new Date(details.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : (store?.createdDate || "14 May 2022"),
-    address: details?.address || store?.location || "—",
-    country: "India",
-    state: details?.state || store?.state || "Delhi",
-    city: details?.city || store?.city || "New Delhi",
-    region: details?.regionId?.name || details?.franchiseRegion || store?.region || "North India",
-    zone: details?.zoneId?.name || details?.franchiseZone || store?.zone || "Zone A",
+    franchise: details?.franchiseName || store?.franchise || "—",
+    status: store?.status || "—",
+    region: details?.regionId?.name || details?.franchiseRegion || store?.region || "—",
+    zone: details?.zoneId?.name || details?.franchiseZone || store?.zone || "—",
     territory: details?.territoryId?.name || store?.territory || "—",
-    latitude: details?.latitude || store?.latitude || "",
-    longitude: details?.longitude || store?.longitude || "",
     manager: details?.managerName || store?.manager || "—",
-    managerEmail: details?.managerEmail || "N/A",
-    managerPhone: details?.managerPhone || "N/A",
-    franchiseOwnerName: details?.franchiseOwnerName || "Unknown",
-    franchiseEmail: details?.franchiseEmail || "N/A",
-    franchisePhone: details?.franchisePhone || "N/A",
-    kitchenStaffCount: 14,
-    deliveryPartnerCount: 9,
-    ordersToday: store?.liveOrders || 24,
-    pendingOrders: 5,
-    deliveredOrders: 18,
-    cancelledOrders: 1,
-    revenueToday: store?.revenue || "—",
-    avgPrepTime: "14 mins",
-    totalSkus: 84,
-    healthyItems: 72,
-    lowStockItems: 10,
-    outOfStockItems: 2,
-    deliveryRadius: "5.5 km",
+    managerEmail: details?.managerEmail || "—",
+    managerPhone: details?.managerPhone || "—",
+    franchiseOwnerName: details?.franchiseOwnerName || "—",
+    franchiseEmail: details?.franchiseEmail || "—",
+    franchisePhone: details?.franchisePhone || "—",
   };
 
   return (
@@ -105,8 +75,8 @@ export default function FranchiseStoresDetails({
                 displayStore.status === 'Closed' ? 'bg-amber-500' : 'bg-rose-500'
                 }`}></span>
               <span className="uppercase">{displayStore.status} Store</span>
-              <span className={`px-1.5 py-0.5 rounded text-[8px] uppercase tracking-wide ${details?.approvalStatus === 'APPROVED' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'}`}>
-                {details?.approvalStatus || store?.approval || 'APPROVED'}
+              <span className={`px-1.5 py-0.5 rounded text-[8px] uppercase tracking-wide ${(details?.approvalStatus || store?.approval) === 'Approved' ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-400'}`}>
+                {details?.approvalStatus || store?.approval || '—'}
               </span>
             </div>
           </div>

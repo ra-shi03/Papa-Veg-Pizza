@@ -10,6 +10,7 @@ import { AdminResetOtp } from "../admin/adminResetOtp.model.js";
 import { FoodDeliveryPartner } from "../../modules/food/delivery/models/deliveryPartner.model.js";
 import { FoodFranchise } from "../../modules/food/franchise/models/franchise.model.js";
 import { FoodStore } from "../../modules/food/store/models/store.model.js";
+import { managerLockedOut, FRANCHISE_OFF_MESSAGE } from "../../modules/food/franchise/services/franchisePause.service.js";
 import { isPlausibleFcmToken } from "../../utils/fcmToken.js";
 import { StoreManager } from "../../modules/food/franchise/models/storeManager.model.js";
 import { FoodReferralSettings } from "../../modules/food/admin/models/referralSettings.model.js";
@@ -375,6 +376,7 @@ export const adminLogin = async ({ email, mobile, password } = {}, allowedRoles 
   let storeId = scope.storeId;
   let franchiseId = scope.franchiseId;
   let storeName = scope.storeName;
+  if (role === 'store-manager' && await managerLockedOut(storeId)) throw new AuthError(FRANCHISE_OFF_MESSAGE);
   let storeCode = null;
 
   // If storeId is available (from UserRole or StoreManager), always fetch fresh store name
@@ -1115,6 +1117,7 @@ export const refreshAccessToken = async (token) => {
       const adminRole = adminRoleOf(u);
       if (!adminRole) await revoke("Access has been revoked. Please log in again.");
       const scope = await resolveAdminScope(u, adminRole);
+      if (adminRole === 'store-manager' && await managerLockedOut(scope.storeId)) await revoke(FRANCHISE_OFF_MESSAGE);
       newPayload = {
         userId: String(u._id),
         role: adminRole,

@@ -44,8 +44,9 @@ const num = (label, min, max, { int = true } = {}) => {
 
 /** Super admin > Settings tabs; each tab sends only its own fields. */
 const platform = z.object({
-    currency: z.enum(['INR', 'USD', 'EUR']),
-    currencySymbol: text('Currency symbol', 4).refine((v) => v.length >= 1, 'Enter the currency symbol'),
+    // Customers pay, riders collect and franchises are paid in rupees only, so another currency would show wrong amounts
+    currency: z.enum(['INR']),
+    currencySymbol: z.enum(['₹', 'Rs.', 'INR']),
     language: z.enum(['English (IN)', 'Hindi', 'English (US)']),
     timezone: z.enum(['Asia/Kolkata', 'UTC']),
     dateFormat: z.enum(['DD/MM/YYYY', 'YYYY-MM-DD']),

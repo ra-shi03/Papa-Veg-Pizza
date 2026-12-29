@@ -59,6 +59,7 @@ import * as promiseCampaignController from '../controllers/promiseCampaign.contr
 router.get('/coupons/public', foodCouponController.getActivePublicCoupons);
 router.get('/coupons', authMiddleware, requireSuperAdmin, foodCouponController.getAllCoupons);
 router.get('/coupons/analytics', authMiddleware, requireSuperAdmin, foodCouponController.getCouponAnalytics);
+router.get('/coupons/:id/usages', authMiddleware, requireSuperAdmin, foodCouponController.getCouponUsages);
 router.post('/coupons', authMiddleware, requireSuperAdmin, foodCouponController.createCoupon);
 router.get('/coupons/:id', authMiddleware, requireSuperAdmin, foodCouponController.getCouponById);
 router.put('/coupons/:id', authMiddleware, requireSuperAdmin, foodCouponController.updateCoupon);

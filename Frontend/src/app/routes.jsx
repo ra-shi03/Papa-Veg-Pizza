@@ -40,6 +40,7 @@ const RedirectToFood = () => {
 // const MasterLandingPage = lazy(() => import('./MasterLandingPage'))
 const WelcomeScreen = lazy(() => import('../modules/Food/pages/user/WelcomeScreen'))
 const LandingPage = lazy(() => import('../modules/Landing/LandingPage'))
+const PanelLocale = lazy(() => import('../modules/Food/utils/panelLocale'))
 const FranchiseAdminRouter = lazy(() => import('../modules/Food/pages/franchise-admin/routes/FranchiseAdminRouter'))
 const SuperAdminRouter = lazy(() => import('../modules/Food/pages/superadmin/routes/SuperAdminRouter'))
 const StoreManagerRouter = lazy(() => import('../modules/Food/pages/store-manager/routes/StoreManagerRouter'))
@@ -109,10 +110,10 @@ export function AppRoutes() {
         <Route path="/food/*" element={<FoodAppWrapper />} />
 
         {/* Unified Authentication Routes */}
-        <Route path="/superadmin/login" element={<Suspense fallback={<PageLoader />}><SuperAdminLogin /></Suspense>} />
+        <Route path="/superadmin/login" element={<Suspense fallback={<PageLoader />}><PanelLocale><SuperAdminLogin /></PanelLocale></Suspense>} />
         <Route path="/admin/login" element={<Navigate to="/superadmin/login" replace />} />
-        <Route path="/franchise-admin/login" element={<Suspense fallback={<PageLoader />}><FranchiseAdminLogin /></Suspense>} />
-        <Route path="/store-operation/login" element={<Suspense fallback={<PageLoader />}><StoreLogin /></Suspense>} />
+        <Route path="/franchise-admin/login" element={<Suspense fallback={<PageLoader />}><PanelLocale><FranchiseAdminLogin /></PanelLocale></Suspense>} />
+        <Route path="/store-operation/login" element={<Suspense fallback={<PageLoader />}><PanelLocale><StoreLogin /></PanelLocale></Suspense>} />
 
         {/* Redirects for Store operations shortcut URLs */}
         <Route path="/store/dashboard" element={<Navigate to="/store-operations/dashboard" replace />} />
@@ -122,7 +123,7 @@ export function AppRoutes() {
         <Route path="/franchise-admin/*" element={
           <ProtectedRoute module="admin" requiredRole="franchise-admin" loginPath="/franchise-admin/login">
             <Suspense fallback={<PageLoader />}>
-              <FranchiseAdminRouter />
+              <PanelLocale><FranchiseAdminRouter /></PanelLocale>
             </Suspense>
           </ProtectedRoute>
         } />
@@ -132,7 +133,7 @@ export function AppRoutes() {
         <Route path="/store-operations/*" element={
           <ProtectedRoute module="admin" requiredRole={["store-manager"]} loginPath="/store-operation/login">
             <Suspense fallback={<PageLoader />}>
-              <StoreManagerRouter />
+              <PanelLocale><StoreManagerRouter /></PanelLocale>
             </Suspense>
           </ProtectedRoute>
         } />
@@ -140,7 +141,7 @@ export function AppRoutes() {
         {/* Super Admin Portal */}
         <Route path="/superadmin/*" element={
           <ProtectedRoute module="admin" requiredRole="superadmin" loginPath="/superadmin/login">
-            <Suspense fallback={<PageLoader />}><SuperAdminRouter /></Suspense>
+            <Suspense fallback={<PageLoader />}><PanelLocale><SuperAdminRouter /></PanelLocale></Suspense>
           </ProtectedRoute>
         } />
 

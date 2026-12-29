@@ -2,6 +2,7 @@ import { FoodStore } from '../../store/models/store.model.js';
 import { StoreHours } from '../models/storeHours.model.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { accessOf, scopedStores, scopedStore, scopedStoreList, storeStatus } from './storeAccess.js';
+import { assertFranchiseActive } from './franchisePause.service.js';
 import { WEEK, ymd, to24, to12, toDay, isOpenAt, closureCovers, hoursByStore } from './storeHours.js';
 import {
   validateWeekDto, validateHolidaysDto, validateCopyHoursDto, validateBulkHoursDto, validateStoreHoursDto, validateStoreStatusDto,
@@ -264,8 +265,9 @@ export async function updateStoreStatus(user, storeId, body = {}, q = {}) {
     doc.closure = { active: true, reason, startDate, endDate, comments: dto.comments || '', by: access.actor, at: new Date() };
     audit(doc, access, 'Status Changed / Temporary Closure', `Closed${endDate ? ` until ${endDate}` : ''}. Reason: ${reason || 'N/A'}`);
   } else {
+    if (dto.status === 'Active') await assertFranchiseActive(store.franchiseId);
     doc.closure = { active: false };
-    await FoodStore.updateOne({ _id: store._id }, { $set: { isActive: dto.status === 'Active' } });
+    await FoodStore.updateOne({ _id: store._id }, { $set: { isActive: dto.status === 'Active', closedByFranchise: false, permanentlyClosed: false } });
     store.isActive = dto.status === 'Active';
     audit(doc, access, 'Status Changed', `Status updated to ${dto.status}. Reason: ${reason || 'N/A'}`);
   }

@@ -527,7 +527,7 @@ export async function getDashboardStats(query = {}) {
         orderMatch.zoneId = zoneId;
     }
 
-    const storeMatch = {};
+    const storeMatch = { status: { $ne: 'DELETED' } };
     if (zoneId) {
         storeMatch.zoneId = zoneId;
     }
@@ -648,8 +648,8 @@ export async function getDashboardStats(query = {}) {
             },
             { $sort: { '_id.year': 1, '_id.month': 1 } }
         ]),
-        FoodStore.countDocuments({ ...storeMatch, status: 'approved' }),
-        FoodStore.countDocuments({ ...storeMatch, status: 'pending' }),
+        FoodStore.countDocuments({ ...storeMatch, approvalStatus: 'Approved' }),
+        FoodStore.countDocuments({ ...storeMatch, approvalStatus: 'Pending' }),
         FoodDeliveryPartner.countDocuments({ status: 'approved' }),
         FoodDeliveryPartner.countDocuments({ status: 'pending' }),
         // The catalogue is company-wide (products / add-ons are not per store), so these ignore the zone filter
@@ -658,7 +658,7 @@ export async function getDashboardStats(query = {}) {
         zoneId
             ? FoodOrder.distinct('userId', { ...orderMatch, userId: { $ne: null } }).then((ids) => ids.length)
             : FoodUser.countDocuments(customerMatch),
-        FoodStore.find({ ...storeMatch, status: 'pending' }).sort({ createdAt: -1 }).limit(5).select('storeName createdAt').lean(),
+        FoodStore.find({ ...storeMatch, approvalStatus: 'Pending' }).sort({ createdAt: -1 }).limit(5).select('storeName createdAt').lean(),
         FoodDeliveryPartner.find({ status: 'pending' }).sort({ createdAt: -1 }).limit(5).select('name createdAt').lean(),
         FoodOrder.find({
             ...orderMatch,
@@ -4077,6 +4077,17 @@ export async function getDeliveryPartnerById(id) {
             }
             : null
     };
+}
+
+/** A rider's last 10 deliveries (every franchise's), for the super admin's rider details. */
+export async function recentDeliveriesOf(riderId) {
+    const orders = await FoodOrder.find({ 'dispatch.deliveryPartnerId': riderId, orderStatus: { $in: ['picked_up', 'reached_drop', 'delivered'] } })
+        .sort({ createdAt: -1 }).limit(10).select('order_id orderStatus riderEarning storeId createdAt deliveryState.deliveredAt').populate('storeId', 'storeName').lean();
+    return orders.map((o) => ({
+        id: String(o._id), orderNumber: o.order_id || String(o._id), storeName: o.storeId?.storeName || '',
+        status: o.orderStatus === 'delivered' ? 'Delivered' : 'On the way', earning: Number(o.riderEarning) || 0,
+        date: o.deliveryState?.deliveredAt || o.createdAt,
+    }));
 }
 
 export async function getDeliverymanReviews(query = {}) {

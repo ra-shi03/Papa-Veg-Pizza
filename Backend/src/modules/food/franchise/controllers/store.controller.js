@@ -7,6 +7,7 @@ import { FoodRegion } from '../../admin/models/region.model.js';
 import { FoodZone } from '../../admin/models/zone.model.js';
 import mongoose from 'mongoose';
 import { franchiseFilter, withFranchiseScope } from '../../shared/franchiseScope.js';
+import { assertFranchiseActive } from '../services/franchisePause.service.js';
 
 const formatStoreResponse = (store, fallbackOwnerName = 'Unknown') => {
   if (!store) return store;
@@ -214,11 +215,17 @@ export const updateStore = async (req, res) => {
 
     if (req.body.status !== undefined) {
       updateData.isActive = req.body.status === 'Active';
+      updateData.permanentlyClosed = req.body.status === 'Closed';
+      updateData.closedByFranchise = false; // set by hand: the franchise being switched on later does not change it
     }
 
     const query = mongoose.Types.ObjectId.isValid(req.params.id) 
       ? { _id: req.params.id }
       : { code: req.params.id };
+    if (updateData.isActive) {
+      const current = await FoodStore.findOne(withFranchiseScope(req, query)).select('franchiseId').lean();
+      if (current) await assertFranchiseActive(current.franchiseId);
+    }
 
     const store = await FoodStore.findOneAndUpdate(withFranchiseScope(req, query), updateData, {
       new: true,
@@ -254,8 +261,8 @@ export const getDashboardKpis = async (req, res) => {
   try {
     const scope = franchiseFilter(req);
     const totalStores = await FoodStore.countDocuments({ ...scope, status: { $ne: 'DELETED' } });
-    const activeStores = await FoodStore.countDocuments({ ...scope, status: 'Active' });
-    const suspendedStores = await FoodStore.countDocuments({ ...scope, status: 'Suspended' });
+    const activeStores = await FoodStore.countDocuments({ ...scope, status: { $ne: 'DELETED' }, approvalStatus: 'Approved', isActive: { $ne: false } });
+    const suspendedStores = await FoodStore.countDocuments({ ...scope, status: { $ne: 'DELETED' }, approvalStatus: 'Approved', isActive: false });
     
     res.status(200).json({
       success: true,

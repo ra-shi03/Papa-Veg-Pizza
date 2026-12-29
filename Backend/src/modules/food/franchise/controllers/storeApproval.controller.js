@@ -14,6 +14,7 @@ import { UserRole } from '../../../../core/roles/models/userRole.model.js';
 import bcrypt from 'bcryptjs';
 import { generateTempPassword } from '../../../../utils/password.js';
 import { franchiseFilter, withFranchiseScope } from '../../shared/franchiseScope.js';
+import { isFranchiseActive } from '../services/franchisePause.service.js';
 
 // Get store approvals list for franchise admin
 export const getStoreApprovals = async (req, res) => {
@@ -285,7 +286,9 @@ export const approveStoreApproval = async (req, res) => {
     }
     
     store.approvalStatus = 'Approved';
-    store.isActive = true;
+    // approved while its franchise is deactivated: it opens when the franchise does
+    store.isActive = await isFranchiseActive(store.franchiseId);
+    store.closedByFranchise = !store.isActive;
     store.approvedAt = new Date();
     await store.save();
 

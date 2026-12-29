@@ -96,8 +96,6 @@ const CategorySearchDropdown = ({ value, onChange, options }) => {
 export default function ProductsData({
   onViewProduct,
   onEditProduct,
-  onCloneProduct,
-  onArchiveProduct,
   onDeleteProduct,
   onBulkAction,
   onFilterChange,
@@ -430,30 +428,12 @@ export default function ProductsData({
 
     try {
       const id = product._id || product.id;
-      if (id && !String(id).startsWith("PP-V-")) {
+      if (id) {
         await adminClient.patch(`/food/admin/products/${id}`, {
           availability: nextAvailability,
           status: nextStatus
         });
       }
-
-      // Also sync to localStorage if stored
-      try {
-        const stored = localStorage.getItem("pvp_products_v2");
-        if (stored) {
-          let list = JSON.parse(stored);
-          list = list.map((p) =>
-            p.id === product.id || p._id === product.id
-              ? {
-                  ...p,
-                  availability: nextAvailability,
-                  status: nextStatus
-                }
-              : p
-          );
-          localStorage.setItem("pvp_products_v2", JSON.stringify(list));
-        }
-      } catch (_) {}
 
       // Dispatch event to update KPI cards in ProductsManagement
       window.dispatchEvent(new Event("pvp_products_changed_v2"));
@@ -461,11 +441,11 @@ export default function ProductsData({
       if (isCurrentlyOut) {
         toast.success(`"${product.name}" marked as In Stock.`);
       } else {
-        toast.error(`"${product.name}" marked as Out of Stock.`);
+        toast.success(`"${product.name}" marked as Out of Stock.`);
       }
     } catch (err) {
       console.error("Failed to update stock status:", err);
-      toast.error("Failed to update stock status");
+      toast.error(err?.response?.data?.message || err?.response?.data?.error || "Failed to update stock status");
       fetchProducts();
     }
   };
@@ -619,9 +599,8 @@ export default function ProductsData({
             {["Activate", "Deactivate", "Out of Stock", "In Stock", "Archive", "Delete"].map((action) => (
               <button
                 key={action}
-                onClick={() => {
-                  onBulkAction?.(action, selectedRows);
-                  setSelectedRows([]);
+                onClick={async () => {
+                  if ((await onBulkAction?.(action, selectedRows)) !== false) setSelectedRows([]);
                 }}
                 className={`px-3 py-1 rounded text-[10px] font-black transition-colors ${
                   action === "Delete"

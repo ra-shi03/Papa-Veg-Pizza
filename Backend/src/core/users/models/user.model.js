@@ -25,6 +25,8 @@ const userSchema = new mongoose.Schema({
         type: String,
         default: null
     },
+    // Profile photo of an admin-panel account (customers keep theirs on the profile)
+    profileImage: { type: String, trim: true, default: '' },
     loginType: {
         type: String,
         enum: ["PASSWORD", "OTP", "GOOGLE", "APPLE"],

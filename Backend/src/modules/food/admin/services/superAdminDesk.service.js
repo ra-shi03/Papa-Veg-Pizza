@@ -129,8 +129,8 @@ export async function kitchenStaffList() {
 const ROLES = [
   ['SUPER_ADMIN', 'Super Admin', 'The whole company: menu, prices, franchises, payouts, refunds, customers and app content.'],
   ['FRANCHISE_ADMIN', 'Franchise Admin', 'Its own franchise only: stores, store managers, staff approvals and attendance, riders, store pricing, complaints and payouts.'],
-  ['STORE_MANAGER', 'Store Manager', 'One store: accepting orders, stations, delivery, inventory, kitchen staff, attendance and payouts.'],
-  ['KITCHEN_STAFF', 'Kitchen Staff', 'No login: staff records the store manager runs (stations, tasks, attendance and salary); the franchise admin approves new ones.'],
+  ['STORE_MANAGER', 'Store Manager', 'One store: accepting orders, putting staff on them, delivery, menu stock, kitchen staff, attendance and salaries.'],
+  ['KITCHEN_STAFF', 'Kitchen Staff', 'No login: staff records the store manager runs (orders, tasks, attendance and salary); the franchise admin approves new ones.'],
   ['DELIVERY_PARTNER', 'Delivery Partner', 'The delivery app: their own offers, deliveries, wallet and payouts.'],
   ['CUSTOMER', 'Customer', 'The user app: their own cart, orders, addresses, wallet and support requests.'],
 ];

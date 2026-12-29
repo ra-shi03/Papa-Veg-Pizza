@@ -5,7 +5,8 @@ import {
   FileText, MessageSquare, Eye, ChevronLeft, ChevronRight, Store, Truck, ArrowUpDown 
 } from "lucide-react";
 import { toast } from "sonner";
-import { format, isToday, isYesterday, subDays, startOfWeek, isAfter, isBefore } from "date-fns";
+import { isToday, isYesterday, subDays, startOfWeek, isAfter, isBefore } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import { 
   ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, 
   LineChart, Line, BarChart, Bar, Legend 

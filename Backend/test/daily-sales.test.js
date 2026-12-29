@@ -72,9 +72,13 @@ test('transactions: real orders with the totals over all of them, the table limi
 test('the currency set in Settings > Localization is published for the panels', async () => {
     const read = async () => (await fx.call('GET', '/v1/food/admin/business-settings/public')).body.data.currency;
     assert.deepEqual(await read(), { code: 'INR', symbol: '₹', numberFormat: 'IN' });
-    const res = await fx.call('PATCH', '/v1/food/admin/business-settings', fx.SA, { platform: { currency: 'USD', currencySymbol: '$', numberFormat: 'US' } });
+    const res = await fx.call('PATCH', '/v1/food/admin/business-settings', fx.SA, { platform: { currencySymbol: 'Rs.', numberFormat: 'US', language: 'Hindi', timezone: 'UTC', dateFormat: 'YYYY-MM-DD' } });
     assert.equal(res.status, 200, JSON.stringify(res.body));
-    assert.deepEqual(await read(), { code: 'USD', symbol: '$', numberFormat: 'US' });
+    assert.deepEqual(await read(), { code: 'INR', symbol: 'Rs.', numberFormat: 'US' });
+    const info = (await fx.call('GET', '/v1/food/admin/business-settings/public')).body.data;
+    assert.deepEqual(info.localization, { language: 'Hindi', timezone: 'UTC', dateFormat: 'YYYY-MM-DD' });
+    // payments are in rupees only
+    for (const bad of [{ currency: 'USD' }, { currencySymbol: '$' }, { language: 'French' }]) assert.equal((await fx.call('PATCH', '/v1/food/admin/business-settings', fx.SA, { platform: bad })).status, 400);
 });
 
 // ── Reports: date range, status, search and paging on the Transaction and Order reports ──

@@ -23,11 +23,14 @@ import {
 import { motion, AnimatePresence } from "framer-motion"
 import StoreManagerDetailsDrawer from "./StoreManagerDetailsDrawer"
 
+import { toast } from "sonner"
 import { adminAPI } from "@food/api"
 
 // Full Manager Database
 const INITIAL_MANAGERS = []
 
+
+const errorText = (err, fallback) => err?.response?.data?.message || err?.response?.data?.error || fallback
 
 export default function StoreManagersList() {
   const navigate = useNavigate()
@@ -55,7 +58,7 @@ export default function StoreManagersList() {
       }))
       setManagers(mapped)
     } catch (err) {
-      console.error(err)
+      toast.error(errorText(err, "Could not load the store managers"))
     } finally {
       setLoading(false)
     }
@@ -80,22 +83,8 @@ export default function StoreManagersList() {
   const [selectedManager, setSelectedManager] = useState(null)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
 
-  // Add/Edit Modals operational states
-  const [showAddEditModal, setShowAddEditModal] = useState(false)
-  const [activeModalManager, setActiveModalManager] = useState(null)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [managerToDelete, setManagerToDelete] = useState(null)
-
-  // Add/Edit Form fields state
-  const [formData, setFormData] = useState({
-    name: "",
-    email: "",
-    phone: "",
-    store: "",
-    group: "",
-    status: "Active"
-  })
-  const [formErrors, setFormErrors] = useState({})
 
   // Dropdown list options
   const franchiseOptions = useMemo(() => {
@@ -153,65 +142,6 @@ export default function StoreManagersList() {
     setSortBy("Newest")
   }
 
-  // Open modal for add or edit
-  const openAddEditModal = (mgr = null) => {
-    if (mgr) {
-      setActiveModalManager(mgr)
-      setFormData({
-        name: mgr.name,
-        email: mgr.email,
-        phone: mgr.phone,
-        store: mgr.store,
-        group: mgr.group,
-        status: mgr.status
-      })
-    } else {
-      setActiveModalManager(null)
-      setFormData({
-        name: "",
-        email: "",
-        phone: "",
-        store: "",
-        group: "",
-        status: "Active"
-      })
-    }
-    setFormErrors({})
-    setShowAddEditModal(true)
-  }
-
-  const validateForm = () => {
-    const errs = {}
-    if (!formData.name.trim()) errs.name = "Full Name is required"
-    if (!formData.email.trim()) {
-      errs.email = "Email address is required"
-    } else if (!/\S+@\S+\.\S+/.test(formData.email)) {
-      errs.email = "Invalid email format"
-    }
-    if (!formData.phone.trim()) errs.phone = "Phone number is required"
-    setFormErrors(errs)
-    return Object.keys(errs).length === 0
-  }
-
-  const handleSaveManager = (e) => {
-    e.preventDefault()
-    if (!validateForm()) return
-
-    if (activeModalManager) {
-      setManagers((prev) =>
-        prev.map((m) => (m.id === activeModalManager.id ? { ...m, ...formData } : m))
-      )
-      if (selectedManager && selectedManager.id === activeModalManager.id) {
-        setSelectedManager({ ...selectedManager, ...formData })
-      }
-    } else {
-      const newId = `PV-${Math.floor(100 + Math.random() * 900)}`
-      const newMgr = { id: newId, ...formData }
-      setManagers((prev) => [newMgr, ...prev])
-    }
-    setShowAddEditModal(false)
-  }
-
   const handleConfirmDelete = async () => {
     if (!managerToDelete) return
     try {
@@ -223,9 +153,10 @@ export default function StoreManagersList() {
         }
         setShowDeleteModal(false)
         setManagerToDelete(null)
+        toast.success(`${managerToDelete.name} removed`)
       }
     } catch (error) {
-       console.error("Error deleting store manager:", error);
+      toast.error(errorText(error, "Could not remove the store manager"))
     }
   }
 
@@ -235,9 +166,10 @@ export default function StoreManagersList() {
       const res = await adminAPI.updateStoreManager(mgr.raw._id, { status: newStatus });
       if (res.data.success) {
         await loadManagers();
+        toast.success(`${mgr.name} is now ${newStatus.toLowerCase()}`)
       }
     } catch (error) {
-      console.error("Error toggling manager status:", error);
+      toast.error(errorText(error, "Could not change the status"))
     } finally {
       setLoading(false)
     }
@@ -584,159 +516,7 @@ export default function StoreManagersList() {
         isOpen={isDrawerOpen}
         onClose={() => setIsDrawerOpen(false)}
         manager={selectedManager}
-        onEdit={(mgr) => {
-          setIsDrawerOpen(false)
-          openAddEditModal(mgr)
-        }}
       />
-
-      {/* ADD / EDIT MODALS */}
-      <AnimatePresence>
-        {showAddEditModal && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setShowAddEditModal(false)}
-              className="fixed inset-0 bg-black/45 backdrop-blur-sm z-[110]"
-            />
-            <div className="fixed inset-0 flex items-center justify-center p-4 z-[120] overflow-y-auto pointer-events-none select-none">
-              <motion.div
-                initial={{ opacity: 0, scale: 0.95, y: 20 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.95, y: 20 }}
-                className="w-full max-w-lg bg-white dark:bg-zinc-900 border border-zinc-150 dark:border-zinc-850 rounded-3xl shadow-2xl p-6 pointer-events-auto flex flex-col max-h-[90vh]"
-              >
-                <div className="flex justify-between items-center pb-4 border-b border-zinc-100 dark:border-zinc-800">
-                  <div>
-                    <h3 className="font-extrabold text-sm text-zinc-900 dark:text-zinc-50">
-                      {activeModalManager ? "Update Store Manager Profile" : "Register Store Manager"}
-                    </h3>
-                    <p className="text-[10px] text-zinc-400 font-semibold mt-0.5">
-                      Configure store assignment, contact information, and account details.
-                    </p>
-                  </div>
-                  <button onClick={() => setShowAddEditModal(false)} className="p-1 text-zinc-400 hover:text-zinc-650 cursor-pointer">
-                    <X size={16} />
-                  </button>
-                </div>
-
-                <form onSubmit={handleSaveManager} className="flex-1 overflow-y-auto pr-1 py-4 space-y-4 scrollbar-thin">
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-455 uppercase block">Full Name</label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.name}
-                      onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                      placeholder="e.g. Marco Santoro"
-                      className={`w-full p-3 text-xs border rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-[var(--primary)] focus:bg-white transition-colors ${formErrors.name ? "border-rose-500" : "border-zinc-200 dark:border-zinc-800"
-                        }`}
-                    />
-                    {formErrors.name && <p className="text-[9px] font-black text-rose-500 mt-1">{formErrors.name}</p>}
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-455 uppercase block">Email Address</label>
-                      <input
-                        type="email"
-                        required
-                        value={formData.email}
-                        onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                        placeholder="marco@papaveg.com"
-                        className={`w-full p-3 text-xs border rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-[var(--primary)] focus:bg-white transition-colors ${formErrors.email ? "border-rose-500" : "border-zinc-200 dark:border-zinc-800"
-                          }`}
-                      />
-                      {formErrors.email && <p className="text-[9px] font-black text-rose-500 mt-1">{formErrors.email}</p>}
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-455 uppercase block">Phone Number</label>
-                      <input
-                        type="text"
-                        required
-                        value={formData.phone}
-                        onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                        placeholder="+1 312-555-xxxx"
-                        className={`w-full p-3 text-xs border rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none focus:ring-1 focus:ring-[var(--primary)] focus:bg-white transition-colors ${formErrors.phone ? "border-rose-500" : "border-zinc-200 dark:border-zinc-800"
-                          }`}
-                      />
-                      {formErrors.phone && <p className="text-[9px] font-black text-rose-500 mt-1">{formErrors.phone}</p>}
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-455 uppercase block">Franchise Group</label>
-                      <select
-                        value={formData.group}
-                        onChange={(e) => setFormData({ ...formData, group: e.target.value })}
-                        className="w-full text-xs px-3 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none cursor-pointer"
-                      >
-                        {franchiseOptions.slice(1).map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="text-[10px] font-bold text-zinc-455 uppercase block">Store Assignment</label>
-                      <select
-                        value={formData.store}
-                        onChange={(e) => setFormData({ ...formData, store: e.target.value })}
-                        className="w-full text-xs px-3 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none cursor-pointer"
-                      >
-                        {storeOptions.slice(1).map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <label className="text-[10px] font-bold text-zinc-455 uppercase block">Employment Status</label>
-                    <select
-                      value={formData.status}
-                      onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-                      className="w-full text-xs px-3 py-3 border border-zinc-200 dark:border-zinc-800 rounded-xl bg-zinc-50 dark:bg-zinc-950 text-zinc-800 dark:text-zinc-100 focus:outline-none cursor-pointer"
-                    >
-                      {statusOptions.slice(1).map((opt) => (
-                        <option key={opt} value={opt}>
-                          {opt}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </form>
-
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800 bg-white dark:bg-zinc-900 mt-2 z-10 flex-shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setShowAddEditModal(false)}
-                    className="px-5 py-3 rounded-xl border border-zinc-200 dark:border-zinc-800 font-bold text-xs text-zinc-555 hover:bg-zinc-55 dark:hover:bg-zinc-850 transition-colors cursor-pointer"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleSaveManager}
-                    className="flex items-center gap-2 px-5 py-3 bg-[var(--primary)] hover:bg-[var(--primary)]/95 text-white rounded-xl text-xs font-bold shadow-md shadow-[var(--primary)]/20 transition-all hover:scale-[1.02] cursor-pointer"
-                  >
-                    <Save size={13} />
-                    <span>{activeModalManager ? "Save Profile Changes" : "Register Manager"}</span>
-                  </button>
-                </div>
-              </motion.div>
-            </div>
-          </>
-        )}
-      </AnimatePresence>
 
       {/* SUSPEND / REMOVE DIALOG MODAL */}
       <AnimatePresence>

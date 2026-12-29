@@ -115,7 +115,7 @@ export default function AllOrders() {
   const handleRefreshAll = () => {
     loadKpiStats();
     loadOrdersList();
-    toast.success('Dashboard metrics refreshed');
+    toast.success('Orders refreshed');
   };
 
   const handleSort = (field) => {
@@ -199,9 +199,9 @@ export default function AllOrders() {
 
   // Helper lists derived from static configs
   const cities = useMemo(() => {
-    const c = new Set(franchiseOptions.map(f => f.city));
-    return ['All', ...Array.from(c)];
-  }, []);
+    const c = new Set([...franchiseOptions, ...storeOptions].map(f => f.city).filter(Boolean));
+    return ['All', ...Array.from(c).sort()];
+  }, [orders]); // the lists arrive with the first orders
 
   return (
     <div className="p-3 md:p-4 pb-12 max-w-7xl mx-auto bg-zinc-50 dark:bg-zinc-955 min-h-screen w-full space-y-4 select-none">
@@ -462,10 +462,10 @@ export default function AllOrders() {
                 className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-lg h-9 px-2.5 text-xs text-zinc-800 dark:text-zinc-200 focus:ring-2 focus:ring-[var(--primary)] focus:border-transparent outline-none font-bold"
               >
                 <option value="All">All Methods</option>
-                <option value="UPI">UPI Payment</option>
-                <option value="Card">Credit/Debit Card</option>
-                <option value="Cash">Cash On Delivery</option>
-                <option value="Wallet">Digital Wallet</option>
+                <option value="COD">Cash</option>
+                <option value="Online">Online (UPI / card)</option>
+                <option value="QR">Rider's QR</option>
+                <option value="Wallet">Wallet</option>
               </select>
             </div>
 
@@ -503,7 +503,6 @@ export default function AllOrders() {
                 <option value="Placed">Placed</option>
                 <option value="Confirmed">Confirmed</option>
                 <option value="Preparing">Preparing</option>
-                <option value="Baking">Baking</option>
                 <option value="Packed">Packed</option>
                 <option value="Assigned">Assigned</option>
                 <option value="Out For Delivery">Out For Delivery</option>

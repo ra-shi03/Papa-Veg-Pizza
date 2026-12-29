@@ -9,6 +9,7 @@ import { assertPasswordStrength } from '../../../../utils/password.js';
 import { FoodRegion } from '../models/region.model.js';
 import { FoodZone } from '../models/zone.model.js';
 import { FoodTerritory } from '../models/territory.model.js';
+import { setStoresWithFranchise } from '../../franchise/services/franchisePause.service.js';
 
 // ─── Create Franchise + Franchise Admin ──────────────────────────────────────
 // This is the critical production-level flow. All 4 operations run inside
@@ -407,6 +408,9 @@ export const updateFranchise = async (req, res) => {
                 throw Object.assign(new Error('Franchise not found'), { statusCode: 404 });
             }
 
+            // Its stores stop and open again with it
+            if (updates.isActive !== undefined) await setStoresWithFranchise(id, updates.isActive, session);
+
             // Sync User and Profile records for the Franchise Admin
             if (updatedFranchise.ownerUserId) {
                 const userId = updatedFranchise.ownerUserId;
@@ -490,6 +494,7 @@ export const deleteFranchise = async (req, res) => {
                 { $set: { isActive: false } },
                 { session }
             );
+            await setStoresWithFranchise(id, false, session);
 
             // 2. Revoke all userRoles linked to this franchise
             await UserRole.updateMany(

@@ -39,6 +39,7 @@ import { awardOrderPointsSafely, reverseOrderPointsSafely } from '../../user/ser
 import { useStockForOrderSafely } from '../../store/services/stockUsage.service.js';
 import { refundCancelledOrderToWallet, recordGatewayRefund } from '../../../../core/payments/refund.service.js';
 import { calculateOrderPricing, buildOrderPricing, getCouponEligibility } from './order-pricing.service.js';
+import { visibleOrders, screenFilters, orderSort, pageByStoreName } from './adminOrderQuery.js';
 import * as dispatchService from './order-dispatch.service.js';
 import * as deliveryService from './order-delivery.service.js';
 import * as paymentService from './order-payment.service.js';
@@ -1660,12 +1661,7 @@ export async function getPaymentStatus(orderId, deliveryPartnerId) {
 /** storeIds: the stores the caller may see (franchise scope); null = no restriction (super admin). */
 export async function listOrdersAdmin(query, { storeIds = null } = {}) {
   const { page, limit, skip } = buildPaginationOptions(query);
-  const filter = {
-    $or: [
-      { "payment.method": { $in: ["cash", "wallet"] } },
-      { "payment.status": { $in: ["paid", "authorized", "captured", "settled", "refunded"] } },
-    ],
-  };
+  const filter = visibleOrders();
 
   const rawStatus =
     typeof query.status === "string" ? query.status.trim().toLowerCase() : "";
@@ -1761,18 +1757,24 @@ export async function listOrdersAdmin(query, { storeIds = null } = {}) {
     }
   }
 
-  const [docs, total] = await Promise.all([
-    FoodOrder.find(filter)
+  // Search, city, franchise, rider, stage, ... of the All Orders and Order Tracking screens
+  const extra = await screenFilters(query);
+  if (extra.length) filter.$and = extra;
+  const pageIds = await pageByStoreName(query, filter, skip, limit);
+
+  const [found, total] = await Promise.all([
+    FoodOrder.find(pageIds ? { _id: { $in: pageIds } } : filter)
       .select("+deliveryOtp")
       .populate("userId", "name phone email")
       .populate("storeId", "storeName area city phone")
       .populate("dispatch.deliveryPartnerId", "name phone")
-      .sort({ createdAt: -1 })
-      .skip(skip)
+      .sort(orderSort(query))
+      .skip(pageIds ? 0 : skip)
       .limit(limit)
       .lean(),
     FoodOrder.countDocuments(filter),
   ]);
+  const docs = pageIds ? pageIds.map((id) => found.find((d) => String(d._id) === String(id))).filter(Boolean) : found;
   const paginated = buildPaginatedResult({ docs: docs.map(d => normalizeOrderForClient(d)), total, page, limit });
   return { ...paginated, orders: paginated.data };
 }

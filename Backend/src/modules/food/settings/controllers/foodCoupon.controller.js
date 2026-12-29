@@ -1,10 +1,11 @@
 import { FoodCoupon } from '../models/foodCoupon.model.js';
 import { couponToOffer, couponStoreFromQuery, liveCouponsForStore, publicCouponView } from '../services/couponOffer.service.js';
+import { couponAnalytics, couponUsages, withoutUsage, withUsage } from '../services/couponUsage.service.js';
 
 export const getAllCoupons = async (req, res) => {
     try {
         const coupons = await FoodCoupon.find().sort({ createdAt: -1 }).lean();   // as stored: a schema default must not invent an audience
-        res.status(200).json({ success: true, data: coupons });
+        res.status(200).json({ success: true, data: await withUsage(coupons) });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -27,7 +28,7 @@ export const getCouponById = async (req, res) => {
     try {
         const coupon = await FoodCoupon.findById(req.params.id).lean();
         if (!coupon) return res.status(404).json({ success: false, message: 'Coupon not found' });
-        res.status(200).json({ success: true, data: coupon });
+        res.status(200).json({ success: true, data: (await withUsage([coupon]))[0] });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -35,7 +36,7 @@ export const getCouponById = async (req, res) => {
 
 export const createCoupon = async (req, res) => {
     try {
-        const coupon = await FoodCoupon.create(req.body);
+        const coupon = await FoodCoupon.create(withoutUsage(req.body));
         res.status(201).json({ success: true, data: coupon });
     } catch (error) {
         if (error.code === 11000) {
@@ -47,7 +48,7 @@ export const createCoupon = async (req, res) => {
 
 export const updateCoupon = async (req, res) => {
     try {
-        const coupon = await FoodCoupon.findByIdAndUpdate(req.params.id, req.body, { new: true, runValidators: true });
+        const coupon = await FoodCoupon.findByIdAndUpdate(req.params.id, withoutUsage(req.body), { new: true, runValidators: true });
         if (!coupon) return res.status(404).json({ success: false, message: 'Coupon not found' });
         res.status(200).json({ success: true, data: coupon });
     } catch (error) {
@@ -68,45 +69,22 @@ export const deleteCoupon = async (req, res) => {
     }
 };
 
-export const getCouponAnalytics = async (req, res) => {
+// GET /settings/coupons/analytics[?days=7|30|90]
+export const getCouponAnalytics = async (req, res, next) => {
     try {
-        const coupons = await FoodCoupon.find();
-        const totalUses = coupons.reduce((sum, c) => sum + (c.usageCount || 0), 0);
-        const revenue = coupons.reduce((sum, c) => sum + (c.revenueGenerated || 0), 0);
-        const discountGiven = coupons.reduce((sum, c) => sum + ((c.usageCount || 0) * (c.value || c.discountValue || 0)), 0);
-        const aov = totalUses > 0 ? Math.round(revenue / totalUses) : 0;
-
-        const now = new Date();
-        const activeCoupons = coupons.filter(c => c.isActive && new Date(c.endDate) > now).length;
-        const expiredCoupons = coupons.filter(c => new Date(c.endDate) <= now).length;
-        const disabledCoupons = coupons.filter(c => !c.isActive).length;
-
-        // Clean daily breakdown & recent redemption logs
-        const dailyUsage = [
-            { day: 'Mon', height: 0, uses: 0 },
-            { day: 'Tue', height: 0, uses: 0 },
-            { day: 'Wed', height: 0, uses: 0 },
-            { day: 'Thu', height: 0, uses: 0 },
-            { day: 'Fri', height: 0, uses: 0 },
-            { day: 'Sat', height: 0, uses: 0 },
-            { day: 'Sun', height: 0, uses: 0 }
-        ];
-
-        res.status(200).json({
-            success: true,
-            data: {
-                totalUses,
-                revenue,
-                discountGiven,
-                aov,
-                activeCoupons,
-                expiredCoupons,
-                disabledCoupons,
-                dailyUsage,
-                recentUsageHistory: []
-            }
-        });
+        res.status(200).json({ success: true, data: await couponAnalytics({ days: req.query.days }) });
     } catch (error) {
-        res.status(500).json({ success: false, message: error.message });
+        next(error);
+    }
+};
+
+// GET /settings/coupons/:id/usages?page=&limit=
+export const getCouponUsages = async (req, res, next) => {
+    try {
+        const data = await couponUsages(req.params.id, req.query);
+        if (!data) return res.status(404).json({ success: false, message: 'Coupon not found' });
+        res.status(200).json({ success: true, data });
+    } catch (error) {
+        next(error);
     }
 };

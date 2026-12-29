@@ -3,7 +3,7 @@ import {
   X, ShoppingBag, User, CreditCard, Truck, 
   MapPin, Phone, Mail, Clock, ExternalLink 
 } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 import OrderStaff from "@food/components/orders/OrderStaff";
 
 export default function ViewOrderDrawer({ isOpen, onClose, order }) {

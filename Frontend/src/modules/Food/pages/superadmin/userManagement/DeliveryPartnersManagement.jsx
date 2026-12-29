@@ -23,7 +23,6 @@ import {
 // Import custom subcomponents
 import DeliveryPartnersFilters from "./DeliveryPartnersFilters"
 import DeliveryPartnerDetailsDrawer from "./DeliveryPartnerDetailsDrawer"
-import EditDeliveryPartnerModal from "./EditDeliveryPartnerModal"
 import useDeliveryPartnerRows from "./useDeliveryPartnerRows"
 import FranchiseWalletMinimums from "./FranchiseWalletMinimums"
 import { adminAPI } from "@food/api"
@@ -49,7 +48,6 @@ export default function DeliveryPartnersManagement() {
   // Overlay Trigger States
   const [selectedRider, setSelectedRider] = useState(null)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false)
   const [activeMenuId, setActiveMenuId] = useState(null)
 
   // Block / unblock a rider: a blocked rider is signed out of the delivery app at once and gets no orders
@@ -142,23 +140,6 @@ export default function DeliveryPartnersManagement() {
 
   const totalPages = Math.ceil(filteredRiders.length / itemsPerPage)
 
-  const handleSaveRider = async (savedData) => {
-    showToast(READ_ONLY, "error")
-      return
-    const exists = riders.some((r) => r.id === savedData.id)
-    if (exists) {
-      // Edit mode
-      setRiders((prev) => prev.map((r) => (r.id === savedData.id ? savedData : r)))
-      showToast(`Updated details for ${savedData.name}!`, "success")
-    } else {
-      // Add mode
-      setRiders((prev) => [savedData, ...prev])
-      showToast(`Successfully added delivery partner ${savedData.name}!`, "success")
-    }
-    setIsEditModalOpen(false)
-    setSelectedRider(null)
-  }
-
   const handleResetFilters = () => {
     setSearchQuery("")
     setFranchiseFilter("All Franchises")
@@ -177,13 +158,6 @@ export default function DeliveryPartnersManagement() {
       default:
         return <Bike size={16} />
     }
-  }
-
-  const getProfileImage = (name) => {
-    if (name?.toLowerCase().includes("ravi")) return "/rider_alex.webp"
-    if (name?.toLowerCase().includes("neha")) return "/rider_elena.webp"
-    if (name?.toLowerCase().includes("amit")) return "/rider_marcus.webp"
-    return "/rider_alex.webp" // Default fallback
   }
 
   return (
@@ -218,16 +192,6 @@ export default function DeliveryPartnersManagement() {
           </p>
         </div>
 
-        {/* <button
-          onClick={() => {
-            setSelectedRider(null)
-            setIsEditModalOpen(true)
-          }}
-          className="bg-[var(--primary)] hover:bg-[var(--primary)]/90 text-white px-3.5 py-1.5 rounded-lg flex items-center justify-center gap-1.5 shadow-md hover:scale-[1.02] active:scale-95 transition-all cursor-pointer font-bold text-[11px]"
-        >
-          <Plus size={14} className="stroke-[3]" />
-          <span>Add Delivery Partner</span>
-        </button> */}
       </div>
 
       {/* KPI Cards Grid */}
@@ -364,7 +328,7 @@ export default function DeliveryPartnersManagement() {
                         <div className="w-8 h-8 rounded-full overflow-hidden border border-zinc-100 dark:border-zinc-800 flex-shrink-0">
                           {(rider.photo) ? (
                             <img
-                              src={rider.photo || getProfileImage(rider.name)}
+                              src={rider.photo}
                               alt={rider.name}
                               className="w-full h-full object-cover"
                             />
@@ -451,16 +415,6 @@ export default function DeliveryPartnersManagement() {
                             {rider.status === "Suspended" ? <CheckCircle size={13} /> : <Ban size={13} />}
                           </button>
                         )}
-                        {/* <button
-                          onClick={() => {
-                            setSelectedRider(rider)
-                            setIsEditModalOpen(true)
-                          }}
-                          className="p-1 rounded-lg border border-zinc-200 dark:border-zinc-800 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-black/50 dark:text-white/50 hover:text-[var(--primary)] transition-all cursor-pointer"
-                          title="Edit Profile"
-                        >
-                          <Edit size={13} />
-                        </button> */}
                       </div>
                     </td>
                   </tr>
@@ -538,22 +492,6 @@ export default function DeliveryPartnersManagement() {
           setSelectedRider(null)
         }}
         rider={selectedRider}
-        onEdit={(rider) => {
-          setIsDrawerOpen(false)
-          setSelectedRider(rider)
-          setIsEditModalOpen(true)
-        }}
-      />
-
-      {/* Add / Edit Modal */}
-      <EditDeliveryPartnerModal
-        isOpen={isEditModalOpen}
-        onClose={() => {
-          setIsEditModalOpen(false)
-          setSelectedRider(null)
-        }}
-        rider={selectedRider}
-        onSave={handleSaveRider}
       />
 
       {/* Block / unblock confirmation */}

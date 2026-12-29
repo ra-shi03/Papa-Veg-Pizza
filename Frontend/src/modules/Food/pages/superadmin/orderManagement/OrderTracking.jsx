@@ -1,5 +1,5 @@
 // OrderTracking.jsx
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { 
   Truck, Radio, RefreshCw, ShoppingBag, Calendar, CheckCircle2, 
   XCircle, Clock, AlertTriangle, Filter, ChevronDown, Search, 
@@ -85,36 +85,18 @@ export default function OrderTracking() {
     loadLiveOrdersTable();
   }, [filters, page, limit, sortBy, sortOrder]);
 
-  // Simulated Delay Warning Auto-popup (Triggered once when delayed orders are loaded)
+  // Say it once when this page loads orders that are running late; click the delay in the table to alert someone
+  const warnedLate = useRef(false);
   useEffect(() => {
-    if (orders.length > 0) {
-      const delayedOrder = orders.find(o => o.delayMinutes > 10);
-      if (delayedOrder) {
-        const timer = setTimeout(() => {
-          setSelectedOrder(delayedOrder);
-          setIsDelayModalOpen(true);
-          toast.warning(`CRITICAL DISPATCH DELAY: Order ${delayedOrder.orderNumber} is running late!`);
-        }, 1500); // Popup after 1.5 seconds for visual effect
-        return () => clearTimeout(timer);
-      }
-    }
-  }, [orders]);
+    if (warnedLate.current || !liveKpis.delayedCount) return;
+    warnedLate.current = true;
+    toast.warning(`${liveKpis.delayedCount} order${liveKpis.delayedCount === 1 ? ' is' : 's are'} running late in the kitchen`);
+  }, [liveKpis.delayedCount]);
 
   const loadLiveKpiStats = async () => {
     setKpisLoading(true);
     try {
-      const data = await getKpiData();
-      // Live breakdown counted from the real orders in progress
-      const live = (await getLiveOrders({}, 1, 1000)).orders || [];
-      const count = (s) => live.filter((o) => o.orderStatus === s).length;
-      setLiveKpis({
-        activeCount: data.pendingOrders,
-        preparingCount: count('Preparing') + count('Confirmed'),
-        packedCount: count('Packed'),
-        assignedCount: count('Assigned'),
-        transitCount: count('Out For Delivery'),
-        delayedCount: 0 // no delay data on orders yet
-      });
+      setLiveKpis((await getKpiData()).live);
     } catch (err) {
       toast.error('Failed to load live tracking statistics');
     } finally {
@@ -138,7 +120,7 @@ export default function OrderTracking() {
   const handleRefresh = () => {
     loadLiveKpiStats();
     loadLiveOrdersTable();
-    toast.success('Live tracking data refreshed via Socket.IO');
+    toast.success('Orders refreshed');
   };
 
   const handleResetFilters = () => {
@@ -418,7 +400,6 @@ export default function OrderTracking() {
                 <option value="Placed">Placed</option>
                 <option value="Confirmed">Confirmed</option>
                 <option value="Preparing">Preparing</option>
-                <option value="Baking">Baking</option>
                 <option value="Packed">Packed</option>
                 <option value="Assigned">Assigned</option>
                 <option value="Out For Delivery">Out For Delivery</option>
@@ -558,15 +539,15 @@ export default function OrderTracking() {
 
                     {/* Last Update */}
                     <td className="px-3 py-2.5 text-xs text-zinc-450 font-semibold font-mono">
-                      {new Date(order.gps?.timestamp || order.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'})}
+                      {new Date(order.updatedAt || order.createdAt).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit', second:'2-digit'})}
                     </td>
 
                     {/* Delay */}
                     <td className="px-3 py-2.5 text-xs">
                       {order.delayMinutes > 0 ? (
-                        <span className="text-red-600 font-extrabold flex items-center gap-1">
+                        <button type="button" title="Alert the store, rider or franchise" onClick={() => { setSelectedOrder(order); setIsDelayModalOpen(true); }} className="text-red-600 font-extrabold flex items-center gap-1 cursor-pointer hover:underline">
                           <AlertTriangle size={12} /> {order.delayText}
-                        </span>
+                        </button>
                       ) : (
                         <span className="text-zinc-400 font-semibold">No Delay</span>
                       )}

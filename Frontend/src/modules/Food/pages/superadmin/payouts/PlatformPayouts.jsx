@@ -9,6 +9,8 @@ import { REAL, errText, money, card, Tabs, PayoutList, PayoutDrawer, PageHead, K
 const BASE = "/food/admin/payouts"
 const select = "h-10 px-3 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 text-xs font-semibold outline-none"
 
+const PLURAL = { staff_salary: "Staff salaries", manager_salary: "Store manager salaries", store_payout: "Store payouts (old)" }
+
 export default function PlatformPayouts() {
   const [tab, setTab] = useState("franchises")
   const [desk, setDesk] = useState(null)
@@ -43,7 +45,7 @@ export default function PlatformPayouts() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {Object.entries(KIND).map(([k, label]) => (
           <div key={k} className={`${card} p-3`}>
-            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500">{label}s</span>
+            <span className="block text-[10px] font-bold uppercase tracking-wider text-zinc-500">{PLURAL[k] || `${label}s`}</span>
             <span className="text-lg font-black text-zinc-900 dark:text-zinc-100">{money(sum(k, "paid"))}</span>
             <span className="block text-[10px] text-zinc-400 font-medium">paid · {money(sum(k, "pending"))} waiting</span>
           </div>

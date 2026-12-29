@@ -3,7 +3,7 @@ import {
   X, ShoppingBag, Info, ShieldAlert, CreditCard, Clock, 
   MapPin, Phone, Mail, FileText, CheckCircle, AlertTriangle, ArrowRight, User, UserCheck
 } from "lucide-react";
-import { format } from "date-fns";
+import { format } from "@food/utils/panelLocale";
 
 export default function CancellationDetailsDrawer({ isOpen, onClose, order }) {
   const [activeTab, setActiveTab] = useState("orderInfo");
