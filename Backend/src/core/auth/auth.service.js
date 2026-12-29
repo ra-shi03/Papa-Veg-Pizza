@@ -511,6 +511,10 @@ export const verifyDeliveryOtpAndLogin = async (phone, otp, fcmToken, platform) 
 
   if (deliveryPartner.status && deliveryPartner.status !== "approved") {
     const isRejected = deliveryPartner.status === "rejected";
+    // applied again after a rejection: say so, with the reason they were given last time
+    const lastRejection = deliveryPartner.status === "pending"
+      ? (deliveryPartner.approvalHistory || []).filter((h) => h.action === "rejected").at(-1)
+      : null;
     return {
       pendingApproval: true,
       isRejected,
@@ -520,7 +524,9 @@ export const verifyDeliveryOtpAndLogin = async (phone, otp, fcmToken, platform) 
           ? (deliveryPartner.rejectionReason 
               ? `Your account was rejected: ${deliveryPartner.rejectionReason}`
               : "Your delivery account was not approved. Please contact support.")
-          : "Your account is pending admin verification. You will be notified once approved.",
+          : lastRejection
+            ? `Your new application is pending admin verification. You will be notified once approved.${lastRejection.reason ? ` Your last application was rejected: ${lastRejection.reason}` : ""}`
+            : "Your account is pending admin verification. You will be notified once approved.",
     };
   }
 

@@ -38,7 +38,7 @@ export default function RiderWalletMinimumCard({ riders = [], onToast }) {
     }
   }
 
-  const approved = riders.filter((r) => r.status !== "Pending approval" && r.status !== "Suspended")
+  const approved = riders.filter((r) => r.status !== "Pending approval" && r.status !== "Suspended" && r.status !== "Rejected")
   const below = saved == null ? 0 : approved.filter((r) => (Number(r.walletBalance) || 0) < saved).length
   const noBank = approved.filter((r) => r.payoutDetailsComplete === false).length
 

@@ -20,19 +20,22 @@ import { logger } from '../../../../utils/logger.js';
 
 const FIELDS = `name phone profilePhoto vehicleType status availabilityStatus city state lastLocationAt rating totalDeliveries createdAt updatedAt franchiseId ${PAYOUT_SELECT}`;
 const MANAGEABLE = ['pending', 'approved', 'suspended'];
+// what the list and the one-rider view also show: signups this franchise rejected (never another franchise's rejections)
+const rejectedHere = (franchiseId) => ({ status: 'rejected', franchiseId: { $in: [franchiseId, null] }, approvalHistory: { $elemMatch: { action: 'rejected', franchiseId } } });
 const conflict = (message) => Object.assign(new Error(message), { name: 'ConflictError', statusCode: 409 });
 
 /**
  * The riders a franchise admin manages (approve, reject, suspend, activate, open the verification details):
  *   - riders this franchise claimed (approved first) or that are assigned to it or to one of its stores, anywhere;
  *   - unclaimed riders (no franchise, no store) near one of its stores: saved GPS within NEARBY_RADIUS_KM, or the same
- *     city / zone when they have no GPS (store/services/nearby.js).
+ *     city / zone when they have no GPS (store/services/nearby.js);
+ *   - unclaimed riders it rejected before: one who applies again stays with it even if the new address is elsewhere.
  * Riders claimed by another franchise never match. The franchise comes from the token only. Only approved stores count:
  * a franchise admin can create a Draft store anywhere, and that must not open up the riders (and their ID numbers) there.
  */
 export async function franchiseRiderFilter(franchiseId, { stores, statuses = MANAGEABLE } = {}) {
   const own = stores || await FoodStore.find({ franchiseId, approvalStatus: 'Approved' }).select('_id').lean();
-  const or = [{ franchiseId }];
+  const or = [{ franchiseId }, { franchiseId: null, storeId: null, 'approvalHistory.franchiseId': franchiseId }];
   if (own.length) or.push({ storeId: { $in: own.map((s) => s._id) } });
   for (const s of own) {
     const area = await storeArea(s._id);
@@ -63,6 +66,10 @@ export async function franchiseDeliveryPartners(scope, query = {}) {
   }
   // plus the riders it claimed or suspended (wherever they are now)
   for (const doc of await FoodDeliveryPartner.find(await franchiseRiderFilter(scope.franchiseId, { stores })).select(FIELDS).limit(500).lean()) {
+    if (!byRider.has(String(doc._id))) byRider.set(String(doc._id), { doc, storeIds: new Set() });
+  }
+  // signups it rejected, so the Rejected filter can show them
+  for (const doc of await FoodDeliveryPartner.find(rejectedHere(scope.franchiseId)).select(FIELDS).sort({ rejectedAt: -1 }).limit(300).lean()) {
     if (!byRider.has(String(doc._id))) byRider.set(String(doc._id), { doc, storeIds: new Set() });
   }
   // riders who deliver this franchise's orders, wherever they are now
@@ -117,7 +124,8 @@ export async function franchiseDeliveryPartners(scope, query = {}) {
   });
 
   const stats = {
-    total: rows.length,
+    total: rows.filter((r) => r.status !== 'rejected').length,
+    rejected: rows.filter((r) => r.status === 'rejected').length,
     pending: rows.filter((r) => r.status === 'pending').length,
     approved: rows.filter((r) => r.status === 'approved').length,
     suspended: rows.filter((r) => r.status === 'suspended').length,
@@ -152,7 +160,7 @@ const VERIFY_FIELDS = 'name phone email address city state vehicleType vehicleNa
 /** The rider, if this franchise may manage it; 404 otherwise (another franchise's or a far rider). */
 async function findManaged(franchiseId, riderId, select = VERIFY_FIELDS) {
   if (!isId(riderId)) throw new NotFoundError('Delivery partner not found');
-  const rider = await FoodDeliveryPartner.findOne({ _id: oid(riderId), ...(await franchiseRiderFilter(franchiseId)) }).select(select).lean();
+  const rider = await FoodDeliveryPartner.findOne({ _id: oid(riderId), $or: [await franchiseRiderFilter(franchiseId), rejectedHere(franchiseId)] }).select(select).lean();
   if (!rider) throw new NotFoundError('Delivery partner not found');
   return rider;
 }

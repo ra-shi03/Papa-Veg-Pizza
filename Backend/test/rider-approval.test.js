@@ -273,3 +273,64 @@ describe('blocking a delivery partner (franchise admin and super admin)', () => 
         }
     });
 });
+
+describe('a rejected signup: what the franchise admin and the rider see', () => {
+    const REASON = 'Aadhaar photo is not readable';
+    let phone; let id; let config; let otpMode;
+    const partner = async (token) => (ok(await fx.call('GET', `${D}/partners`, token)).deliveryPartners).find((r) => String(r._id) === id);
+    const register = (extra = {}) => fx.call('POST', '/v1/food/delivery/register', null, { name: 'Again Rider', phone, city: 'Indore', state: 'MP', address: '1 Road', vehicleType: 'bike', ...extra });
+    const login = async () => {
+        ok(await fx.call('POST', '/v1/auth/delivery/request-otp', null, { phone }));
+        return ok(await fx.call('POST', '/v1/auth/delivery/verify-otp', null, { phone, otp: '123456' }));
+    };
+    test('a new signup is pending; franchise A rejects it with a reason', async () => {
+        ({ config } = await import('../src/config/env.js'));
+        otpMode = config.useDefaultOtp;
+        config.useDefaultOtp = true;
+        phone = `95${String(fx.ts).slice(-8)}`;
+        id = String(ok(await register(), 201)._id);
+        const first = await login();
+        assert.deepEqual([first.pendingApproval, first.isRejected], [true, false]);
+        ok(await fx.call('PATCH', `${D}/${id}/reject`, A.adminToken, { reason: REASON }));
+    });
+    after(() => { if (config) config.useDefaultOtp = otpMode; });
+
+    test('franchise A lists it as rejected (not counted as a rider) and can open it; franchise B cannot', async () => {
+        assert.equal((await partner(A.adminToken)).status, 'rejected');
+        const { stats } = ok(await fx.call('GET', `${D}/partners`, A.adminToken));
+        assert.ok(stats.rejected >= 1);
+        assert.equal(stats.total, stats.pending + stats.approved + stats.suspended);
+        assert.equal(ok(await fx.call('GET', `${D}/${id}`, A.adminToken)).delivery.rejectionReason, REASON);
+        assert.equal(await partner(B.adminToken), undefined);
+        assert.equal((await fx.call('GET', `${D}/${id}`, B.adminToken)).status, 404);
+        assert.ok(!(await joinIds(A.adminToken)).includes(id));
+        for (const action of ['approve', 'suspend', 'activate']) {
+            assert.equal((await fx.call('PATCH', `${D}/${id}/${action}`, A.adminToken, {})).status, 409, action);
+        }
+    });
+    test('signing in says rejected, with the reason', async () => {
+        const d = await login();
+        assert.deepEqual([d.pendingApproval, d.isRejected, d.rejectionReason, d.accessToken], [true, true, REASON, undefined]);
+        assert.ok(d.message.includes(REASON));
+    });
+    test('an invalid new application does not lose the rejected one', async () => {
+        assert.equal((await register({ aadharNumber: '12' })).status, 400);
+        assert.equal((await riders().findOne({ _id: oid(id) })).status, 'rejected');
+    });
+    test('applying again: pending, still with franchise A from another city, sign-in names the last reason, then approved', async () => {
+        const again = ok(await register({ city: 'Fatehabad', state: 'Haryana' }), 201);
+        assert.equal(String(again._id), id);
+        assert.equal(again.approvalHistory, undefined);
+        assert.equal(await riders().countDocuments({ phone }), 1);
+        assert.equal((await register()).status, 400, 'a pending application cannot be replaced');
+        const d = await login();
+        assert.deepEqual([d.pendingApproval, d.isRejected, d.rejectionReason], [true, false, null]);
+        assert.match(d.message, /new application is pending/);
+        assert.ok(d.message.includes(REASON));
+        assert.ok((await joinIds(A.adminToken)).includes(id));
+        assert.ok(!(await joinIds(B.adminToken)).includes(id));
+        ok(await fx.call('PATCH', `${D}/${id}/approve`, A.adminToken, {}));
+        assert.ok((await login()).accessToken);
+        assert.deepEqual((await riders().findOne({ _id: oid(id) })).approvalHistory.map((h) => h.action), ['rejected', 'approved']);
+    });
+});

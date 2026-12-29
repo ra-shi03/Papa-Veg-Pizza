@@ -10,6 +10,8 @@ export function toFranchiseRiderRow(p) {
     ? "Pending approval"
     : p.status === "suspended"
       ? "Suspended"
+      : p.status === "rejected"
+      ? "Rejected"
       : p.activeOrders > 0
         ? "Busy"
         : p.availability === "online"
@@ -44,7 +46,7 @@ export function toFranchiseRiderRow(p) {
 export function riderKpis(rows) {
   const rated = rows.filter((r) => r.rating > 0)
   return {
-    totalRiders: rows.length,
+    totalRiders: rows.filter((r) => r.status !== "Rejected").length,
     onlineRiders: rows.filter((r) => r.status === "Online").length,
     busyRiders: rows.filter((r) => r.status === "Busy").length,
     deliveredToday: rows.reduce((sum, r) => sum + (r.ordersToday || 0), 0),

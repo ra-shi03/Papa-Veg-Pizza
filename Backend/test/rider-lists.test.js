@@ -77,7 +77,7 @@ describe('franchise admin', () => {
         assert.equal(by['Rider pendingA'].status, 'pending');
         assert.equal(by['Rider worksA'].totalOrders, 1);
         assert.deepEqual(near.storeNames, [(await fx.models.FoodStore.findById(A.storeId).lean()).storeName]);
-        assert.deepEqual(a.stats, { total: 5, pending: 1, approved: 3, suspended: 1, online: 2, offline: 1, busy: 0 });
+        assert.deepEqual(a.stats, { total: 5, rejected: 0, pending: 1, approved: 3, suspended: 1, online: 2, offline: 1, busy: 0 });
         assert.deepEqual(a.stores.map((s) => String(s._id)), [A.storeId]);
         assert.equal(a.pagination.total, 5);
     });

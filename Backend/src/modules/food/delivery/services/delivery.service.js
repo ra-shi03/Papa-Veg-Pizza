@@ -43,8 +43,6 @@ export const registerDeliveryPartner = async (payload, files) => {
         if (existing.status !== 'rejected') {
             throw new ValidationError('Delivery partner with this phone already exists');
         }
-        // If rejected, delete the old record so they can start fresh with same phone
-        await FoodDeliveryPartner.deleteMany({ phone });
     }
 
     const images = {};
@@ -54,7 +52,10 @@ export const registerDeliveryPartner = async (payload, files) => {
     }
     Object.assign(images, await uploadSignupDocs(files));
 
-    const partner = await FoodDeliveryPartner.create({
+    const partner = new FoodDeliveryPartner({
+        // applying again after a rejection: same rider id, and the decisions so far stay on the record, so the franchise
+        // that rejected them sees the new application and why it was rejected before
+        ...(existing ? { _id: existing._id, approvalHistory: existing.approvalHistory } : {}),
         name,
         phone,
         email: email && String(email).trim() ? String(email).trim() : undefined,
@@ -75,6 +76,13 @@ export const registerDeliveryPartner = async (payload, files) => {
         status: 'pending',
         ...images
     });
+    // the old rejected record goes only once the new one is known to be valid
+    await partner.validate();
+    if (existing) {
+        const { deletedCount } = await FoodDeliveryPartner.deleteOne({ _id: existing._id, status: 'rejected' });
+        if (!deletedCount) throw new ValidationError('Delivery partner with this phone already exists');
+    }
+    await partner.save();
 
     // Update FCM token if provided
     if (fcmToken) {
@@ -116,7 +124,9 @@ export const registerDeliveryPartner = async (payload, files) => {
         console.error('Failed to notify admins of new delivery partner registration:', e);
     }
 
-    return partner.toObject();
+    // signing up needs no login, so earlier decisions are not sent back here
+    const { approvalHistory, ...registered } = partner.toObject();
+    return registered;
 };
 
 export const updateDeliveryPartnerProfile = async (userId, payload, files) => {

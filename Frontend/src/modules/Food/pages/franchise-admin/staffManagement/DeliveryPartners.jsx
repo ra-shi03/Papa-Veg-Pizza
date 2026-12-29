@@ -328,6 +328,7 @@ export default function DeliveryPartners() {
                   <option value="Busy">Busy</option>
                   <option value="Pending approval">Pending approval</option>
                   <option value="Suspended">Suspended</option>
+                  <option value="Rejected">Rejected</option>
                 </select>
               </div>
 
@@ -470,7 +471,7 @@ export default function DeliveryPartners() {
                                   ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-650"
                                   : rider.status === "Busy"
                                   ? "bg-blue-50 dark:bg-blue-950/20 text-blue-650"
-                                  : rider.status === "Suspended"
+                                  : rider.status === "Suspended" || rider.status === "Rejected"
                                   ? "bg-red-50 dark:bg-red-950/20 text-red-650"
                                   : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
                               }`}>
@@ -487,7 +488,7 @@ export default function DeliveryPartners() {
                                   ...(([
                                     { key: "approve", title: "Approve", Icon: CheckCircle2, cls: "text-emerald-700 border-emerald-300 bg-emerald-50 hover:bg-emerald-100", hide: rider.status !== "Pending approval", run: () => approveNow(rider) },
                                     { key: "reject", title: "Reject (a reason is required)", Icon: XCircle, cls: "text-rose-700 border-rose-300 bg-rose-50 hover:bg-rose-100", hide: rider.status !== "Pending approval", run: () => { setVerifyMode("reject"); setVerifyRiderId(rider.id) } },
-                                    { key: "suspend-now", title: rider.status === "Suspended" ? "Activate rider" : "Suspend rider", Icon: rider.status === "Suspended" ? UserCheck : Ban, cls: "text-amber-700 border-amber-300 bg-amber-50 hover:bg-amber-100", hide: rider.status === "Pending approval", run: () => rider.status === "Suspended" ? activateNow(rider) : (setVerifyMode("suspend"), setVerifyRiderId(rider.id)) },
+                                    { key: "suspend-now", title: rider.status === "Suspended" ? "Activate rider" : "Suspend rider", Icon: rider.status === "Suspended" ? UserCheck : Ban, cls: "text-amber-700 border-amber-300 bg-amber-50 hover:bg-amber-100", hide: rider.status === "Pending approval" || rider.status === "Rejected", run: () => rider.status === "Suspended" ? activateNow(rider) : (setVerifyMode("suspend"), setVerifyRiderId(rider.id)) },
                                   ])),
                                   ...(([])),
                                 ].filter((b) => !b.hide).map(({ key, title, Icon, cls, run }) => (
@@ -537,6 +538,8 @@ export default function DeliveryPartners() {
                               ? "bg-emerald-50 dark:bg-emerald-950/20 text-emerald-650"
                               : rider.status === "Busy"
                               ? "bg-blue-50 dark:bg-blue-950/20 text-blue-650"
+                              : rider.status === "Rejected"
+                              ? "bg-red-50 dark:bg-red-950/20 text-red-650"
                               : "bg-zinc-100 dark:bg-zinc-800 text-zinc-500"
                           }`}>
                             {rider.status}
