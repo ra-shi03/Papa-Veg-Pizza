@@ -33,7 +33,7 @@ export const useDeliveryStore = create(
       
       // --- Admin / Business Settings ---
       settings: {
-        pickupRangeLimit: 500, // meters, fallback default
+        pickupRangeLimit: 1000, // meters, fallback default
         deliveryRangeLimit: 500, // meters, fallback default
       },
 

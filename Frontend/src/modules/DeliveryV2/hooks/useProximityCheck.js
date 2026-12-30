@@ -33,7 +33,7 @@ export const useProximityCheck = () => {
 
   // Determine current range limit from admin settings
   const actionLimit = useMemo(() => {
-    if (tripStatus === 'PICKING_UP') return settings.pickupRangeLimit || 500;
+    if (tripStatus === 'PICKING_UP') return settings.pickupRangeLimit || 1000;
     if (tripStatus === 'PICKED_UP') return settings.deliveryRangeLimit || 500;
     return 500;
   }, [tripStatus, settings]);
