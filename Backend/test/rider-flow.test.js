@@ -170,6 +170,24 @@ describe('the whole order, as the customer sees it', () => {
     });
 });
 
+describe('the current trip the app reloads', () => {
+    test('carries the store position, name, address and phone (the arrival swipe needs them)', async () => {
+        await fx.models.FoodStore.updateOne({ _id: A.storeId }, { $set: { latitude: 22.74, longitude: 75.89 } });
+        const id = await orderAt('riderAccepted');
+        const res = await fx.call('GET', R('current'), rider.token);
+        assert.equal(res.status, 200, JSON.stringify(res.body));
+        const trip = res.body.data.activeOrder || res.body.data;
+        const store = await fx.models.FoodStore.findById(A.storeId).lean();
+        assert.deepEqual([trip.storeId.latitude, trip.storeId.longitude], [22.74, 75.89]);
+        assert.deepEqual([trip.storeName, trip.storeAddress, trip.storePhone], [store.storeName, store.address, store.phone || '']);
+        // finish it, so the rider is free for the tests below
+        assert.equal((await stage(id, 'ready')).status, 200);
+        assert.equal((await step.pickup(id)).status, 200);
+        assert.equal((await step.reachedDrop(id)).status, 200);
+        assert.equal((await step.complete(id, { otp: (await customerView(id)).handoverOtp })).status, 200);
+    });
+});
+
 describe('steps out of order are refused (409) and change nothing', () => {
     test('pickup before the kitchen has finished', async () => {
         const id = await orderAt('riderAccepted');

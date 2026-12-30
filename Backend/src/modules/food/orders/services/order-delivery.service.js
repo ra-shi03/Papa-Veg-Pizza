@@ -272,10 +272,8 @@ export async function getCurrentTripDelivery(deliveryPartnerId) {
       $in: ['confirmed', 'preparing', 'ready_for_pickup', 'picked_up'],
     },
   })
-    .populate({
-      path: 'storeId',
-      select: 'storeName name phone location addressLine1 area city state profileImage',
-    })
+    // the same store fields as the offers: without latitude / longitude the app cannot tell the rider has arrived
+    .populate('storeId', RIDER_STORE_FIELDS)
     .populate({ path: 'userId', select: 'name phone' })
     .sort({ updatedAt: -1 })
     .lean();
@@ -283,6 +281,9 @@ export async function getCurrentTripDelivery(deliveryPartnerId) {
   if (!order) return null;
   const tx = await FoodTransaction.findOne({ orderId: order._id }).lean();
   const out = sanitizeOrderForExternal(order);
+  out.storeName = order.storeId?.storeName || '';
+  out.storeAddress = order.storeId?.address || '';
+  out.storePhone = order.storeId?.phone || '';
   if (tx) {
     out.paymentMethod = tx.payment?.method || tx.paymentMethod || out.paymentMethod;
     out.payment = tx.payment || out.payment;
