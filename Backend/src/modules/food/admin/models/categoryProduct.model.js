@@ -37,6 +37,15 @@ const categoryProductSchema = new mongoose.Schema({
   sort: {
     type: Number,
     default: 0
+  },
+  // Whether customers can customize this category's products, and with which add-on types (empty = all)
+  customizable: {
+    type: Boolean,
+    default: true
+  },
+  customizeTypes: {
+    type: [String],
+    default: []
   }
 }, { timestamps: true });
 

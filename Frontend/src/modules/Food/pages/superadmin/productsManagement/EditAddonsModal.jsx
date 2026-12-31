@@ -1,3 +1,4 @@
+import AddonImageHint from "./AddonImageHint";
 import React, { useState, useEffect } from "react";
 import { X, CloudUpload, CheckCircle, Trash2, Loader2, Tag } from "lucide-react";
 import { toast } from "sonner";
@@ -258,6 +259,7 @@ export default function EditAddonsModal({ isOpen, onClose, addonData, onSave, ty
 
             <div className="col-span-2">
               <label className="block text-sm font-semibold text-zinc-700 dark:text-zinc-300 mb-2">Image</label>
+              <AddonImageHint />
               {!image ? (
                 <div
                   onDragOver={handleDragOver}

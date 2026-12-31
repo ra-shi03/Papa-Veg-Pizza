@@ -1,3 +1,4 @@
+import ImageSizeHint from "./ImageSizeHint";
 import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   X,
@@ -651,6 +652,7 @@ export default function AddProducts({ isOpen, onClose, product, mode = "add", on
           {/* Product Image */}
           <div className="space-y-4">
             <h3 className="text-sm font-bold text-zinc-800 dark:text-zinc-200 uppercase tracking-wider border-b border-zinc-200 dark:border-zinc-800 pb-2">Product Image</h3>
+            <ImageSizeHint />
             <div className="flex gap-4 items-center">
               {formData.image ? (
                 <div className="relative w-24 h-24 rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-700">

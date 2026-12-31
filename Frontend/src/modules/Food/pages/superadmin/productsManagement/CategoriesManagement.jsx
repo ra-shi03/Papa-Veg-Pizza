@@ -36,7 +36,23 @@ export default function CategoriesManagement() {
   const [menus, setMenus] = useState([]);
   const [isMenusModalOpen, setIsMenusModalOpen] = useState(false);
   const [editingMenu, setEditingMenu] = useState(null);
-  const [menuForm, setMenuForm] = useState({ id: '', label: '', badge: '', icon: '', borderColor: '#E4E4E7', type: 'Category', status: 'Active', sort: 0 });
+  const [menuForm, setMenuForm] = useState({ id: '', label: '', badge: '', icon: '', borderColor: '#E4E4E7', type: 'Category', status: 'Active', sort: 0, customizable: true, customizeTypes: [] });
+  const [addonTypes, setAddonTypes] = useState([]);
+
+  useEffect(() => {
+    adminClient.get('/food/admin/addon-types')
+      .then(res => setAddonTypes((res?.data?.data || []).filter(t => t.status !== 'Inactive')))
+      .catch(() => toast.error('Failed to load add-on types'));
+  }, []);
+
+  // An empty list means every type, so ticking all of them saves as empty and new types are included
+  const toggleCustomizeType = (name) => setMenuForm(prev => {
+    const all = addonTypes.map(t => t.name);
+    const current = prev.customizeTypes?.length ? prev.customizeTypes : all;
+    const next = current.includes(name) ? current.filter(n => n !== name) : [...current, name];
+    if (next.length === 0) return { ...prev, customizable: false, customizeTypes: [] };
+    return { ...prev, customizeTypes: all.every(n => next.includes(n)) ? [] : next };
+  });
   
   const [isViewModalOpen, setIsViewModalOpen] = useState(false);
   const [viewCategory, setViewCategory] = useState(null);
@@ -131,7 +147,9 @@ export default function CategoriesManagement() {
         ...menu, 
         badge: menu.badge || '', 
         borderColor: menu.borderColor || '#E4E4E7',
-        sort: menu.sort ?? 0 
+        sort: menu.sort ?? 0,
+        customizable: menu.customizable !== false,
+        customizeTypes: menu.customizeTypes || []
       });
     } else {
       setEditingMenu(null);
@@ -143,7 +161,9 @@ export default function CategoriesManagement() {
         borderColor: '#E4E4E7', 
         type: 'Category', 
         status: 'Active', 
-        sort: 0 
+        sort: 0,
+        customizable: true,
+        customizeTypes: []
       });
     }
     setIsMenusModalOpen(true);
@@ -494,7 +514,7 @@ export default function CategoriesManagement() {
       {/* Menus Modal */}
       {isMenusModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
-          <div className="bg-white dark:bg-zinc-900 rounded-xl max-w-md w-full p-6 shadow-xl border border-zinc-200 dark:border-zinc-800">
+          <div className="bg-white dark:bg-zinc-900 rounded-xl max-w-md w-full max-h-[90vh] overflow-y-auto p-6 shadow-xl border border-zinc-200 dark:border-zinc-800">
             <h3 className="text-lg font-bold text-zinc-900 dark:text-white mb-5">
               {editingMenu ? 'Edit Category' : 'Add Category'}
             </h3>
@@ -630,6 +650,35 @@ export default function CategoriesManagement() {
                 </div>
               </div>
 
+              <div>
+                <label className="flex items-center gap-2 text-sm font-semibold text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={menuForm.customizable !== false}
+                    onChange={e => setMenuForm({ ...menuForm, customizable: e.target.checked })}
+                    className="w-4 h-4 accent-[var(--primary)]"
+                  />
+                  Customers can customize these products
+                </label>
+                {menuForm.customizable !== false && (
+                  <div className="mt-2 pl-6">
+                    <p className="text-[11px] text-zinc-500 mb-1.5">Show these add-on types:</p>
+                    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+                      {addonTypes.map(t => (
+                        <label key={t._id} className="flex items-center gap-1.5 text-xs text-zinc-700 dark:text-zinc-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={!menuForm.customizeTypes?.length || menuForm.customizeTypes.includes(t.name)}
+                            onChange={() => toggleCustomizeType(t.name)}
+                            className="accent-[var(--primary)]"
+                          />
+                          {t.name}
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5 uppercase tracking-wider">Status</label>
                 <select

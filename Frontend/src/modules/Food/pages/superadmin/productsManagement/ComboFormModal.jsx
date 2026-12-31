@@ -1,3 +1,4 @@
+import ImageSizeHint from "./ImageSizeHint";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { X, CloudUpload, ArrowRight, ArrowLeft, Trash2, CheckCircle2, Search, CheckSquare, Square, AlertTriangle, Plus, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -590,6 +591,7 @@ export default function ComboFormModal({
                 <div className="border-2 border-dashed border-zinc-200 dark:border-zinc-800 p-6 rounded-xl flex flex-col items-center justify-center gap-2 hover:bg-zinc-50 dark:hover:bg-zinc-900 transition-colors">
                   {isUploading ? <Loader2 className="text-zinc-400 shrink-0 animate-spin" size={24} /> : <CloudUpload className="text-zinc-400 shrink-0" size={24} />}
                   <p className="text-[11px] text-zinc-500 font-semibold">Upload the meal photo shown on the user menu card.</p>
+                  <ImageSizeHint />
                   <input type="file" ref={fileInputRef} onChange={handleImageUpload} accept="image/*" className="hidden" id={`${mode}-combo-banner-uploader`} />
                   <label htmlFor={`${mode}-combo-banner-uploader`} className="px-3 py-1 bg-zinc-150 dark:bg-zinc-800 text-[10px] rounded font-bold cursor-pointer border border-zinc-250 dark:border-zinc-750">Choose File</label>
                   {form.image && (

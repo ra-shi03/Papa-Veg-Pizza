@@ -1,3 +1,5 @@
+import { groupByType, useAddonTypes } from "@food/utils/addonGroups"
+import AddonThumb from "@food/components/user/AddonThumb"
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Check } from 'lucide-react';
 import apiClient from '@/services/api/axios';
@@ -14,6 +16,7 @@ export default function ProductCustomizeModal({
   isDarkMode = false
 }) {
   const [addonsList, setAddonsList] = useState(allAddons);
+  const addonTypes = useAddonTypes();
   const [selectedSizeOption, setSelectedSizeOption] = useState({ name: "Regular", price: 299, description: "Serves 1 person only" });
   const [selectedCrust, setSelectedCrust] = useState("New Hand Tossed");
   const [selectedToppingsList, setSelectedToppingsList] = useState([]);
@@ -102,12 +105,15 @@ export default function ProductCustomizeModal({
   const currentItemAddons = useMemo(() => {
     if (!item) return [];
     const raw = item.rawProduct || item;
-    const tops = raw.toppings || item.toppings || [];
+    // The server says what this product can be customized with (category settings + assigned add-ons)
+    const custom = raw.customization;
+    const tops = custom ? [...custom.crustIds, ...custom.addonIds] : (raw.toppings || item.toppings || []);
     if (!Array.isArray(tops) || tops.length === 0) return [];
 
     return tops.map(t => {
       if (typeof t === 'object' && t && (t._id || t.name)) return t;
       const found = (addonsList || []).find(a => (a._id === t || a.id === t || a.name === t));
+      if (custom) return found;
       return found || (typeof t === 'string' ? { _id: t, name: t, type: 'topping', prices: [] } : t);
     }).filter(Boolean);
   }, [item, addonsList]);
@@ -135,6 +141,12 @@ export default function ProductCustomizeModal({
   const currentItemCrusts = useMemo(() => {
     if (!item || item.showCrust === false) return [];
     const raw = item.rawProduct || item;
+
+    // with a server list, the assigned add-ons above already hold exactly the offered crusts
+    if (raw.customization) {
+      return currentItemAddons.filter(a => (a.type || '').toLowerCase().includes('crust'))
+        .sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
+    }
 
     let crusts = [];
     if (Array.isArray(raw.crusts) && raw.crusts.length > 0) {
@@ -168,6 +180,15 @@ export default function ProductCustomizeModal({
       return 0;
     });
   }, [item, currentItemAddons, addonsList]);
+
+  // Keep the chosen crust one that is offered (none when this product has no crust choice)
+  useEffect(() => {
+    if (!item) return;
+    if (currentItemCrusts.some(c => c.name === selectedCrust)) return;
+    const custom = (item.rawProduct || item).customization;
+    if (currentItemCrusts.length > 0) setSelectedCrust(currentItemCrusts[0].name);
+    else if (custom && custom.crustIds.length === 0) setSelectedCrust("");
+  }, [item, currentItemCrusts, selectedCrust]);
 
   // Available toppings
   const currentItemToppings = useMemo(() => {
@@ -249,7 +270,7 @@ export default function ProductCustomizeModal({
   if (!isOpen || !item) return null;
 
   const itemTitle = (item.title || item.name || '').toUpperCase();
-  const toppingsDesc = item.toppingsSummary || item.description || (item.rawProduct && item.rawProduct.description) || "Toppings: Mozzarella Cheese • Fresh Herbs";
+  const toppingsDesc = item.toppingsSummary || item.description || (item.rawProduct && item.rawProduct.description) || "";
 
   return (
     <div 
@@ -433,6 +454,7 @@ export default function ProductCustomizeModal({
                         <span className="w-3.5 h-3.5 border-[1.5px] border-emerald-600 p-[1.5px] rounded-[3px] flex items-center justify-center bg-transparent shrink-0">
                           <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 block" />
                         </span>
+                        <AddonThumb addon={top} />
                         <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                           {top.name}
                         </span>
@@ -457,21 +479,21 @@ export default function ProductCustomizeModal({
           )}
 
           {/* 4. Dips & Extras Section */}
-          {currentItemDips.length > 0 && (
-            <div>
+          {groupByType(currentItemDips, addonTypes).map(([type, list]) => (
+            <div key={type}>
               <div className="flex items-center justify-between mb-2.5">
                 <h4 className="text-sm font-semibold text-zinc-900 dark:text-white">
-                  Dips & Extras
+                  {type}
                 </h4>
               </div>
               <div className="bg-white dark:bg-[#1f1f22] rounded-2xl p-3 shadow-xs border border-zinc-200/80 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800">
-                {currentItemDips.map(dip => {
+                {list.map(dip => {
                   const isSelected = selectedMealOptions.includes(dip.name);
                   const dipPrice = getAddonPriceForSize(dip, selectedSizeOption.name);
 
                   return (
                     <div
-                      key={dip.name || dip._id}
+                      key={dip._id || dip.name}
                       onClick={() => {
                         setSelectedMealOptions(prev =>
                           prev.includes(dip.name)
@@ -482,13 +504,14 @@ export default function ProductCustomizeModal({
                       className="flex items-center justify-between cursor-pointer py-2.5 first:pt-1 last:pb-1 group"
                     >
                       <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                        <AddonThumb addon={dip} />
                         <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                           {dip.name}
                         </span>
                       </div>
                       <div className="flex items-center gap-3 shrink-0">
                         <span className="text-xs font-semibold text-zinc-600 dark:text-zinc-300">
-                          + ₹{dipPrice}
+                          {dipPrice > 0 ? `+ ₹${dipPrice}` : "Free"}
                         </span>
                         <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
                           isSelected 
@@ -503,7 +526,7 @@ export default function ProductCustomizeModal({
                 })}
               </div>
             </div>
-          )}
+          ))}
 
         </div>
 

@@ -2,6 +2,8 @@ import mongoose from 'mongoose';
 import { Product } from '../../admin/models/product.model.js';
 import { Addon } from '../../admin/models/addon.model.js';
 import { FoodCombo } from '../../admin/models/combo.model.js';
+import { CategoryProduct } from '../../admin/models/categoryProduct.model.js';
+import { customizationFor } from '../../admin/services/customization.service.js';
 import { loadComboBuilderOptions } from '../../settings/services/comboBuilder.service.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { addonPrice, getOfferMinCartValue, verifyOfferClaim } from '../../settings/controllers/cartConfig.controller.js';
@@ -81,18 +83,10 @@ async function priceProductLine(item, addons, storeRules) {
     unit += price;
     selectedAddons.push({ id: String(addon._id), name: addon.name, type: addon.type || '', price });
   };
-  // Only what the super admin assigned to this product can be picked (the menu offers nothing else). Crusts
-  // follow the menu's order: the product's own crusts, else its assigned crust-type add-ons, else every crust.
-  const idsOf = (list) => new Set((list || []).map(String));
-  const assigned = idsOf(product.toppings);
-  const assignedAddons = addons.filter((a) => assigned.has(String(a._id)));
-  const ownCrusts = idsOf(product.crusts);
-  const crustPool = ownCrusts.size > 0
-    ? addons.filter((a) => ownCrusts.has(String(a._id)))
-    : assignedAddons.some((a) => typeOf(a).includes('crust'))
-      ? assignedAddons.filter((a) => typeOf(a).includes('crust'))
-      : addons.filter((a) => typeOf(a).includes('crust'));
-  const find = (name, test) => (test('crust') ? crustPool : assignedAddons).find((a) => same(a.name, name) && test(typeOf(a)));
+  // Only what the menu offers for this product can be picked (category settings + assigned add-ons).
+  const category = product.categoryId ? await CategoryProduct.findById(product.categoryId).select('customizable customizeTypes').lean() : null;
+  const offered = customizationFor(product, category, addons);
+  const find = (name, test) => (test('crust') ? offered.crusts : offered.extras).find((a) => same(a.name, name) && test(typeOf(a)));
   const choose = (name, test, label) => {
     const addon = find(name, test);
     if (!addon) throw new ValidationError(`${label} "${name}" is not available for "${item.name}".`);
@@ -108,7 +102,8 @@ async function priceProductLine(item, addons, storeRules) {
       const price = addonPriceForSize(addon, sizeName, defaultCrust);
       if (price > 0) take(addon, price);
     } else if (same(item.crust, defaultCrust)) {
-      crust = defaultCrust;
+      // a product with no crust choice (not customizable) has no crust on the order either
+      crust = offered.customizable ? defaultCrust : '';
     } else {
       throw new ValidationError(`Crust "${item.crust}" is not available for "${item.name}".`);
     }

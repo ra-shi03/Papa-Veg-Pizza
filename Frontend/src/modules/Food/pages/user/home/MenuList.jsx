@@ -1,3 +1,5 @@
+import { groupByType, useAddonTypes } from "@food/utils/addonGroups"
+import AddonThumb from "@food/components/user/AddonThumb"
 import PickupStorePicker from "@food/components/user/PickupStorePicker"
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react"
 import { useNavigate, useLocation } from "react-router-dom"
@@ -71,15 +73,6 @@ export default function MenuList() {
     const targetClean = targetStr.replace(/[^a-z0-9]/g, '');
     const targetNoU = targetClean.replace(/u/g, ''); // Handles flavour vs flavor
 
-    // 0. Explicit match for Wow 4-in-1 / 4 in 1 / Big Big
-    if (targetClean.includes('4in1') || targetClean.includes('wow') || targetClean.includes('big')) {
-      const fourInOneCat = categoryList.find(c => {
-        const clean = String(c.label || c.name || c.id || c.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-        return clean.includes('4in1') || (clean.includes('wow') && clean.includes('4')) || (targetClean.includes('big') && clean.includes('4in1'));
-      });
-      if (fourInOneCat) return fourInOneCat.id;
-    }
-
     // 1. Direct match on id, _id, or slug
     const directMatch = categoryList.find(c => {
       const cId = String(c.id || '').trim().toLowerCase();
@@ -105,7 +98,17 @@ export default function MenuList() {
     });
     if (cleanMatch) return cleanMatch.id;
 
-    // 4. Match ignoring British/American spelling differences (e.g. flavour vs flavor)
+    // 4. "Big Big" / 4-in-1 links whose category is named a little differently. Only after the
+    // exact matches, so "Wow ultimate" and "Wow! 2 in 1" open their own section.
+    if (targetClean.includes('4in1') || targetClean.includes('big') || targetClean === 'wow') {
+      const fourInOneCat = categoryList.find(c => {
+        const clean = String(c.label || c.name || c.id || c.slug || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+        return clean.includes('4in1') || (clean.includes('wow') && clean.includes('4'));
+      });
+      if (fourInOneCat) return fourInOneCat.id;
+    }
+
+    // 5. Match ignoring British/American spelling differences (e.g. flavour vs flavor)
     const spellingMatch = categoryList.find(c => {
       const cLabelNoU = String(c.label || c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/u/g, '');
       const cIdNoU = String(c.id || '').toLowerCase().replace(/[^a-z0-9]/g, '').replace(/u/g, '');
@@ -113,14 +116,14 @@ export default function MenuList() {
     });
     if (spellingMatch) return spellingMatch.id;
 
-    // 5. Partial / substring match
+    // 6. Partial / substring match
     const partialMatch = categoryList.find(c => {
       const cLabelClean = String(c.label || c.name || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       return Boolean(cLabelClean && targetClean && (cLabelClean.includes(targetClean) || targetClean.includes(cLabelClean)));
     });
     if (partialMatch) return partialMatch.id;
 
-    // 6. Legacy aliases mapping
+    // 7. Legacy aliases mapping
     if (targetClean.includes('pizza')) {
       const pizzaCat = categoryList.find(c => String(c.label || c.name || c.id).toLowerCase().includes('pizza'));
       if (pizzaCat) return pizzaCat.id;
@@ -215,7 +218,7 @@ export default function MenuList() {
           const sizeDesc = s.description || (
             sizeName.toLowerCase() === 'regular' ? 'Serves 1 person only' :
             sizeName.toLowerCase() === 'medium' ? 'Just right for 1-2 people' :
-            'Serves 3-4 people'
+            sizeName.toLowerCase() === 'large' ? 'Serves 3-4 people' : ''
           );
           return { 
             name: sizeName, 
@@ -685,6 +688,7 @@ export default function MenuList() {
   });
 
   const [allAddonsList, setAllAddonsList] = useState([]);
+  const addonTypes = useAddonTypes();
 
   // Fetch toppings from backend public addons API
   useEffect(() => {
@@ -1076,7 +1080,12 @@ export default function MenuList() {
   );
   useScrollLock(isAnyModalOpen);
 
+  // The server says what this product can be customized with (category settings + assigned add-ons)
+  const addonsByIds = (ids) => ids.map(id => allAddonsList.find(a => String(a._id) === String(id))).filter(Boolean);
+
   const getItemAssignedAddons = (item) => {
+    const custom = item?.rawProduct?.customization;
+    if (custom) return addonsByIds([...custom.crustIds, ...custom.addonIds]);
     if (!item || !Array.isArray(item.toppings) || item.toppings.length === 0) {
       return [];
     }
@@ -1117,21 +1126,22 @@ export default function MenuList() {
       return [];
     }
 
-    let crusts = [];
-    if (customizeItem?.crusts && Array.isArray(customizeItem.crusts) && customizeItem.crusts.length > 0) {
+    const custom = customizeItem?.rawProduct?.customization;
+    let crusts = custom ? addonsByIds(custom.crustIds) : [];
+    if (!custom && customizeItem?.crusts && Array.isArray(customizeItem.crusts) && customizeItem.crusts.length > 0) {
       crusts = customizeItem.crusts
         .map(c => (typeof c === 'object' && c ? c : (allAddonsList || []).find(a => (a._id === c || a.id === c))))
         .filter(Boolean);
     }
 
-    if (crusts.length === 0) {
+    if (!custom && crusts.length === 0) {
       const fromProduct = currentItemAddons.filter(a => (a.type || '').toLowerCase().includes('crust'));
       if (fromProduct.length > 0) {
         crusts = fromProduct;
       }
     }
 
-    if (crusts.length === 0) {
+    if (!custom && crusts.length === 0) {
       const dbCrusts = (allAddonsList || []).filter(a => (a.type || '').toLowerCase().includes('crust'));
       if (dbCrusts.length > 0) {
         crusts = dbCrusts;
@@ -1170,6 +1180,15 @@ export default function MenuList() {
   const currentItemDips = React.useMemo(() => {
     return currentItemAddons.filter(a => !(a.type || '').toLowerCase().includes('crust') && !(a.type || '').toLowerCase().includes('topping'));
   }, [currentItemAddons]);
+
+  // Keep the chosen crust one that is offered (none when this product has no crust choice)
+  useEffect(() => {
+    if (!customizeItem) return;
+    if (currentItemCrusts.some(c => c.name === selectedCrust)) return;
+    const custom = (customizeItem.rawProduct || customizeItem).customization;
+    if (currentItemCrusts.length > 0) setSelectedCrust(currentItemCrusts[0].name);
+    else if (custom && custom.crustIds.length === 0) setSelectedCrust("");
+  }, [customizeItem, currentItemCrusts, selectedCrust]);
 
   const openCustomizeModal = (item) => {
     if (item.inStock === false) {
@@ -2214,7 +2233,7 @@ export default function MenuList() {
               </div>
 
               {/* Menu list grid - Domino's full width cards with modern sleek spacing */}
-              <section className="flex flex-col w-full gap-5 sm:gap-6">
+              <section className="flex flex-col w-full gap-0">
                 {items.map((item) => {
                   const hasDiscount = Boolean(item.originalPrice && Number(item.originalPrice) > Number(item.price) && (Number(item.saveAmount) > 0 || (Number(item.originalPrice) - Number(item.price)) > 0));
                   const saveAmount = hasDiscount ? (item.saveAmount || (Number(item.originalPrice) - Number(item.price))) : 0;
@@ -2224,7 +2243,7 @@ export default function MenuList() {
                     <React.Fragment key={item.id}>
                     <div 
                       onClick={() => checkLocation(() => openCustomizeModal(item))}
-                      className="relative w-full overflow-hidden flex flex-col justify-end min-h-[360px] sm:min-h-[390px] aspect-[4/3.5] bg-zinc-950 group shadow-sm transition-all duration-300 cursor-pointer"
+                      className="relative w-full overflow-hidden flex flex-col justify-end min-h-[440px] sm:min-h-[470px] aspect-[4/3.5] bg-zinc-950 group shadow-sm transition-all duration-300 cursor-pointer"
                     >
                       {/* Full-bleed Product Image covering entire card */}
                       {item.image && (
@@ -2303,7 +2322,7 @@ export default function MenuList() {
                               <span className="flex items-center gap-1 text-xs sm:text-[13px] text-white font-medium pb-1">
                                 {item.isCombo
                                   ? ((item.comboItems || []).some(it => it.choices.length > 0) ? "Choose your items" : "View meal items")
-                                  : `Regular | ${item.defaultCrust || "New Hand Tossed"}`}
+                                  : item.rawProduct?.customization?.crustIds.length === 0 ? "Regular" : `Regular | ${item.defaultCrust || "New Hand Tossed"}`}
                                 <ChevronRight size={13} className="text-white shrink-0" />
                               </span>
                               <span className="w-full border-b-[1.5px] border-dashed border-white/80"></span>
@@ -2368,7 +2387,7 @@ export default function MenuList() {
                     {customizeItem.title}
                   </h3>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 line-clamp-1 font-medium">
-                    {customizeItem.toppingsSummary || customizeItem.description || "Toppings: Mozzarella Cheese • Fresh Herbs"}
+                    {customizeItem.toppingsSummary || customizeItem.description}
                   </p>
                 </div>
               </div>
@@ -2591,6 +2610,7 @@ export default function MenuList() {
                             <span className="veg-box scale-75 shrink-0">
                               <span className="veg-circle"></span>
                             </span>
+                            <AddonThumb addon={top} />
                             <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                               {top.name}
                             </span>
@@ -2615,21 +2635,21 @@ export default function MenuList() {
               )}
 
               {/* 4. Dips & Extras Section (Showing ONLY assigned dips for this product) */}
-              {currentItemDips.length > 0 && (
-                <div>
+              {groupByType(currentItemDips, addonTypes).map(([type, list]) => (
+                <div key={type}>
                   <div className="flex items-center justify-between mb-2.5">
                     <h4 className="text-sm font-bold text-zinc-900 dark:text-white">
-                      Dips & Extras
+                      {type}
                     </h4>
                   </div>
                   <div className="bg-white dark:bg-[#1f1f22] rounded-2xl p-3 shadow-xs border border-zinc-200/80 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800">
-                    {currentItemDips.map(dip => {
+                    {list.map(dip => {
                       const isSelected = selectedMealOptions.includes(dip.name);
                       const dipPrice = getAddonPriceForSize(dip, selectedSizeOption.name);
 
                       return (
                         <div
-                          key={dip.name || dip._id}
+                          key={dip._id || dip.name}
                           onClick={() => {
                             setSelectedMealOptions(prev =>
                               prev.includes(dip.name)
@@ -2640,13 +2660,14 @@ export default function MenuList() {
                           className="flex items-center justify-between cursor-pointer py-2.5 first:pt-1 last:pb-1 group"
                         >
                           <div className="flex items-center gap-2.5 min-w-0 pr-2">
+                            <AddonThumb addon={dip} />
                             <span className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate">
                               {dip.name}
                             </span>
                           </div>
                           <div className="flex items-center gap-3 shrink-0">
                             <span className="text-xs font-bold text-zinc-600 dark:text-zinc-300">
-                              + ₹{dipPrice}
+                              {dipPrice > 0 ? `+ ₹${dipPrice}` : "Free"}
                             </span>
                             <div className={`w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${
                               isSelected 
@@ -2661,7 +2682,7 @@ export default function MenuList() {
                     })}
                   </div>
                 </div>
-              )}
+              ))}
 
             </div>
 

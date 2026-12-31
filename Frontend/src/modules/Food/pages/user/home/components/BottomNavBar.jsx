@@ -3,7 +3,7 @@ import { useLocation } from "react-router-dom";
 
 export const DEFAULT_BOTTOM_NAV = [
   { id: 'menu', label: 'Menu', icon: 'local_pizza', iconType: 'material', iconUrl: '', badge: '', link: '/user/menu', enabled: true, sortOrder: 1 },
-  { id: 'reorder', label: 'Reorder', icon: 'shopping_bag', iconType: 'material', iconUrl: '', badge: '', link: '/user/order-history', enabled: true, sortOrder: 2 },
+  { id: 'bulk-order', label: 'Bulk Order', icon: 'inventory_2', iconType: 'material', iconUrl: '', badge: '', link: '/user/bulk-order', enabled: true, sortOrder: 2 },
   { id: 'big-big', label: 'Big Big', icon: 'local_pizza', iconType: 'material', iconUrl: '', badge: 'NEW', link: '/user/menu?category=wow-4-in-1-pizza', enabled: true, sortOrder: 3 },
   { id: 'combos', label: 'Combos', icon: 'lunch_dining', iconType: 'material', iconUrl: '', badge: '', link: '/user/combos', enabled: true, sortOrder: 4 },
   { id: 'rewards', label: 'Rewards', icon: 'stars', iconType: 'material', iconUrl: '', badge: '', link: '/user/rewards', enabled: true, sortOrder: 5 }
@@ -40,7 +40,7 @@ export function BottomNavBar({
     return [...source]
       .filter(item => item.enabled !== false)
       .map(item => {
-        if (item.id === 'reorder' || item.label?.toLowerCase() === 'reorder') {
+        if ((item.id === 'reorder' || item.label?.toLowerCase() === 'reorder') && (!item.link || item.link === '/user/orders')) {
           return { ...item, link: '/user/order-history' };
         }
         if ((item.id === 'big-big' || item.label?.toLowerCase() === 'big big' || item.label?.toLowerCase().includes('4 in 1')) && (!item.link || item.link === '/user/menu' || item.link === '/user/menu?search=big')) {
@@ -61,7 +61,7 @@ export function BottomNavBar({
 
   const handleNavClick = (item) => {
     let target = item.link || '/user';
-    if (item.id === 'reorder' || item.label?.toLowerCase() === 'reorder') {
+    if ((item.id === 'reorder' || item.label?.toLowerCase() === 'reorder') && (!item.link || item.link === '/user/orders')) {
       target = '/user/order-history';
     } else if ((item.id === 'big-big' || item.label?.toLowerCase() === 'big big' || item.label?.toLowerCase().includes('4 in 1')) && (!item.link || item.link === '/user/menu' || item.link === '/user/menu?search=big')) {
       target = '/user/menu?category=wow-4-in-1-pizza';
@@ -96,15 +96,17 @@ export function BottomNavBar({
       className="fixed bottom-0 left-0 w-full z-50 bg-[#FFFFFF] dark:bg-[#121212] border-t border-zinc-200/80 dark:border-white/5 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] flex justify-around items-center px-1 pb-safe select-none"
       style={{ minHeight: 62, height: 62 }}
     >
-      {navItems.map((item) => {
+      {navItems.map((item, index) => {
+        // The middle button's icon is drawn a little bigger. A transform, so the labels stay in line
+        const isCenter = navItems.length % 2 === 1 && index === (navItems.length - 1) / 2;
         const itemLink = item.link || '';
         const itemTarget = (window.location.pathname.startsWith('/food') && !itemLink.startsWith('/food')) ? `/food${itemLink}` : itemLink;
         const isCurrentActive =
           currentPath === itemLink ||
           currentPath === itemTarget ||
           (itemLink !== '/user' && itemLink !== '/food/user' && (currentPath.startsWith(itemLink) || currentPath.startsWith(itemTarget))) ||
-          (item.id === 'reorder' && (currentPath.includes('/order-history') || currentPath.includes('/orders')));
-        const isCartOrOrders = (item.id === 'reorder' || item.id === 'cart' || (item.link || '').includes('cart'));
+          ((item.link || '').includes('order-history') && (currentPath.includes('/order-history') || currentPath.includes('/orders')));
+        const isCartOrOrders = ((item.link || '').includes('order-history') || item.id === 'cart' || (item.link || '').includes('cart'));
         const showCartBadge = isCartOrOrders && totalCartCount > 0 && locationConfirmed;
 
         return (
@@ -122,7 +124,7 @@ export function BottomNavBar({
             )}
 
             {/* Icon Container */}
-            <div className="relative flex items-center justify-center h-7 w-auto min-w-[28px] max-w-[44px]">
+            <div className={`relative flex items-center justify-center h-7 w-auto min-w-[28px] max-w-[44px] ${isCenter ? 'scale-[1.3]' : ''}`}>
               {item.iconType === 'image' && item.iconUrl ? (
                 <img 
                   src={item.iconUrl} 

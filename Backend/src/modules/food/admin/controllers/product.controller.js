@@ -1,3 +1,4 @@
+import { customizationFor } from '../services/customization.service.js';
 import { priceMenuForStore } from '../../orders/services/menu-store-pricing.service.js';
 import { Product } from '../models/product.model.js';
 import { Addon } from '../models/addon.model.js';
@@ -43,7 +44,7 @@ export async function getProducts(req, res, next) {
             const skip = (pageNum - 1) * limitNum;
 
             const products = await Product.find(filter)
-                .populate('categoryId', 'label name badge icon sort')
+                .populate('categoryId', 'label name badge icon sort customizable customizeTypes')
                 .populate('toppings')
                 .populate('crusts')
                 .sort({ createdAt: -1 })
@@ -63,7 +64,7 @@ export async function getProducts(req, res, next) {
         }
 
         const products = await Product.find(filter)
-            .populate('categoryId', 'label name badge icon sort')
+            .populate('categoryId', 'label name badge icon sort customizable customizeTypes')
             .populate('toppings')
             .populate('crusts')
             .sort({ createdAt: -1 });
@@ -144,6 +145,17 @@ export async function getProductStats(req, res, next) {
     }
 }
 
+/** Adds `customization` (which add-on ids the customer may pick) to each product of a public list. */
+async function withCustomization(products) {
+    const addons = await Addon.find({ status: { $ne: 'Inactive' } }).select('type status').lean();
+    return products.map((p) => {
+        const plain = typeof p.toObject === 'function' ? p.toObject() : p;
+        const { customizable, crusts, extras } = customizationFor(plain, plain.categoryId, addons);
+        const ids = (list) => list.map((a) => String(a._id));
+        return { ...plain, customization: { customizable, crustIds: ids(crusts), addonIds: ids(extras) } };
+    });
+}
+
 export async function getPublicProducts(req, res, next) {
     try {
         const { category, search } = req.query;
@@ -169,12 +181,12 @@ export async function getPublicProducts(req, res, next) {
         }
 
         const products = await Product.find(filter)
-            .populate('categoryId', 'label name badge icon sort')
+            .populate('categoryId', 'label name badge icon sort customizable customizeTypes')
             .populate('toppings')
             .populate('crusts')
             .sort({ createdAt: -1 });
 
-        const priced = await priceMenuForStore(products, req.query);
+        const priced = await withCustomization(await priceMenuForStore(products, req.query));
         res.status(200).json({ success: true, data: priced, totalCount: priced.length });
     } catch (error) {
         next(error);
@@ -212,6 +224,7 @@ export function toPublicProduct(p) {
         showCrust: p.showCrust !== false,
         toppings: (p.toppings || []).map(toPublicAddon).filter(Boolean),
         crusts: (p.crusts || []).map(toPublicAddon).filter(Boolean),
+        customization: p.customization,
     };
 }
 
@@ -227,13 +240,13 @@ export async function getPublicProductById(req, res, next) {
             return res.status(404).json({ success: false, message: 'Product not found' });
         }
         const product = await Product.findOne({ _id: id, status: { $regex: /^active$/i } })
-            .populate('categoryId', 'label name')
+            .populate('categoryId', 'label name customizable customizeTypes')
             .populate({ path: 'toppings', match: { status: { $ne: 'Inactive' } }, select: 'name type image prices' })
             .populate({ path: 'crusts', match: { status: { $ne: 'Inactive' } }, select: 'name type image prices' });
         if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
         const [priced] = await priceMenuForStore([product], req.query);
         if (!priced) return res.status(404).json({ success: false, message: 'Product not found' });
-        return res.status(200).json({ success: true, message: 'Product', data: toPublicProduct(priced) });
+        return res.status(200).json({ success: true, message: 'Product', data: toPublicProduct((await withCustomization([priced]))[0]) });
     } catch (error) {
         next(error);
     }
@@ -243,7 +256,7 @@ export async function getPublicMenu(req, res, next) {
     try {
         const categories = await CategoryProduct.find({ status: { $ne: 'Inactive' } }).sort({ sort: 1, createdAt: 1 });
         const products = await Product.find({ status: { $regex: /^active$/i } })
-            .populate('categoryId', 'label name badge icon sort')
+            .populate('categoryId', 'label name badge icon sort customizable customizeTypes')
             .populate('toppings')
             .populate('crusts')
             .sort({ createdAt: -1 });
@@ -252,7 +265,7 @@ export async function getPublicMenu(req, res, next) {
             success: true, 
             data: {
                 categories,
-                products: await priceMenuForStore(products, req.query)
+                products: await withCustomization(await priceMenuForStore(products, req.query))
             } 
         });
     } catch (error) {
