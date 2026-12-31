@@ -113,7 +113,7 @@ export const PocketV2 = () => {
     
     // Pay to company: at most what is owed for cash orders (the rider already kept their pay out of the cash)
     if (amt > walletState.cashInHand + 0.005) {
-       toast.error(`You owe ₹${walletState.cashInHand.toFixed(2)} for cash orders: pay at most that`);
+       toast.error(`You owe ₹${walletState.cashInHand.toFixed(2)} to the company: pay at most that`);
        return;
     }
 
@@ -365,7 +365,7 @@ export const PocketV2 = () => {
                    disabled={!(walletState.cashInHand > 0)}
                    className="w-full py-4 bg-primary hover:bg-primary-hover text-white rounded-xl font-bold text-sm shadow-lg shadow-primary/20 active:scale-95 transition-all disabled:bg-gray-300 disabled:shadow-none"
                 >
-                   {walletState.cashInHand > 0 ? `Pay to company · ₹${walletState.cashInHand.toFixed(2)}` : "Nothing to pay for cash orders"}
+                   {walletState.cashInHand > 0 ? `Pay to company · ₹${walletState.cashInHand.toFixed(2)}` : "Nothing to pay to the company"}
                 </button>
              </div>
           </div>
@@ -421,12 +421,12 @@ export const PocketV2 = () => {
                          <IndianRupee className="w-10 h-10" />
                       </div>
                       <h3 className="text-2xl font-black text-black mb-1">Pay to company</h3>
-                      <p className="text-sm text-gray-400 font-bold uppercase tracking-widest">Cash orders · your pay is already kept</p>
+                      <p className="text-sm text-gray-400 font-bold uppercase tracking-widest">Cash orders and gig penalties</p>
                    </div>
                    
                    <div className="bg-gray-50 rounded-2xl p-6 mb-8 border border-gray-100">
                       <div className="flex justify-between items-center mb-4">
-                         <span className="text-xs font-bold text-gray-400 uppercase">To pay for cash orders</span>
+                         <span className="text-xs font-bold text-gray-400 uppercase">To pay to the company</span>
                          <span className="text-base font-black text-black">₹{walletState.cashInHand.toFixed(2)}</span>
                       </div>
                       <div className="relative">

@@ -57,6 +57,7 @@ const ComboPageConfig = lazy(() => import("../user-app/ComboPageConfig"))
 const CartConfig = lazy(() => import("../user-app/CartConfig"))
 const NutritionConfig = lazy(() => import("../user-app/NutritionConfig"))
 const DeliveryWelcomePageConfig = lazy(() => import("../delivery-app/DeliveryWelcomePageConfig"))
+const GigManagement = lazy(() => import("../delivery-app/GigManagement"))
 const DeliveryLoginPageConfig = lazy(() => import("../delivery-app/DeliveryLoginPageConfig"))
 // Report Management (ported from the Jharkhand Rasoi admin)
 const DailySales = lazy(() => import("../reports/DailySales"))
@@ -211,6 +212,7 @@ export default function SuperAdminRouter() {
             <Route path="/user-app/cart-config" element={<CartConfig />} />
             <Route path="/user-app/nutrition" element={<NutritionConfig />} />
             <Route path="/delivery-app/welcome-page" element={<DeliveryWelcomePageConfig />} />
+            <Route path="/delivery-app/gigs" element={<GigManagement />} />
             <Route path="/delivery-app/login-page" element={<DeliveryLoginPageConfig />} />
           </Route>
         </Route>

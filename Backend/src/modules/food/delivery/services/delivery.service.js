@@ -8,6 +8,8 @@ import { uploadImageBuffer } from '../../../../services/cloudinary.service.js';
 import { ValidationError } from '../../../../core/auth/errors.js';
 import { getDeliveryCashLimitSettings } from '../../admin/services/admin.service.js';
 import { assertPayoutDetails } from './riderReadiness.service.js';
+import { recordOnlineState } from '../../gigs/services/onlineTime.service.js';
+import { assertGigToGoOnline } from '../../gigs/services/gig.service.js';
 import { routeForRider } from './riderTickets.service.js';
 import { isPlausibleFcmToken } from '../../../../utils/fcmToken.js';
 
@@ -337,6 +339,8 @@ export const updateDeliveryAvailability = async (userId, payload) => {
         else if (status === 'offline' || status === false) validStatus = 'offline';
         // No going online (so no orders) without bank and payment details
         if (validStatus === 'online') assertPayoutDetails(partner);
+        // The super admin may ask for a booked gig; a rider who is already online is not affected (GPS fixes repeat the status)
+        if (validStatus === 'online' && partner.availabilityStatus !== 'online') await assertGigToGoOnline(partner._id);
         partner.availabilityStatus = validStatus;
     }
     const validFix = typeof latitude === 'number' && typeof longitude === 'number'
@@ -351,6 +355,8 @@ export const updateDeliveryAvailability = async (userId, payload) => {
         partner.lastLocationAt = new Date();
     }
     await partner.save();
+    // time online counts for booked gigs (docs/gig-booking.md)
+    if (status !== undefined) await recordOnlineState(partner._id, partner.availabilityStatus === 'online');
     return { availabilityStatus: partner.availabilityStatus };
 };
 

@@ -13,6 +13,7 @@ import mongoose from 'mongoose';
 import { isJobWorker } from './src/config/jobRole.js';
 import { dispatchDueScheduledOrders } from './src/modules/food/orders/services/order-dispatch.service.js';
 import { sweepStoreDelayAlerts } from './src/modules/food/admin/services/storeDelayAlert.service.js';
+import { runGigJobs } from './src/modules/food/gigs/services/gig.service.js';
 import { loadEnvOverrides } from './src/modules/food/admin/services/envSettings.service.js';
 import { runFullReconciliation } from './src/core/payments/reconciliation.job.js';
 
@@ -26,6 +27,7 @@ let expireOffersInterval = null;
 let scheduledDispatchInterval = null;
 let storeDelayAlertInterval = null;
 let reconciliationInterval = null;
+let gigInterval = null;
 
 const gracefulShutdown = async (signal) => {
     logger.info(`${signal} received, starting graceful shutdown`);
@@ -43,6 +45,7 @@ const gracefulShutdown = async (signal) => {
             if (scheduledDispatchInterval) clearInterval(scheduledDispatchInterval);
             if (storeDelayAlertInterval) clearInterval(storeDelayAlertInterval);
             if (reconciliationInterval) clearInterval(reconciliationInterval);
+            if (gigInterval) clearInterval(gigInterval);
             await stopOrderEventStream();
 
             logger.info('Graceful shutdown complete');
@@ -173,6 +176,13 @@ const startServer = async () => {
             }
         };
         if (isJobWorker()) storeDelayAlertInterval = setInterval(runStoreDelayAlerts, 60 * 1000);
+
+        // Rider gigs: decide the ones that ended (attended, or a penalty) and remind riders of the next ones (once a minute)
+        if (isJobWorker()) {
+            gigInterval = setInterval(() => {
+                runGigJobs().catch((err) => logger.error(`Gig booking job error: ${err.message}`));
+            }, 60 * 1000);
+        }
 
         // Payment reconciliation: check every hour and keep a report (repairs are made by an admin, per order)
         if (isJobWorker()) {

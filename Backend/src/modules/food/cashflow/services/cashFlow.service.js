@@ -7,6 +7,7 @@ import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashD
 import { ForbiddenError, NotFoundError, ValidationError } from '../../../../core/auth/errors.js';
 import { managerStore, franchiseOf } from '../../payouts/services/payout.service.js';
 import { maskPhone } from '../../store/services/storeCrm.service.js';
+import { RiderGigBooking } from '../../gigs/models/gigBooking.model.js';
 import { FranchiseCashPayment } from '../models/franchiseCashPayment.model.js';
 import { splitOrder, SPLIT_FIELDS } from '../../revenue/services/orderSplit.js';
 import {
@@ -294,13 +295,14 @@ const assertSuperAdmin = (user) => {
   if (!['SUPERADMIN', 'SUPER_ADMIN'].includes(roleOf(user))) throw new ForbiddenError('Only the super admin can see this.');
 };
 
-/** Every rider who has ever held cash or paid money in. */
+/** Every rider who has ever held cash, paid money in or been charged a gig penalty. */
 async function cashRiderIds() {
-  const [fromOrders, fromDeposits] = await Promise.all([
+  const [fromOrders, fromDeposits, fromPenalties] = await Promise.all([
     FoodOrder.distinct('dispatch.deliveryPartnerId', DELIVERED_CASH),
     FoodDeliveryCashDeposit.distinct('deliveryPartnerId', { status: 'Completed' }),
+    RiderGigBooking.distinct('riderId', { 'penalty.status': 'charged' }),
   ]);
-  return [...new Set([...fromOrders, ...fromDeposits].filter(Boolean).map(String))].filter(isId);
+  return [...new Set([...fromOrders, ...fromDeposits, ...fromPenalties].filter(Boolean).map(String))].filter(isId);
 }
 
 /** All time: what riders still owe the super admin from cash orders (after keeping their pay). */
@@ -353,7 +355,7 @@ export async function platformCashFlow(user, q = {}) {
     const oldest = (fifo.get(id)?.orders || []).find((o) => ['pending', 'part_paid'].includes(o.status));
     riders.push({
       riderId: id, ...label(id), status: doc?.status || '', franchiseName: names.franchise.get(String(doc?.franchiseId || '')) || 'Shared fleet',
-      deposit: view.deposit, dues: view.dues, balance: view.balance, carrying: view.carrying, cashOrderLimit: view.cashOrderLimit,
+      deposit: view.deposit, dues: view.dues, penaltyDue: view.penaltyDue, balance: view.balance, carrying: view.carrying, cashOrderLimit: view.cashOrderLimit,
       canTakeCashOrders: view.canTakeCashOrders, keptFromCash: view.keptFromCash, cashCollected: view.cashCollected,
       oldestPendingAt: oldest ? deliveredAtOf(oldest) : null,
     });
@@ -447,8 +449,8 @@ export async function recordOfficeReceipt(user, riderId, body = {}) {
   await assertReferenceUnused(reference);
   if (purpose === 'cod_settlement') {
     const w = await riderWallet(riderId, rider.franchiseId || null);
-    if (!(w.dues > 0)) throw new ValidationError(`${rider.name || 'This rider'} owes nothing for cash orders. Record it as a wallet deposit instead.`);
-    if (amount > w.dues + 0.005) throw new ValidationError(`${rider.name || 'This rider'} owes ₹${w.dues.toFixed(2)} for cash orders. Record at most that, or record the rest as a wallet deposit.`);
+    if (!(w.dues > 0)) throw new ValidationError(`${rider.name || 'This rider'} owes the company nothing. Record it as a wallet deposit instead.`);
+    if (amount > w.dues + 0.005) throw new ValidationError(`${rider.name || 'This rider'} owes ₹${w.dues.toFixed(2)}. Record at most that, or record the rest as a wallet deposit.`);
   }
   const deposit = await FoodDeliveryCashDeposit.create({
     deliveryPartnerId: rider._id, amount, purpose, status: 'Completed', paymentMethod: method, ledgerVersion: LEDGER_VERSION,

@@ -28,6 +28,7 @@ import {
   FileText,
   Star,
   Bike,
+  CalendarClock,
   ShieldAlert,
   Smartphone,
   Award,
@@ -153,6 +154,7 @@ const menu = [
     label: "Delivery App",
     items: [
       { label: "Delivery Welcome Page", icon: Bike, path: "/delivery-app/welcome-page" },
+      { label: "Gig Booking", icon: CalendarClock, path: "/delivery-app/gigs" },
       { label: "Delivery Login Page", icon: LogIn, path: "/delivery-app/login-page" },
     ],
   },

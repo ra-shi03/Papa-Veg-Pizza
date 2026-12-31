@@ -37,6 +37,7 @@ import { FoodOrder } from '../../orders/models/order.model.js';
 import { FoodTransaction } from '../../orders/models/foodTransaction.model.js';
 import { FoodDeliveryWallet } from '../../delivery/models/deliveryWallet.model.js';
 import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashDeposit.model.js';
+import { recordOnlineState } from '../../gigs/services/onlineTime.service.js';
 import { walletBalances, riderWalletStatus, missingPayoutDetails } from '../../delivery/services/riderReadiness.service.js';
 import { expireStalePayments } from '../../cashflow/services/cashLedger.service.js';
 import {
@@ -4654,6 +4655,8 @@ export async function updateDeliveryPartner(id, body) {
     }
 
     await partner.save();
+    // time online counts for booked gigs; a rider who is no longer approved is signed out of the app
+    if (status !== undefined) await recordOnlineState(partner._id, partner.status === 'approved' && partner.availabilityStatus === 'online');
     return getDeliveryPartnerById(partner._id);
 }
 

@@ -84,7 +84,7 @@ export const CashLimitInfoV2 = () => {
 
                 <div className="space-y-1">
                    <DetailRow label="Your deposit" value={formatCurrency(w.deposit)} subLabel="Money you keep in the delivery wallet" />
-                   <DetailRow label="To pay for cash orders" value={formatCurrency(w.dues)} subLabel="Cash collected minus your pay, not paid yet" strong={w.dues > 0} />
+                   <DetailRow label="To pay to the company" value={formatCurrency(w.dues)} subLabel={w.penaltyDue > 0 ? `Cash orders, and ${formatCurrency(w.penaltyDue)} of gig penalties` : "Cash collected minus your pay, not paid yet"} strong={w.dues > 0} />
                    {w.carrying > 0 && <DetailRow label="On cash orders you are carrying" value={formatCurrency(w.carrying)} subLabel={`${w.carryingOrders} order(s) not delivered yet`} />}
                    {w.minBalance > 0 && <DetailRow label="Franchise minimum" value={formatCurrency(w.minBalance)} subLabel="Always kept in the wallet" />}
                    <DetailRow label="Your pay kept from cash" value={formatCurrency(w.keptFromCash)} subLabel="Already yours: not paid again in withdrawals" />

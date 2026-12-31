@@ -12,6 +12,7 @@ import { LEDGER_VERSION, expireStalePayments } from '../../cashflow/services/cas
 import { logger } from '../../../../utils/logger.js';
 import { riderWalletStatus } from './riderReadiness.service.js';
 import { FoodPayout } from '../../payouts/models/payout.model.js';
+import { RiderGigBooking } from '../../gigs/models/gigBooking.model.js';
 import { riderBalances, HOLD_HOURS } from '../../payouts/services/payoutBalance.service.js';
 import { requestRiderWithdrawals, DISPUTE_DAYS } from '../../payouts/services/payout.service.js';
 
@@ -92,11 +93,16 @@ export const getDeliveryPartnerWalletEnhanced = async (deliveryPartnerId) => {
     const pocketBalance = availableNow;
 
     // Fetch transactions for UI (Orders, Bonuses, Withdrawals)
-    const [ordersTx] = await Promise.all([
+    const [ordersTx, penaltyTx] = await Promise.all([
         FoodOrder.find({ 'dispatch.deliveryPartnerId': partnerId, orderStatus: 'delivered' })
             .sort({ createdAt: -1 })
             .select('orderId riderEarning payment orderStatus cashSettlement createdAt')
             .limit(20)
+            .lean(),
+        RiderGigBooking.find({ riderId: partnerId, 'penalty.status': 'charged' })
+            .sort({ 'penalty.chargedAt': -1 })
+            .select('slotName date penalty')
+            .limit(50)
             .lean(),
     ]);
 
@@ -112,6 +118,15 @@ export const getDeliveryPartnerWalletEnhanced = async (deliveryPartnerId) => {
                 : o.payment?.method === 'cash' ? 'COD delivery earning' : 'Online delivery earning',
             keptFromCash: o.cashSettlement?.version === LEDGER_VERSION ? Number(o.cashSettlement.riderKept) || 0 : 0,
             orderId: o.orderId
+        })),
+        // gig penalties (docs/gig-booking.md): owed to the company with the cash dues
+        ...penaltyTx.map((b) => ({
+            id: b._id,
+            type: 'penalty',
+            amount: b.penalty.amount,
+            status: 'Charged',
+            date: b.penalty.chargedAt,
+            description: `Gig penalty (${b.penalty.kind === 'late_cancel' ? 'late cancellation' : 'not available'}) · ${b.slotName} · ${b.date}`,
         })),
         ...payouts.map((p) => ({
             id: p._id,
@@ -214,9 +229,9 @@ export const createDeliveryCashDepositOrder = async (deliveryPartnerId, amountIn
     // "Pay to company" cannot be more than the rider's cash dues; a wallet recharge can be any amount
     if (purpose === 'cod_settlement') {
         const wallet = await riderWalletStatus(deliveryPartnerId);
-        if (!(wallet.dues > 0)) throw new ValidationError('You have nothing to pay for cash orders right now. To add money to your wallet, use Recharge.');
+        if (!(wallet.dues > 0)) throw new ValidationError('You have nothing to pay the company right now. To add money to your wallet, use Recharge.');
         if (amount > wallet.dues + 0.005) {
-            throw new ValidationError(`You owe ₹${wallet.dues.toFixed(2)} for cash orders: pay at most that. To add more, use Recharge.`);
+            throw new ValidationError(`You owe ₹${wallet.dues.toFixed(2)}: pay at most that. To add more, use Recharge.`);
         }
     }
 

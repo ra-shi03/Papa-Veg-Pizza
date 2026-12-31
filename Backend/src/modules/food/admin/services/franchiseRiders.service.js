@@ -11,6 +11,8 @@ import { FoodFranchise } from '../../franchise/models/franchise.model.js';
 import { walletBalances, missingPayoutDetails, PAYOUT_SELECT } from '../../delivery/services/riderReadiness.service.js';
 import * as dispatchService from '../../orders/services/order-dispatch.service.js';
 import { logger } from '../../../../utils/logger.js';
+import { recordOnlineState } from '../../gigs/services/onlineTime.service.js';
+import { releaseRiderGigs } from '../../gigs/services/gig.service.js';
 
 // GET /food/admin/delivery/partners for a franchise admin: the riders near, or working for, its own stores, read only.
 // Near = the store panel's rule (store/services/nearby.js via riderScope, NEARBY_RADIUS_KM). Working for = riders who
@@ -308,6 +310,8 @@ export async function suspendRider(scope, user, riderId, reason = '') {
     },
   );
   if (res.modifiedCount !== 1) throw conflict('This delivery partner changed meanwhile. Refresh and try again.');
+  await recordOnlineState(rider._id, false);
+  await releaseRiderGigs(rider._id);
   return afterBlockChange(scope, rider, await releaseBlockedRiderOrders(rider._id));
 }
 

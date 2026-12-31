@@ -50,10 +50,10 @@ function ReceiptModal({ rider, onClose, onDone }) {
           <p className="text-sm font-bold text-zinc-900 dark:text-zinc-100">Record payment from {rider.name}</p>
           <button onClick={onClose} className="cursor-pointer"><X size={16} /></button>
         </div>
-        <p className="text-[11px] text-zinc-500 font-medium">Owes {money(rider.dues)} for cash orders · wallet balance {money(rider.balance)}</p>
+        <p className="text-[11px] text-zinc-500 font-medium">Owes {money(rider.dues)}{rider.penaltyDue > 0 ? ` (${money(rider.penaltyDue)} gig penalties)` : ""} · wallet balance {money(rider.balance)}</p>
         <label className="block space-y-1"><span className={label}>What is it for</span>
           <select className={input} value={purpose} onChange={(e) => setPurpose(e.target.value)}>
-            <option value="cod_settlement" disabled={!(rider.dues > 0)}>Pay to company (cash orders)</option>
+            <option value="cod_settlement" disabled={!(rider.dues > 0)}>Pay to company (cash orders, gig penalties)</option>
             <option value="wallet_recharge">Wallet deposit</option>
           </select>
         </label>
@@ -177,7 +177,7 @@ export default function PlatformCashFlow() {
           {tab === "riders" ? (
             <Table rows={cf.data?.riders} empty="No rider has held cash yet." columns={[
               { key: "rider", label: "Rider", render: (r) => <span>{r.name}<span className="block text-[10px] text-zinc-400">{r.phone} · {r.franchiseName}</span></span> },
-              { key: "dues", label: "Owes", money: true },
+              { key: "dues", label: "Owes", render: (r) => <span>{money(r.dues)}{r.penaltyDue > 0 && <span className="block text-[10px] text-zinc-400">{money(r.penaltyDue)} gig penalties</span>}</span> },
               { key: "oldestPendingAt", label: "Unpaid since", render: (r) => (r.oldestPendingAt ? day(r.oldestPendingAt) : "—") },
               { key: "deposit", label: "Deposit", money: true },
               { key: "balance", label: "Wallet balance", money: true },

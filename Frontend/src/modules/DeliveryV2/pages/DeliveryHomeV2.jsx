@@ -19,6 +19,7 @@ import ActionSlider from '@/modules/DeliveryV2/components/ui/ActionSlider';
 
 // Sub Pages
 import PocketV2 from '@/modules/DeliveryV2/pages/PocketV2';
+import GigsV2 from '@/modules/DeliveryV2/pages/GigsV2';
 import HistoryV2 from '@/modules/DeliveryV2/pages/HistoryV2';
 import ProfileV2 from '@/modules/DeliveryV2/pages/ProfileV2';
 
@@ -27,7 +28,7 @@ import {
   Bell, HelpCircle, AlertTriangle, 
   Wallet, History, User as UserIcon, LayoutGrid,
   Plus, Minus, Navigation2, Target, CheckCircle2, Clock, ChevronDown,
-  Contact, Package, Phone
+  Contact, Package, Phone, CalendarClock
 } from 'lucide-react';
 
 import { getHaversineDistance, calculateETA } from '@/modules/DeliveryV2/utils/geo';
@@ -610,6 +611,7 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
                       const data = err?.response?.data || {};
                       toast.error(data.error || data.message || 'Could not go online. Please try again.');
                       if (data.code === 'PAYOUT_DETAILS_REQUIRED') navigate('/food/delivery/profile/details?open=bank');
+                      if (data.code === 'GIG_REQUIRED') navigate('/food/delivery/gigs');
                       return;
                     }
                   }
@@ -796,6 +798,8 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
               </div>
             )}
            </div>
+         ) : currentTab === 'gigs' ? (
+           <GigsV2 isOnline={isOnline} />
          ) : currentTab === 'pocket' ? (
            <PocketV2 />
          ) : currentTab === 'history' ? (
@@ -1082,6 +1086,9 @@ export default function DeliveryHomeV2({ tab = 'feed' }) {
       <div className="bg-white border-t border-gray-100 px-8 py-3 pb-6 flex justify-between items-center z-[200] shadow-[0_-5px_20px_rgba(0,0,0,0.05)]">
          <button onClick={() => navigate('/food/delivery/feed')} className={`flex flex-col items-center gap-1 transition-all ${currentTab === 'feed' ? 'text-gray-950 scale-110' : 'text-gray-400 opacity-70'}`}>
             <LayoutGrid className="w-6 h-6" /><span className="text-[11px] font-medium font-sans">Feed</span>
+         </button>
+         <button onClick={() => navigate('/food/delivery/gigs')} className={`flex flex-col items-center gap-1 transition-all ${currentTab === 'gigs' ? 'text-gray-950 scale-110' : 'text-gray-400 opacity-70'}`}>
+            <CalendarClock className="w-6 h-6" /><span className="text-[11px] font-medium font-sans">Gigs</span>
          </button>
          <button onClick={() => navigate('/food/delivery/pocket')} className={`flex flex-col items-center gap-1 transition-all ${currentTab === 'pocket' ? 'text-gray-950 scale-110' : 'text-gray-400 opacity-70'}`}>
             <Wallet className="w-6 h-6" /><span className="text-[11px] font-medium font-sans">Pocket</span>

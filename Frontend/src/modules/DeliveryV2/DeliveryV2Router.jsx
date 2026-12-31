@@ -62,6 +62,7 @@ const DeliveryV2Router = () => {
         <Route path="/" element={<DeliveryRoot />} />
         <Route path="" element={<DeliveryRoot />} />
         <Route path="feed" element={<ProtectedRoute><DeliveryHomeV2 tab="feed" /></ProtectedRoute>} />
+        <Route path="gigs" element={<ProtectedRoute><DeliveryHomeV2 tab="gigs" /></ProtectedRoute>} />
         <Route path="pocket" element={<ProtectedRoute><DeliveryHomeV2 tab="pocket" /></ProtectedRoute>} />
         <Route path="history" element={<ProtectedRoute><DeliveryHomeV2 tab="history" /></ProtectedRoute>} />
         <Route path="profile" element={<ProtectedRoute><DeliveryHomeV2 tab="profile" /></ProtectedRoute>} />

@@ -358,6 +358,15 @@ export const deliveryAPI = {
   /** GET /food/delivery/cash-flow - wallet, dues, cash orders (collected / kept / to pay / paid) and payments */
   getCashFlow: () =>
     deliveryClient.get("/food/delivery/cash-flow"),
+  /** Gig booking (docs/gig-booking.md): slots of a date, my gigs, book, cancel */
+  getGigs: (date) =>
+    deliveryClient.get("/food/delivery/gigs", { params: date ? { date } : {} }),
+  getMyGigs: () =>
+    deliveryClient.get("/food/delivery/gigs/mine"),
+  bookGig: (body) =>
+    deliveryClient.post("/food/delivery/gigs", body),
+  cancelGig: (id, body) =>
+    deliveryClient.patch(`/food/delivery/gigs/${String(id)}/cancel`, body ?? {}),
   createDepositOrder: (amount, purpose) =>
     deliveryClient.post("/food/delivery/wallet/deposit/order", { amount, ...(purpose ? { purpose } : {}) }),
   verifyDepositPayment: (body) =>

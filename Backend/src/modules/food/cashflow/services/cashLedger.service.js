@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { FoodOrder } from '../../orders/models/order.model.js';
 import { FoodDeliveryCashDeposit } from '../../delivery/models/foodDeliveryCashDeposit.model.js';
 import { FoodFranchise } from '../../franchise/models/franchise.model.js';
+import { RiderGigBooking } from '../../gigs/models/gigBooking.model.js';
 import { FranchiseCashPayment } from '../models/franchiseCashPayment.model.js';
 
 // Cash flow: the rider's side of a cash (COD) order (client decision 2026-12-26, prepaid model "A").
@@ -11,15 +12,16 @@ import { FranchiseCashPayment } from '../models/franchiseCashPayment.model.js';
 //      (order.cashSettlement, version 2); orders delivered before that have none: the rider owed the whole bill.
 //   2. The delivery wallet is money the rider has put in with the super admin (recharges and "Pay to company"
 //      payments, by Razorpay in the app or handed over at the office):
-//        balance = everything paid in - payable on every delivered cash order
-//        dues    = payable on version 2 cash orders - version 2 "Pay to company" payments   (what the rider still owes)
+//        balance = everything paid in - payable on every delivered cash order - gig penalties
+//        dues    = payable on version 2 cash orders + gig penalties - version 2 "Pay to company" payments   (still owed)
 //        deposit = balance + dues                                                            (what the rider keeps in)
 //   3. Prepaid rule: a rider takes a cash order only when the wallet covers what they will owe on it, counting the cash
 //      orders they are carrying right now (accepted, not delivered) and the order's franchise minimum:
 //        balance - carrying - franchise minimum >= this order's payable
 //      So the super admin always holds the rider's money before the rider holds the customer's cash. Online orders
 //      carry no cash: no wallet check (bank / UPI details are still needed).
-//   4. Payments clear the oldest cash orders first (FIFO), so each order can show paid / pending.
+//      Gig penalties (docs/gig-booking.md) are owed like a cash order's payable, so they are paid the same way.
+//   4. Payments clear the oldest cash orders first (FIFO), so each order can show paid / pending; then the penalties.
 // The payout side (the rider's pay on cash orders is not paid again; the franchise's payout is reduced by it) is in
 // revenue/services/orderSplit.js and payouts/services/payoutBalance.service.js.
 
@@ -105,7 +107,7 @@ const EXPECTED_PAYABLE_EXPR = {
 
 const emptyLedger = () => ({
   paidIn: 0, recharged: 0, settled: 0, cashCollected: 0, keptFromCash: 0, payableTotal: 0, newPayable: 0,
-  cashOrders: 0, carrying: 0, carryingOrders: 0, balance: 0, dues: 0, deposit: 0, capacity: 0,
+  penalties: 0, penaltyDue: 0, cashOrders: 0, carrying: 0, carryingOrders: 0, balance: 0, dues: 0, deposit: 0, capacity: 0,
 });
 
 /**
@@ -120,7 +122,7 @@ export async function riderLedgers(riderIds = [], { excludeOrderId = null } = {}
   if (!ids.length) return out;
   const carryingMatch = { 'dispatch.deliveryPartnerId': { $in: ids }, ...CARRYING_CASH };
   if (excludeOrderId && isId(excludeOrderId)) carryingMatch._id = { $ne: oid(excludeOrderId) };
-  const [paid, cash, carrying] = await Promise.all([
+  const [paid, cash, carrying, penalties] = await Promise.all([
     FoodDeliveryCashDeposit.aggregate([
       { $match: { deliveryPartnerId: { $in: ids }, status: 'Completed' } },
       {
@@ -156,6 +158,10 @@ export async function riderLedgers(riderIds = [], { excludeOrderId = null } = {}
       { $match: carryingMatch },
       { $group: { _id: '$dispatch.deliveryPartnerId', carrying: { $sum: EXPECTED_PAYABLE_EXPR }, carryingOrders: { $sum: 1 } } },
     ]),
+    RiderGigBooking.aggregate([
+      { $match: { riderId: { $in: ids }, 'penalty.status': 'charged' } },
+      { $group: { _id: '$riderId', total: { $sum: '$penalty.amount' } } },
+    ]),
   ]);
   for (const p of paid) Object.assign(out.get(String(p._id)), { paidIn: r2(p.paidIn), recharged: r2(p.recharged), settled: r2(p.settled) });
   for (const c of cash) {
@@ -165,9 +171,11 @@ export async function riderLedgers(riderIds = [], { excludeOrderId = null } = {}
     });
   }
   for (const c of carrying) Object.assign(out.get(String(c._id)), { carrying: r2(c.carrying), carryingOrders: c.carryingOrders });
+  for (const p of penalties) out.get(String(p._id)).penalties = r2(p.total);
   for (const v of out.values()) {
-    v.balance = r2(v.paidIn - v.payableTotal);
-    v.dues = r2(Math.max(0, v.newPayable - v.settled));
+    v.balance = r2(v.paidIn - v.payableTotal - v.penalties);
+    v.dues = r2(Math.max(0, v.newPayable + v.penalties - v.settled));
+    v.penaltyDue = r2(Math.min(v.penalties, v.dues));   // cash orders are cleared first
     v.deposit = r2(v.balance + v.dues);
     v.capacity = r2(v.balance - v.carrying);
   }
@@ -200,6 +208,8 @@ export function walletView(ledger, minBalance = 0) {
     keptFromCash: l.keptFromCash,
     balance: l.balance,
     dues: l.dues,
+    penalties: l.penalties,
+    penaltyDue: l.penaltyDue,
     deposit: l.deposit,
     carrying: l.carrying,
     carryingOrders: l.carryingOrders,

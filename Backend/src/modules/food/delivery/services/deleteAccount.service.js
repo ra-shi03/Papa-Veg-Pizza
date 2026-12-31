@@ -108,6 +108,8 @@ export async function deleteDeliveryAccount(userId) {
             { col: 'delivery_support_tickets', field: 'deliveryPartnerId' },
             { col: 'food_delivery_withdrawals', field: 'deliveryPartnerId' },
             { col: 'food_delivery_cash_deposits', field: 'deliveryPartnerId' },
+            { col: 'food_rider_gig_bookings', field: 'riderId' },
+            { col: 'food_rider_online_sessions', field: 'riderId' },
             { col: 'food_referral_logs', field: 'referrer' }
         ];
 

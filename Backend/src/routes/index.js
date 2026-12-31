@@ -40,6 +40,7 @@ import franchiseRefundsRoutes from '../modules/food/franchise/routes/franchiseRe
 import franchiseOverviewRoutes from '../modules/food/franchise/routes/franchiseOverview.routes.js';
 import { riderPayoutsRouter, storePayoutsRouter, mySalaryRouter, franchisePayoutsRouter, platformPayoutsRouter } from '../modules/food/payouts/routes/payout.routes.js';
 import { platformRevenueRouter, franchiseRevenueRouter, gstReportRouter } from '../modules/food/revenue/routes/revenue.routes.js';
+import { riderGigsRouter, adminGigsRouter } from '../modules/food/gigs/routes/gig.routes.js';
 import { riderCashFlowRouter, storeCashFlowRouter, franchiseCashFlowRouter, platformCashFlowRouter } from '../modules/food/cashflow/routes/cashFlow.routes.js';
 import { storePosRouter, posCallbackRouter } from '../modules/food/pos/routes/pos.routes.js';
 import storeOrderRoutes from '../modules/food/store/routes/storeOrders.routes.js';
@@ -123,6 +124,9 @@ router.use('/v1/food/delivery/cash-flow', riderCashFlowRouter);
 router.use('/v1/food/store/cash-flow', storeCashFlowRouter);
 router.use('/v1/food/franchise/cash-flow', franchiseCashFlowRouter);
 router.use('/v1/food/admin/cash-flow', platformCashFlowRouter);
+// Gig booking: riders book date + time slots; penalties for not being available (modules/food/gigs, docs/gig-booking.md)
+router.use('/v1/food/delivery/gigs', riderGigsRouter);
+router.use('/v1/food/admin/gigs', adminGigsRouter);
 router.use('/v1/food/store/complaints', storeComplaintsRoutes);
 router.use('/v1/food/store/rider-tickets', storeRiderTicketsRoutes);
 router.use('/v1/food/store/reviews', storeReviewsRoutes);

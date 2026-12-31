@@ -117,6 +117,7 @@ export default function WalletRechargeV2() {
             <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Owed on cash orders</span>{inr(w.codCollected)}</div>
             <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Still to pay</span>{inr(w.dues)}</div>
             <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Minimum kept</span>{inr(w.minBalance)}</div>
+            {w.penalties > 0 && <div className="bg-gray-50 rounded-xl p-3"><span className="block text-[10px] text-gray-400 uppercase">Gig penalties</span>{inr(w.penalties)}</div>}
           </div>
           <p className={`mt-3 text-xs font-bold ${w.canAccept ? "text-green-600" : "text-red-600"}`}>
             {w.canAccept ? `You can take cash orders up to ${inr(w.cashOrderLimit)} to pay.` : `Add at least ${inr(w.shortBy)} to get cash orders.`}

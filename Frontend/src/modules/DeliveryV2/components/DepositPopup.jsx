@@ -29,7 +29,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0, defaultAmount 
       return
     }
     if (cashInHandNum > 0 && amt > cashInHandNum + 0.005) {
-      toast.error(`You owe ₹${cashInHandNum.toFixed(2)} for cash orders: pay at most that`)
+      toast.error(`You owe ₹${cashInHandNum.toFixed(2)} to the company: pay at most that`)
       return
     }
 
@@ -119,7 +119,7 @@ export default function DepositPopup({ onSuccess, cashInHand = 0, defaultAmount 
         </div>
         {cashInHandNum > 0 && (
           <p className="text-xs text-slate-500 mt-1">
-            You owe ₹{cashInHandNum.toFixed(2)} for cash orders. Pay at most this.
+            You owe ₹{cashInHandNum.toFixed(2)} to the company. Pay at most this.
           </p>
         )}
       </div>
